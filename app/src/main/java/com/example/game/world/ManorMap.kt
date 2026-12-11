@@ -410,10 +410,10 @@ object ManorMap {
 
     fun initialEnemies(): List<EnemyEntity> {
         fun pt(tx: Int, tz: Int) = tileCenter(tx, tz)
-        val (nx, nz) = pt(12, 9)
-        val (sx, sz) = pt(4, 9)
-        val (sk1x, sk1z) = pt(11, 19)
-        val (sk2x, sk2z) = pt(17, 10)
+        val (nx, nz) = pt(16, 9)
+        val (sx, sz) = pt(2, 10)
+        val (sk1x, sk1z) = pt(12, 16)
+        val (sk2x, sk2z) = pt(18, 10)
         val (sk3x, sk3z) = pt(7, 3)
 
         return listOf(
@@ -423,7 +423,7 @@ object ManorMap {
                 x = nx, z = nz, yaw = PI.toFloat(),
                 speedPatrol = 2.0f, speedChase = 3.45f,
                 sightRange = 13.5f, hearingRange = 13.5f, catchRadius = 1.05f,
-                waypoints = listOf(pt(12, 9), pt(9, 11), pt(10, 15), pt(4, 15), pt(3, 10), pt(9, 8), pt(17, 9), pt(10, 4))
+                waypoints = listOf(pt(16, 9), pt(12, 8), pt(9, 10), pt(4, 9), pt(10, 4), pt(18, 10))
             ),
             EnemyEntity(
                 id = "old_servant",
@@ -431,15 +431,15 @@ object ManorMap {
                 x = sx, z = sz, yaw = 0f,
                 speedPatrol = 1.65f, speedChase = 2.85f,
                 sightRange = 10.5f, hearingRange = 11.0f, catchRadius = 0.95f,
-                waypoints = listOf(pt(4, 9), pt(3, 15), pt(8, 15), pt(10, 11), pt(5, 9))
+                waypoints = listOf(pt(2, 10), pt(5, 11), pt(10, 11), pt(10, 14), pt(12, 15))
             ),
             EnemyEntity(
                 id = "skeleton_basement",
                 type = EnemyType.SKELETON,
-                x = sk1x, z = sk1z, yaw = -PI.toFloat() / 2f,
-                speedPatrol = 1.05f, speedChase = 1.45f,
+                x = sk1x, z = sk1z, yaw = 0f,
+                speedPatrol = 1.05f, speedChase = 1.48f,
                 sightRange = 5.5f, hearingRange = 9.0f, catchRadius = 0.92f,
-                waypoints = listOf(pt(11, 19), pt(8, 19), pt(8, 15), pt(12, 15))
+                waypoints = listOf(pt(12, 16), pt(13, 20), pt(11, 20), pt(11, 15))
             ),
             EnemyEntity(
                 id = "skeleton_study",
@@ -447,7 +447,7 @@ object ManorMap {
                 x = sk2x, z = sk2z, yaw = 0f,
                 speedPatrol = 1.0f, speedChase = 1.45f,
                 sightRange = 5.5f, hearingRange = 9.0f, catchRadius = 0.92f,
-                waypoints = listOf(pt(17, 10), pt(16, 8), pt(18, 11))
+                waypoints = listOf(pt(18, 10), pt(16, 8), pt(18, 11))
             ),
             EnemyEntity(
                 id = "skeleton_garden",

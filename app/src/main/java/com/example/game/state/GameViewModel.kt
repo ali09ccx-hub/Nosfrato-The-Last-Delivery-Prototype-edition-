@@ -72,6 +72,7 @@ private fun defaultPlayerSpawn(): PlayerState {
         z = sz,
         yaw = 0f,
         pitch = 0f,
+        spawnGraceTimer = 5.5f,
         currentRoomAr = "زنزانة البداية"
     )
 }
@@ -813,6 +814,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val batDisruption = (player.batDisruptionTimer - dt).coerceAtLeast(0f)
         val decoyCd = (player.decoyCooldown - dt).coerceAtLeast(0f)
         val swingTimer = (player.handSwingTimer - dt).coerceAtLeast(0f)
+        val nextSpawnGrace = (player.spawnGraceTimer - dt).coerceAtLeast(0f)
         val mag = hypot(moveInputX, moveInputY)
         val wantsSprint = (sprintHeld || player.isSprinting) && !player.isCrouching && !player.isHiding && mag > 0.1f
 
@@ -900,6 +902,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             decoyCooldown = decoyCd,
             handSwingTimer = swingTimer,
             walkBobPhase = bobPhase,
+            spawnGraceTimer = nextSpawnGrace,
             noiseLevel = noiseLvl,
             currentRoomAr = ManorMap.roomNameAt(nextX, nextZ)
         )
@@ -935,7 +938,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             player = player,
             doors = doors,
             noises = noisesSnapshot,
-            hidingSpots = hidingSpots
+            hidingSpots = hidingSpots,
+            cellUnlocked = s.puzzle.cellUnlocked
         )
         doors = aiRes.updatedDoors
         player = player.copy(dangerLevel = aiRes.dangerLevel)

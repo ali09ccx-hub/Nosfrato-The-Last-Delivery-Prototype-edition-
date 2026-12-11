@@ -170,4 +170,36 @@ class NosferatuGameTest {
         )
         assertTrue(ManorMap.isWalkable(nextX, nextZ, 0.35f, doors, allowClosedDoors = true))
     }
+
+    @Test
+    fun `all enemies spawn far away from starting cell and stay passive during grace timer`() {
+        val (cellX, cellZ) = ManorMap.tileCenter(3, 20)
+        val enemies = ManorMap.initialEnemies()
+        for (enemy in enemies) {
+            val dist = kotlin.math.hypot(enemy.x - cellX, enemy.z - cellZ)
+            assertTrue("${enemy.id} must spawn >= 20m from starting cell (was $dist)", dist >= 20f)
+        }
+
+        val nos = enemies.first { it.type == EnemyType.NOSFERATU }
+        val gracePlayer = PlayerState(
+            x = nos.x,
+            y = 1.62f,
+            z = nos.z - 1.0f,
+            yaw = 0f,
+            pitch = 0f,
+            spawnGraceTimer = 5.0f
+        )
+        val res = EnemyAiEngine.stepEnemies(
+            dt = 0.05f,
+            enemies = listOf(nos),
+            bats = emptyList(),
+            player = gracePlayer,
+            doors = ManorMap.initialDoors(),
+            noises = listOf(NoiseEvent(gracePlayer.x, gracePlayer.z, 12f)),
+            hidingSpots = ManorMap.initialHidingSpots(),
+            cellUnlocked = false
+        )
+        assertNull(res.caughtBy)
+        assertEquals(EnemyAiState.PATROL, res.enemies.first().aiState)
+    }
 }

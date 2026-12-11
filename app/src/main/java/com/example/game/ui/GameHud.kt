@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,10 +54,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.model.InteractionTargetKind
@@ -91,379 +94,385 @@ fun GameHud(
 ) {
     val heldItem = state.selectedItem ?: state.inventory.lastOrNull { it != ItemId.FLASHLIGHT && !it.isConsumableBattery }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-    ) {
-        val compactHeight = maxHeight < 390.dp
-        val joystickSize = if (compactHeight) 118.dp else 138.dp
-        val primaryBtnSize = if (compactHeight) 62.dp else 70.dp
-        val secondaryBtnSize = if (compactHeight) 50.dp else 56.dp
-
-        // Top Bar: Day + Room + Dual Ending Objective on Left | Resistance + Battery + Held Item + Inventory + Pause on Right
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
+    // Lock HUD control layout to LTR so Joystick is ALWAYS on the LEFT and Action Buttons are ALWAYS on the RIGHT,
+    // regardless of whether the device system language is Arabic (RTL) or English (LTR).
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 330.dp)
-                    .background(CryptSlate.copy(alpha = 0.80f), RoundedCornerShape(8.dp))
-                    .border(1.dp, AshFog, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "اليوم ${state.currentDay}/${state.maxDays}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = BloodPulse,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.testTag("hud_day_counter")
-                    )
-                    Text(
-                        text = state.player.currentRoomAr,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = PaleBone,
-                        maxLines = 1
-                    )
-                }
-                val objText = if (!state.puzzle.cellUnlocked) {
-                    "التقط مفتاح الزنزانة وافتح الباب للبدء"
-                } else {
-                    "البوابة (${state.puzzle.backGateStepsCount}/7) • القطار (${state.puzzle.trainStepsCount}/6)"
-                }
-                Text(
-                    text = objText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 11.sp,
-                    color = SicklyAmber,
-                    maxLines = 1
-                )
-            }
+            val compactHeight = maxHeight < 390.dp
+            val joystickSize = if (compactHeight) 118.dp else 138.dp
+            val primaryBtnSize = if (compactHeight) 64.dp else 72.dp
+            val secondaryBtnSize = if (compactHeight) 50.dp else 56.dp
 
+            // Top Bar: Day + Room + Objectives (Left) | Held Item + Resistance + Battery + Inventory + Pause (Right)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
-                if (heldItem != null) {
-                    Surface(
-                        color = CryptSlate.copy(alpha = 0.82f),
-                        shape = RoundedCornerShape(8.dp),
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Column(
                         modifier = Modifier
-                            .border(1.dp, SicklyAmber.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                            .clickable(onClick = onOpenInventory)
+                            .widthIn(max = 330.dp)
+                            .background(CryptSlate.copy(alpha = 0.80f), RoundedCornerShape(8.dp))
+                            .border(1.dp, AshFog, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Handyman,
-                                contentDescription = "الأداة المحمولة",
-                                tint = SicklyAmber,
-                                modifier = Modifier.size(14.dp)
+                            Text(
+                                text = "اليوم ${state.currentDay}/${state.maxDays}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = BloodPulse,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.testTag("hud_day_counter")
                             )
                             Text(
-                                text = heldItem.titleAr,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontSize = 10.sp,
+                                text = state.player.currentRoomAr,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = PaleBone,
                                 maxLines = 1
                             )
                         }
+                        val objText = if (!state.puzzle.cellUnlocked) {
+                            "التقط مفتاح الزنزانة وافتح الباب للبدء"
+                        } else {
+                            "البوابة (${state.puzzle.backGateStepsCount}/7) • القطار (${state.puzzle.trainStepsCount}/6)"
+                        }
+                        Text(
+                            text = objText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 11.sp,
+                            color = SicklyAmber,
+                            maxLines = 1
+                        )
                     }
                 }
 
-                // Resistance / Stamina & Flashlight Battery Status Pill
-                Surface(
-                    color = CryptSlate.copy(alpha = 0.80f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.border(1.dp, AshFog, RoundedCornerShape(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Column(horizontalAlignment = Alignment.Start) {
-                            val canShove = state.player.stamina >= 40f
-                            Text(
-                                text = if (canShove) "مقاومة (جاهز للدفع)" else "مقاومة ضعيفة",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontSize = 9.sp,
-                                color = if (canShove) OxidizedCopper else BloodPulse
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(72.dp)
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(AbyssBlack)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxWidth((state.player.stamina / 100f).coerceIn(0f, 1f))
-                                        .background(if (!canShove) BloodPulse else OxidizedCopper)
-                                )
-                            }
-                        }
-
-                        if (state.player.hasFlashlight) {
+                    if (heldItem != null) {
+                        Surface(
+                            color = CryptSlate.copy(alpha = 0.82f),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .border(1.dp, SicklyAmber.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenInventory)
+                        ) {
                             Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.BatteryChargingFull,
-                                    contentDescription = "شحن المصباح",
-                                    tint = if (state.player.batteryLevel < 20f) BloodPulse else SpectralCyan,
-                                    modifier = Modifier.size(16.dp)
+                                    imageVector = Icons.Default.Handyman,
+                                    contentDescription = "الأداة المحمولة",
+                                    tint = SicklyAmber,
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "${state.player.batteryLevel.toInt()}%",
+                                    text = heldItem.titleAr,
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = PaleBone
+                                    fontSize = 10.sp,
+                                    color = PaleBone,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
-                }
 
-                HudSquareIconButton(
-                    icon = Icons.Default.Backpack,
-                    label = "الحقيبة",
-                    badge = if (state.inventory.isNotEmpty()) "${state.inventory.size}" else null,
-                    contentDesc = "الحقيبة",
-                    testTag = "inventory_button",
-                    onClick = onOpenInventory
-                )
-                HudSquareIconButton(
-                    icon = Icons.Default.Pause,
-                    label = "إيقاف",
-                    badge = null,
-                    contentDesc = "إيقاف مؤقت",
-                    testTag = "pause_button",
-                    onClick = onPause
-                )
-            }
-        }
+                    // Resistance / Stamina & Flashlight Battery Status Pill
+                    Surface(
+                        color = CryptSlate.copy(alpha = 0.80f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.border(1.dp, AshFog, RoundedCornerShape(8.dp))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(horizontalAlignment = Alignment.Start) {
+                                val canShove = state.player.stamina >= 40f
+                                Text(
+                                    text = if (canShove) "مقاومة (جاهز للدفع)" else "مقاومة ضعيفة",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontSize = 9.sp,
+                                    color = if (canShove) OxidizedCopper else BloodPulse
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(72.dp)
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(AbyssBlack)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth((state.player.stamina / 100f).coerceIn(0f, 1f))
+                                            .background(if (!canShove) BloodPulse else OxidizedCopper)
+                                    )
+                                }
+                            }
 
-        // Center Reticle & Contextual Touch Prompt
-        Column(
-            modifier = Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val hasTarget = state.prompt.targetKind != InteractionTargetKind.NONE
-            Box(
-                modifier = Modifier
-                    .size(if (hasTarget) 11.dp else 6.dp)
-                    .background(
-                        if (hasTarget) SicklyAmber else PaleBone.copy(alpha = 0.72f),
-                        CircleShape
+                            if (state.player.hasFlashlight) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.BatteryChargingFull,
+                                        contentDescription = "شحن المصباح",
+                                        tint = if (state.player.batteryLevel < 20f) BloodPulse else SpectralCyan,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "${state.player.batteryLevel.toInt()}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PaleBone
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HudSquareIconButton(
+                        icon = Icons.Default.Backpack,
+                        label = "الحقيبة",
+                        badge = if (state.inventory.isNotEmpty()) "${state.inventory.size}" else null,
+                        contentDesc = "الحقيبة",
+                        testTag = "inventory_button",
+                        onClick = onOpenInventory
                     )
-            )
-            if (hasTarget) {
-                Spacer(modifier = Modifier.height(8.dp))
+                    HudSquareIconButton(
+                        icon = Icons.Default.Pause,
+                        label = "إيقاف",
+                        badge = null,
+                        contentDesc = "إيقاف مؤقت",
+                        testTag = "pause_button",
+                        onClick = onPause
+                    )
+                }
+            }
+
+            // Center Reticle & Contextual Touch Prompt
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                val hasTarget = state.prompt.targetKind != InteractionTargetKind.NONE
                 Box(
                     modifier = Modifier
-                        .widthIn(max = 330.dp)
-                        .background(AbyssBlack.copy(alpha = 0.86f), RoundedCornerShape(8.dp))
-                        .border(1.2.dp, SicklyAmber.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
-                        .clickable { onInteract() }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .testTag("interaction_prompt")
-                ) {
-                    Text(
-                        text = state.prompt.labelAr,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = PaleBone,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-
-        // Guard Note Modal when reading note
-        if (state.activeNoteTextAr.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .widthIn(max = 460.dp)
-                    .background(ManorStone.copy(alpha = 0.96f), RoundedCornerShape(12.dp))
-                    .border(1.5.dp, SicklyAmber, RoundedCornerShape(12.dp))
-                    .padding(18.dp)
-                    .testTag("note_overlay")
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "مذكرة الحارس المفقودة",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = SicklyAmber
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = state.activeNoteTextAr,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = PaleBone,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = onDismissNote,
-                        colors = ButtonDefaults.buttonColors(containerColor = DriedCrimson),
-                        modifier = Modifier.height(44.dp)
+                        .size(if (hasTarget) 11.dp else 6.dp)
+                        .background(
+                            if (hasTarget) SicklyAmber else PaleBone.copy(alpha = 0.72f),
+                            CircleShape
+                        )
+                )
+                if (hasTarget) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 330.dp)
+                            .background(AbyssBlack.copy(alpha = 0.86f), RoundedCornerShape(8.dp))
+                            .border(1.2.dp, SicklyAmber.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                            .clickable { onInteract() }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .testTag("interaction_prompt")
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("إغلاق المذكرة", color = PaleBone)
+                        Text(
+                            text = state.prompt.labelAr,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PaleBone,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
-        }
 
-        // Toast Feedback Banner
-        if (state.toastMessageAr.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 56.dp)
-                    .widthIn(max = 380.dp)
-                    .background(DriedCrimson.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
-                    .border(1.dp, PaleBone.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-                    .testTag("hud_toast")
-            ) {
-                Text(
-                    text = state.toastMessageAr,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PaleBone,
-                    textAlign = TextAlign.Center
-                )
+            // Guard Note Modal when reading note
+            if (state.activeNoteTextAr.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .widthIn(max = 460.dp)
+                        .background(ManorStone.copy(alpha = 0.96f), RoundedCornerShape(12.dp))
+                        .border(1.5.dp, SicklyAmber, RoundedCornerShape(12.dp))
+                        .padding(18.dp)
+                        .testTag("note_overlay")
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "مذكرة الحارس المفقودة",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SicklyAmber
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = state.activeNoteTextAr,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = PaleBone,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = onDismissNote,
+                            colors = ButtonDefaults.buttonColors(containerColor = DriedCrimson),
+                            modifier = Modifier.height(44.dp)
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("إغلاق المذكرة", color = PaleBone)
+                        }
+                    }
+                }
             }
-        }
 
-        if (state.player.batDisruptionTimer > 0f) {
-            Text(
-                text = "خفافيش! الرؤية والحركة مشوشة",
-                style = MaterialTheme.typography.labelMedium,
-                color = BloodPulse,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 92.dp)
-                    .background(AbyssBlack.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            )
-        }
+            // Toast Feedback Banner
+            if (state.toastMessageAr.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 56.dp)
+                        .widthIn(max = 380.dp)
+                        .background(DriedCrimson.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
+                        .border(1.dp, PaleBone.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .testTag("hud_toast")
+                ) {
+                    Text(
+                        text = state.toastMessageAr,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PaleBone,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
 
-        // Bottom Left: Virtual Analog Joystick + Noise Badge
-        Column(
-            modifier = Modifier.align(Alignment.BottomStart),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .background(CryptSlate.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Waves,
-                    contentDescription = "مستوى الصوت",
-                    tint = if (state.player.noiseLevel > 0.6f) BloodPulse else TarnishedSilver,
-                    modifier = Modifier.size(13.dp)
-                )
+            if (state.player.batDisruptionTimer > 0f) {
                 Text(
-                    text = when {
-                        state.player.isHiding -> "مختبئ"
-                        state.player.isCrouching -> "صامت"
-                        state.player.noiseLevel > 0.6f -> "صوت عالٍ"
-                        state.player.noiseLevel > 0.1f -> "خطوات"
-                        else -> "هادئ"
-                    },
+                    text = "خفافيش! الرؤية والحركة مشوشة",
                     style = MaterialTheme.typography.labelMedium,
-                    fontSize = 10.sp,
-                    color = PaleBone
+                    color = BloodPulse,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 92.dp)
+                        .background(AbyssBlack.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
-            VirtualJoystick(
-                size = joystickSize,
-                onMove = onMoveInput,
-                modifier = Modifier.testTag("virtual_joystick")
-            )
-        }
 
-        // Bottom Right: Ergonomic Landscape Touch Action Cluster
-        Row(
-            modifier = Modifier.align(Alignment.BottomEnd),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+            // Bottom Left (FIXED LEFT): Virtual Analog Joystick + Noise Badge
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.End
+                modifier = Modifier.align(Alignment.BottomStart),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionControlButton(
-                        icon = Icons.Default.FlashlightOn,
-                        label = if (state.player.flashlightOn) "مضاء" else "مصباح",
-                        active = state.player.flashlightOn,
-                        size = secondaryBtnSize,
-                        testTag = "flashlight_button",
-                        onClick = onToggleFlashlight
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .background(CryptSlate.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Waves,
+                        contentDescription = "مستوى الصوت",
+                        tint = if (state.player.noiseLevel > 0.6f) BloodPulse else TarnishedSilver,
+                        modifier = Modifier.size(13.dp)
                     )
-                    ActionControlButton(
-                        icon = Icons.Default.Waves,
-                        label = if (state.player.decoyCooldown > 0f) "${state.player.decoyCooldown.toInt() + 1}ث" else "تشتيت",
-                        active = state.player.decoyCooldown <= 0f,
-                        size = secondaryBtnSize,
-                        testTag = "distract_button",
-                        onClick = onTossDecoy
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionControlButton(
-                        icon = Icons.Default.South,
-                        label = "انحناء",
-                        active = state.player.isCrouching,
-                        size = secondaryBtnSize,
-                        testTag = "crouch_button",
-                        onClick = onToggleCrouch
-                    )
-                    ActionControlButton(
-                        icon = Icons.AutoMirrored.Filled.DirectionsRun,
-                        label = "جري",
-                        active = state.player.isSprinting,
-                        size = secondaryBtnSize,
-                        testTag = "sprint_button",
-                        onClick = onToggleSprint
+                    Text(
+                        text = when {
+                            state.player.isHiding -> "مختبئ"
+                            state.player.isCrouching -> "صامت"
+                            state.player.noiseLevel > 0.6f -> "صوت عالٍ"
+                            state.player.noiseLevel > 0.1f -> "خطوات"
+                            else -> "هادئ"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 10.sp,
+                        color = PaleBone
                     )
                 }
+                Spacer(modifier = Modifier.height(6.dp))
+                VirtualJoystick(
+                    size = joystickSize,
+                    onMove = onMoveInput,
+                    modifier = Modifier.testTag("virtual_joystick")
+                )
             }
 
-            // Large Primary Thumb Interact Button
-            ActionControlButton(
-                icon = Icons.Default.TouchApp,
-                label = "تفاعل",
-                active = state.prompt.targetKind != InteractionTargetKind.NONE,
-                highlightColor = SicklyAmber,
-                size = primaryBtnSize,
-                isRound = true,
-                testTag = "interact_button",
-                onClick = onInteract
-            )
+            // Bottom Right (FIXED RIGHT): Ergonomic Landscape Touch Action Cluster
+            Row(
+                modifier = Modifier.align(Alignment.BottomEnd),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ActionControlButton(
+                            icon = Icons.Default.FlashlightOn,
+                            label = if (state.player.flashlightOn) "مضاء" else "مصباح",
+                            active = state.player.flashlightOn,
+                            size = secondaryBtnSize,
+                            testTag = "flashlight_button",
+                            onClick = onToggleFlashlight
+                        )
+                        ActionControlButton(
+                            icon = Icons.Default.Waves,
+                            label = if (state.player.decoyCooldown > 0f) "${state.player.decoyCooldown.toInt() + 1}ث" else "تشتيت",
+                            active = state.player.decoyCooldown <= 0f,
+                            size = secondaryBtnSize,
+                            testTag = "distract_button",
+                            onClick = onTossDecoy
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ActionControlButton(
+                            icon = Icons.Default.South,
+                            label = "انحناء",
+                            active = state.player.isCrouching,
+                            size = secondaryBtnSize,
+                            testTag = "crouch_button",
+                            onClick = onToggleCrouch
+                        )
+                        ActionControlButton(
+                            icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                            label = "جري",
+                            active = state.player.isSprinting,
+                            size = secondaryBtnSize,
+                            testTag = "sprint_button",
+                            onClick = onToggleSprint
+                        )
+                    }
+                }
+
+                // Large Primary Thumb Interact Button
+                ActionControlButton(
+                    icon = Icons.Default.TouchApp,
+                    label = "تفاعل",
+                    active = state.prompt.targetKind != InteractionTargetKind.NONE,
+                    highlightColor = SicklyAmber,
+                    size = primaryBtnSize,
+                    isRound = true,
+                    testTag = "interact_button",
+                    onClick = onInteract
+                )
+            }
         }
     }
 }

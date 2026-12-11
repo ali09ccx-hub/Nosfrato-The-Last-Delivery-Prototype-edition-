@@ -222,7 +222,8 @@ data class EnemyEntity(
     val animPhase: Float = 0f,
     val distractedTimer: Float = 0f,
     val stunTimer: Float = 0f,
-    val stepAudioAccumulator: Float = 0f
+    val stepAudioAccumulator: Float = 0f,
+    val stuckTimer: Float = 0f
 )
 
 data class BatSwarm(
@@ -293,5 +294,6 @@ data class PlayerState(
     val decoyCooldown: Float = 0f,
     val handSwingTimer: Float = 0f,
     val walkBobPhase: Float = 0f,
+    val spawnGraceTimer: Float = 0f,
     val currentRoomAr: String = "زنزانة البداية"
 )

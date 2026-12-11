@@ -61,9 +61,9 @@ fun GameViewport(
             var y = 0f
             while (y < size.height) {
                 drawRect(
-                    color = Color.Black.copy(alpha = 0.08f),
+                    color = Color.Black.copy(alpha = 0.04f),
                     topLeft = Offset(0f, y),
-                    size = Size(size.width, 1.5f)
+                    size = Size(size.width, 1.2f)
                 )
                 y += step
             }

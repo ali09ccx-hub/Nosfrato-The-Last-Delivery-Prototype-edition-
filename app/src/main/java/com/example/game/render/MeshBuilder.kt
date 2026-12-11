@@ -57,7 +57,7 @@ class MeshBuilder {
     }
 
     /**
-     * Builds a low-poly tapered prism / cylinder (e.g., columns, trees, coat tails, flashlight bezel, skull).
+     * Builds a smooth tapered prism / cylinder (columns, trees, limbs, flashlight body, coat).
      */
     fun addCylinder(
         cx: Float,
@@ -66,7 +66,7 @@ class MeshBuilder {
         radiusBottom: Float,
         radiusTop: Float,
         height: Float,
-        sides: Int = 8,
+        sides: Int = 12,
         uScale: Float = 1f,
         vScale: Float = 1f
     ) {
@@ -91,17 +91,59 @@ class MeshBuilder {
 
             addQuad(bx1, y0, bz1, u1, vScale, bx0, y0, bz0, u0, vScale, tx0, y1, tz0, u0, 0f, tx1, y1, tz1, u1, 0f, nx, 0.1f, nz)
 
-            // Top cap
-            if (radiusTop > 0.005f) {
+            if (radiusTop > 0.004f) {
                 addVertex(cx, y1, cz, 0.5f, 0.5f, 0f, 1f, 0f)
                 addVertex(tx1, y1, tz1, 1f, 0f, 0f, 1f, 0f)
                 addVertex(tx0, y1, tz0, 0f, 0f, 0f, 1f, 0f)
             }
-            // Bottom cap
-            if (radiusBottom > 0.005f) {
+            if (radiusBottom > 0.004f) {
                 addVertex(cx, y0, cz, 0.5f, 0.5f, 0f, -1f, 0f)
                 addVertex(bx0, y0, bz0, 0f, 0f, 0f, -1f, 0f)
                 addVertex(bx1, y0, bz1, 1f, 0f, 0f, -1f, 0f)
+            }
+        }
+    }
+
+    /**
+     * Builds a smooth UV-mapped ellipsoid/sphere (skulls, shoulder joints, knuckles, lamp globes).
+     */
+    fun addSphere(
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        rx: Float,
+        ry: Float,
+        rz: Float,
+        stacks: Int = 8,
+        slices: Int = 12
+    ) {
+        for (i in 0 until stacks) {
+            val lat0 = PI.toFloat() * (-0.5f + i.toFloat() / stacks)
+            val lat1 = PI.toFloat() * (-0.5f + (i + 1).toFloat() / stacks)
+            val y0 = sin(lat0); val r0 = cos(lat0)
+            val y1 = sin(lat1); val r1 = cos(lat1)
+            val v0 = 1f - i.toFloat() / stacks
+            val v1 = 1f - (i + 1).toFloat() / stacks
+
+            for (j in 0 until slices) {
+                val lon0 = 2f * PI.toFloat() * (j.toFloat() / slices)
+                val lon1 = 2f * PI.toFloat() * ((j + 1).toFloat() / slices)
+                val x00 = cos(lon0) * r0; val z00 = sin(lon0) * r0
+                val x01 = cos(lon1) * r0; val z01 = sin(lon1) * r0
+                val x10 = cos(lon0) * r1; val z10 = sin(lon0) * r1
+                val x11 = cos(lon1) * r1; val z11 = sin(lon1) * r1
+
+                val u0 = j.toFloat() / slices
+                val u1 = (j + 1).toFloat() / slices
+
+                // Counter-clockwise outward winding
+                addVertex(cx + x00 * rx, cy + y0 * ry, cz + z00 * rz, u0, v0, x00, y0, z00)
+                addVertex(cx + x10 * rx, cy + y1 * ry, cz + z10 * rz, u0, v1, x10, y1, z10)
+                addVertex(cx + x11 * rx, cy + y1 * ry, cz + z11 * rz, u1, v1, x11, y1, z11)
+
+                addVertex(cx + x00 * rx, cy + y0 * ry, cz + z00 * rz, u0, v0, x00, y0, z00)
+                addVertex(cx + x11 * rx, cy + y1 * ry, cz + z11 * rz, u1, v1, x11, y1, z11)
+                addVertex(cx + x01 * rx, cy + y0 * ry, cz + z01 * rz, u1, v0, x01, y0, z01)
             }
         }
     }

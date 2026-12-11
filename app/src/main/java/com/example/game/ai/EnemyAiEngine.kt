@@ -38,7 +38,8 @@ object EnemyAiEngine {
         player: PlayerState,
         doors: List<DoorState>,
         noises: List<NoiseEvent>,
-        hidingSpots: List<HidingSpot>
+        hidingSpots: List<HidingSpot>,
+        cellUnlocked: Boolean = true
     ): AiStepResult {
         val mutableDoors = doors.toMutableList()
         var caughtBy: EnemyEntity? = null
@@ -48,6 +49,9 @@ object EnemyAiEngine {
         var chaseAlert = false
         var statusAlert: String? = null
         var maxDanger = 0f
+
+        val inLockedCell = !cellUnlocked && player.x < 6f * ManorMap.TILE_SIZE && player.z >= 17f * ManorMap.TILE_SIZE
+        val suppressPlayerAggro = player.spawnGraceTimer > 0f || inLockedCell
 
         val updatedEnemies = enemies.map { enemy ->
             var e = enemy
@@ -69,28 +73,41 @@ object EnemyAiEngine {
                         stunTimer = 0f,
                         stateTimer = 2.6f,
                         targetX = player.x,
-                        targetZ = player.z
+                        targetZ = player.z,
+                        stuckTimer = 0f
                     )
                 }
             }
 
             val distToPlayer = hypot(player.x - e.x, player.z - e.z)
-            val canSeePlayer = !player.isHiding &&
-                distToPlayer <= e.sightRange &&
+            val crouchSightScale = if (player.isCrouching) 0.72f else 1.0f
+            val effectiveSight = e.sightRange * crouchSightScale
+            val canSeePlayer = !suppressPlayerAggro &&
+                !player.isHiding &&
+                distToPlayer <= effectiveSight &&
                 ManorMap.hasLineOfSight(e.x, e.z, player.x, player.z, mutableDoors) &&
                 isWithinFovOrClose(e, player.x, player.z, distToPlayer)
 
-            val enemyDanger = when {
-                e.aiState == EnemyAiState.CHASE -> (1.0f - (distToPlayer / 15f)).coerceIn(0.4f, 1f)
-                distToPlayer < 9.5f -> (1.0f - (distToPlayer / 9.5f)) * 0.65f
-                else -> 0f
+            val enemyDanger = if (player.spawnGraceTimer > 0f) {
+                0f
+            } else {
+                when {
+                    e.aiState == EnemyAiState.CHASE -> (1.0f - (distToPlayer / 15f)).coerceIn(0.4f, 1f)
+                    e.aiState == EnemyAiState.DETECTED -> (0.85f - (distToPlayer / 16f)).coerceIn(0.35f, 0.85f)
+                    distToPlayer < 9.5f -> (1.0f - (distToPlayer / 9.5f)) * 0.65f
+                    else -> 0f
+                }
             }
             if (enemyDanger > maxDanger) maxDanger = enemyDanger
 
             val heardNoise = noises.firstOrNull { noise ->
-                val d = hypot(noise.x - e.x, noise.z - e.z)
-                val effectiveHearing = if (noise.isDecoy) maxOf(e.hearingRange, noise.radius) else minOf(e.hearingRange, noise.radius)
-                d <= effectiveHearing
+                if (suppressPlayerAggro && !noise.isDecoy) {
+                    false
+                } else {
+                    val d = hypot(noise.x - e.x, noise.z - e.z)
+                    val effectiveHearing = if (noise.isDecoy) maxOf(e.hearingRange, noise.radius) else minOf(e.hearingRange, noise.radius)
+                    d <= effectiveHearing
+                }
             }
 
             val prevState = e.aiState
@@ -98,22 +115,56 @@ object EnemyAiEngine {
                 e.type == EnemyType.SKELETON && e.distractedTimer > 0f -> e
 
                 canSeePlayer -> {
-                    if (prevState != EnemyAiState.CHASE && prevState != EnemyAiState.DETECTED &&
-                        (e.type == EnemyType.NOSFERATU || e.type == EnemyType.OLD_SERVANT)
-                    ) {
-                        chaseAlert = true
-                        statusAlert = if (e.type == EnemyType.NOSFERATU) {
-                            "نوسفراتو رآك! اهرب أو اختبئ!"
+                    if (prevState == EnemyAiState.DETECTED) {
+                        val remDetect = e.stateTimer - dt
+                        if (remDetect <= 0f || distToPlayer < 3.5f) {
+                            e.copy(
+                                aiState = EnemyAiState.CHASE,
+                                targetX = player.x,
+                                targetZ = player.z,
+                                stateTimer = 5.4f,
+                                stuckTimer = 0f
+                            )
                         } else {
-                            "المساعد العجوز رآك!"
+                            e.copy(
+                                targetX = player.x,
+                                targetZ = player.z,
+                                stateTimer = remDetect
+                            )
                         }
+                    } else if (prevState == EnemyAiState.CHASE) {
+                        e.copy(
+                            aiState = EnemyAiState.CHASE,
+                            targetX = player.x,
+                            targetZ = player.z,
+                            stateTimer = 5.4f
+                        )
+                    } else {
+                        if (e.type == EnemyType.NOSFERATU || e.type == EnemyType.OLD_SERVANT) {
+                            chaseAlert = true
+                            statusAlert = if (e.type == EnemyType.NOSFERATU) {
+                                "نوسفراتو رآك! اهرب أو اختبئ!"
+                            } else {
+                                "المساعد العجوز رآك!"
+                            }
+                        }
+                        e.copy(
+                            aiState = EnemyAiState.DETECTED,
+                            targetX = player.x,
+                            targetZ = player.z,
+                            stateTimer = 0.35f,
+                            stuckTimer = 0f
+                        )
                     }
-                    e.copy(
-                        aiState = EnemyAiState.CHASE,
-                        targetX = player.x,
-                        targetZ = player.z,
-                        stateTimer = 5.2f
-                    )
+                }
+
+                e.aiState == EnemyAiState.DETECTED -> {
+                    val remDetect = e.stateTimer - dt
+                    if (remDetect <= 0f) {
+                        e.copy(aiState = EnemyAiState.SEARCHING, stateTimer = 3.2f, stuckTimer = 0f)
+                    } else {
+                        e.copy(stateTimer = remDetect)
+                    }
                 }
 
                 heardNoise != null && (e.aiState != EnemyAiState.CHASE || heardNoise.isDecoy) -> {
@@ -123,14 +174,16 @@ object EnemyAiEngine {
                             targetX = heardNoise.x,
                             targetZ = heardNoise.z,
                             stateTimer = 6.8f,
-                            distractedTimer = 6.8f
+                            distractedTimer = 6.8f,
+                            stuckTimer = 0f
                         )
                     } else {
                         e.copy(
                             aiState = EnemyAiState.HEARD_SOUND,
                             targetX = heardNoise.x,
                             targetZ = heardNoise.z,
-                            stateTimer = 5.2f
+                            stateTimer = 5.2f,
+                            stuckTimer = 0f
                         )
                     }
                 }
@@ -140,7 +193,7 @@ object EnemyAiEngine {
                         hidingSpots.minByOrNull { hypot(it.worldX - e.targetX, it.worldZ - e.targetZ) }
                     } else null
 
-                    if (player.isHiding && distToPlayer < 2.6f && e.type == EnemyType.NOSFERATU) {
+                    if (!suppressPlayerAggro && player.isHiding && distToPlayer < 2.6f && e.type == EnemyType.NOSFERATU) {
                         caughtBy = e
                         e
                     } else if (nearestHide != null && hypot(nearestHide.worldX - e.targetX, nearestHide.worldZ - e.targetZ) < 3.6f) {
@@ -148,24 +201,28 @@ object EnemyAiEngine {
                             aiState = EnemyAiState.SEARCHING,
                             targetX = nearestHide.exitX,
                             targetZ = nearestHide.exitZ,
-                            stateTimer = 3.5f
+                            stateTimer = 3.5f,
+                            stuckTimer = 0f
                         )
                     } else {
-                        e.copy(aiState = EnemyAiState.SEARCHING, stateTimer = 3.5f)
+                        e.copy(aiState = EnemyAiState.SEARCHING, stateTimer = 3.5f, stuckTimer = 0f)
                     }
                 }
 
                 e.aiState == EnemyAiState.HEARD_SOUND -> {
-                    if (hypot(e.targetX - e.x, e.targetZ - e.z) < 0.75f) {
-                        e.copy(aiState = EnemyAiState.INVESTIGATE, stateTimer = 2.8f)
-                    } else e
+                    val rem = e.stateTimer - dt
+                    if (hypot(e.targetX - e.x, e.targetZ - e.z) < 0.75f || rem <= 0f) {
+                        e.copy(aiState = EnemyAiState.INVESTIGATE, stateTimer = 2.8f, stuckTimer = 0f)
+                    } else {
+                        e.copy(stateTimer = rem)
+                    }
                 }
 
                 e.aiState == EnemyAiState.INVESTIGATE || e.aiState == EnemyAiState.SEARCHING -> {
                     val rem = e.stateTimer - dt
                     if (rem <= 0f) {
                         val wp = e.waypoints.getOrNull(e.currentWaypointIndex) ?: (e.x to e.z)
-                        e.copy(aiState = EnemyAiState.RETURNING, targetX = wp.first, targetZ = wp.second, stateTimer = 0f)
+                        e.copy(aiState = EnemyAiState.RETURNING, targetX = wp.first, targetZ = wp.second, stateTimer = 0f, stuckTimer = 0f)
                     } else {
                         e.copy(stateTimer = rem)
                     }
@@ -174,7 +231,7 @@ object EnemyAiEngine {
                 e.aiState == EnemyAiState.RETURNING -> {
                     val wp = e.waypoints.getOrNull(e.currentWaypointIndex) ?: (e.x to e.z)
                     if (hypot(wp.first - e.x, wp.second - e.z) < 0.7f) {
-                        e.copy(aiState = EnemyAiState.PATROL)
+                        e.copy(aiState = EnemyAiState.PATROL, stuckTimer = 0f)
                     } else {
                         e.copy(targetX = wp.first, targetZ = wp.second)
                     }
@@ -186,7 +243,7 @@ object EnemyAiEngine {
                         if (hypot(wp.first - e.x, wp.second - e.z) < 0.7f) {
                             val nextIdx = (e.currentWaypointIndex + 1) % e.waypoints.size
                             val nextWp = e.waypoints[nextIdx]
-                            e.copy(currentWaypointIndex = nextIdx, targetX = nextWp.first, targetZ = nextWp.second)
+                            e.copy(currentWaypointIndex = nextIdx, targetX = nextWp.first, targetZ = nextWp.second, stuckTimer = 0f)
                         } else {
                             e.copy(targetX = wp.first, targetZ = wp.second)
                         }
@@ -194,9 +251,10 @@ object EnemyAiEngine {
                 }
             }
 
-            // Corridor navigation using BFS GridPathfinder
+            // Corridor navigation using BFS GridPathfinder for ALL enemies
             val moveSpeed = when (e.aiState) {
-                EnemyAiState.CHASE, EnemyAiState.DETECTED -> e.speedChase
+                EnemyAiState.CHASE -> e.speedChase
+                EnemyAiState.DETECTED -> e.speedPatrol * 0.45f
                 EnemyAiState.HEARD_SOUND, EnemyAiState.SEARCHING -> e.speedPatrol * 1.15f
                 else -> e.speedPatrol
             }
@@ -206,8 +264,8 @@ object EnemyAiEngine {
 
             if (distGoal > 0.22f && (e.aiState != EnemyAiState.SEARCHING || distGoal > 0.7f)) {
                 val canOpenDoors = e.type == EnemyType.NOSFERATU || e.type == EnemyType.OLD_SERVANT
-                val (steerX, steerZ) = if (canOpenDoors && !ManorMap.hasLineOfSight(e.x, e.z, e.targetX, e.targetZ, mutableDoors)) {
-                    GridPathfinder.nextWaypointToward(e.x, e.z, e.targetX, e.targetZ, mutableDoors, true)
+                val (steerX, steerZ) = if (!ManorMap.hasLineOfSight(e.x, e.z, e.targetX, e.targetZ, mutableDoors)) {
+                    GridPathfinder.nextWaypointToward(e.x, e.z, e.targetX, e.targetZ, mutableDoors, canOpenDoors)
                 } else {
                     e.targetX to e.targetZ
                 }
@@ -247,28 +305,66 @@ object EnemyAiEngine {
                     } else if (ManorMap.isWalkable(e.x, tryBothZ, 0.40f, mutableDoors)) {
                         nextZ = tryBothZ
                         moved = true
-                    } else if (e.aiState == EnemyAiState.PATROL || e.aiState == EnemyAiState.RETURNING) {
-                        if (e.waypoints.isNotEmpty()) {
-                            val nextIdx = (e.currentWaypointIndex + 1) % e.waypoints.size
-                            val nextWp = e.waypoints[nextIdx]
-                            e = e.copy(
-                                currentWaypointIndex = nextIdx,
-                                targetX = nextWp.first,
-                                targetZ = nextWp.second,
-                                aiState = EnemyAiState.PATROL
-                            )
+                    } else {
+                        // Try perpendicular corner-slide nudges to avoid catching on props/pillars
+                        val slideSpeed = step * 0.85f
+                        val perp1X = e.x - dirZ * slideSpeed
+                        val perp1Z = e.z + dirX * slideSpeed
+                        val perp2X = e.x + dirZ * slideSpeed
+                        val perp2Z = e.z - dirX * slideSpeed
+                        if (ManorMap.isWalkable(perp1X, perp1Z, 0.40f, mutableDoors)) {
+                            nextX = perp1X
+                            nextZ = perp1Z
+                            moved = true
+                        } else if (ManorMap.isWalkable(perp2X, perp2Z, 0.40f, mutableDoors)) {
+                            nextX = perp2X
+                            nextZ = perp2Z
+                            moved = true
                         }
                     }
+
+                    val actualMove = hypot(nextX - e.x, nextZ - e.z)
+                    val nextStuck = if (actualMove < step * 0.25f) e.stuckTimer + dt else 0f
 
                     e = e.copy(
                         x = nextX,
                         z = nextZ,
-                        yaw = lerpAngle(e.yaw, desiredYaw, (dt * 7.8f).coerceAtMost(1f)),
-                        animPhase = if (moved) e.animPhase + dt * moveSpeed * 4.4f else e.animPhase
+                        yaw = lerpAngle(e.yaw, desiredYaw, (dt * 8.5f).coerceAtMost(1f)),
+                        animPhase = if (moved) e.animPhase + dt * moveSpeed * 4.4f else e.animPhase,
+                        stuckTimer = nextStuck
                     )
+
+                    if (nextStuck > 0.75f) {
+                        e = if ((e.aiState == EnemyAiState.PATROL || e.aiState == EnemyAiState.RETURNING) && e.waypoints.isNotEmpty()) {
+                            val nextIdx = (e.currentWaypointIndex + 1) % e.waypoints.size
+                            val nextWp = e.waypoints[nextIdx]
+                            e.copy(
+                                currentWaypointIndex = nextIdx,
+                                targetX = nextWp.first,
+                                targetZ = nextWp.second,
+                                aiState = EnemyAiState.PATROL,
+                                stuckTimer = 0f
+                            )
+                        } else if (e.waypoints.isNotEmpty()) {
+                            val wp = e.waypoints[e.currentWaypointIndex]
+                            e.copy(
+                                aiState = EnemyAiState.RETURNING,
+                                targetX = wp.first,
+                                targetZ = wp.second,
+                                stuckTimer = 0f
+                            )
+                        } else {
+                            e.copy(stuckTimer = 0f)
+                        }
+                    }
                 }
-            } else if (e.aiState == EnemyAiState.SEARCHING) {
-                e = e.copy(yaw = e.yaw + sin(e.stateTimer * 3f) * dt * 1.4f)
+            } else if (e.aiState == EnemyAiState.SEARCHING || e.aiState == EnemyAiState.DETECTED) {
+                val lookYaw = if (e.aiState == EnemyAiState.DETECTED) {
+                    atan2(player.x - e.x, -(player.z - e.z))
+                } else {
+                    e.yaw + sin(e.stateTimer * 3f) * dt * 1.4f
+                }
+                e = e.copy(yaw = lerpAngle(e.yaw, lookYaw, (dt * 9f).coerceAtMost(1f)), stuckTimer = 0f)
             }
 
             if (moved) {
@@ -288,7 +384,7 @@ object EnemyAiEngine {
             }
 
             // Catch vs Resistance/Struggle shove
-            if (!player.isHiding && caughtBy == null && shovedEnemyId == null) {
+            if (!suppressPlayerAggro && !player.isHiding && caughtBy == null && shovedEnemyId == null) {
                 val finalDist = hypot(player.x - e.x, player.z - e.z)
                 if (finalDist <= e.catchRadius && ManorMap.hasLineOfSight(e.x, e.z, player.x, player.z, mutableDoors)) {
                     if ((e.type == EnemyType.SKELETON || e.type == EnemyType.OLD_SERVANT) && player.stamina >= 40f) {
@@ -314,7 +410,8 @@ object EnemyAiEngine {
                             x = pushX,
                             z = pushZ,
                             aiState = EnemyAiState.STUNNED,
-                            stunTimer = 3.4f
+                            stunTimer = 3.4f,
+                            stuckTimer = 0f
                         )
                     } else {
                         caughtBy = e
@@ -333,7 +430,7 @@ object EnemyAiEngine {
             val targetX: Float
             val targetZ: Float
             var nextCool = cool
-            if (!player.isHiding && distPlayer < 3.0f && cool <= 0f) {
+            if (!suppressPlayerAggro && !player.isHiding && distPlayer < 3.0f && cool <= 0f) {
                 targetX = player.x + cos(newPhase * 2f) * 0.7f
                 targetZ = player.z + sin(newPhase * 2f) * 0.7f
                 if (hypot(player.x - swarm.x, player.z - swarm.z) < 1.55f) {
