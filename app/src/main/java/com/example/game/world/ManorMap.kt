@@ -5,10 +5,12 @@ import com.example.game.model.DoorId
 import com.example.game.model.DoorState
 import com.example.game.model.EnemyEntity
 import com.example.game.model.EnemyType
+import com.example.game.model.FloorTrapKind
 import com.example.game.model.FurnitureKind
 import com.example.game.model.HidingSpot
 import com.example.game.model.InteractiveFurniture
 import com.example.game.model.ItemId
+import com.example.game.model.NoiseFloorTrap
 import com.example.game.model.WorldItem
 import kotlin.math.PI
 import kotlin.math.abs
@@ -410,53 +412,61 @@ object ManorMap {
 
     fun initialEnemies(): List<EnemyEntity> {
         fun pt(tx: Int, tz: Int) = tileCenter(tx, tz)
-        val (nx, nz) = pt(16, 9)
-        val (sx, sz) = pt(2, 10)
-        val (sk1x, sk1z) = pt(12, 16)
-        val (sk2x, sk2z) = pt(18, 10)
-        val (sk3x, sk3z) = pt(7, 3)
+        val (nx, nz) = pt(19, 2)
+        val (sx, sz) = pt(19, 9)
+        val (skStudyX, skStudyZ) = pt(17, 11)
+        val (skGardenX, skGardenZ) = pt(5, 3)
 
         return listOf(
             EnemyEntity(
                 id = "nosferatu",
                 type = EnemyType.NOSFERATU,
                 x = nx, z = nz, yaw = PI.toFloat(),
-                speedPatrol = 2.0f, speedChase = 3.45f,
-                sightRange = 13.5f, hearingRange = 13.5f, catchRadius = 1.05f,
-                waypoints = listOf(pt(16, 9), pt(12, 8), pt(9, 10), pt(4, 9), pt(10, 4), pt(18, 10))
+                speedPatrol = 1.95f, speedChase = 3.45f,
+                sightRange = 13.0f, hearingRange = 16.0f, catchRadius = 1.02f,
+                waypoints = listOf(pt(19, 2), pt(14, 2), pt(9, 4), pt(16, 4), pt(17, 8), pt(11, 8))
             ),
             EnemyEntity(
                 id = "old_servant",
                 type = EnemyType.OLD_SERVANT,
-                x = sx, z = sz, yaw = 0f,
-                speedPatrol = 1.65f, speedChase = 2.85f,
-                sightRange = 10.5f, hearingRange = 11.0f, catchRadius = 0.95f,
-                waypoints = listOf(pt(2, 10), pt(5, 11), pt(10, 11), pt(10, 14), pt(12, 15))
-            ),
-            EnemyEntity(
-                id = "skeleton_basement",
-                type = EnemyType.SKELETON,
-                x = sk1x, z = sk1z, yaw = 0f,
-                speedPatrol = 1.05f, speedChase = 1.48f,
-                sightRange = 5.5f, hearingRange = 9.0f, catchRadius = 0.92f,
-                waypoints = listOf(pt(12, 16), pt(13, 20), pt(11, 20), pt(11, 15))
+                x = sx, z = sz, yaw = -PI.toFloat() / 2f,
+                speedPatrol = 1.65f, speedChase = 3.15f,
+                sightRange = 10.5f, hearingRange = 14.0f, catchRadius = 0.95f,
+                waypoints = listOf(pt(19, 9), pt(16, 11), pt(11, 9), pt(8, 11), pt(16, 8))
             ),
             EnemyEntity(
                 id = "skeleton_study",
                 type = EnemyType.SKELETON,
-                x = sk2x, z = sk2z, yaw = 0f,
-                speedPatrol = 1.0f, speedChase = 1.45f,
-                sightRange = 5.5f, hearingRange = 9.0f, catchRadius = 0.92f,
-                waypoints = listOf(pt(18, 10), pt(16, 8), pt(18, 11))
+                x = skStudyX, z = skStudyZ, yaw = 0f,
+                speedPatrol = 1.20f, speedChase = 2.65f,
+                sightRange = 6.0f, hearingRange = 12.0f, catchRadius = 0.92f,
+                waypoints = listOf(pt(17, 11), pt(16, 8), pt(19, 10))
             ),
             EnemyEntity(
                 id = "skeleton_garden",
                 type = EnemyType.SKELETON,
-                x = sk3x, z = sk3z, yaw = PI.toFloat(),
-                speedPatrol = 1.1f, speedChase = 1.55f,
-                sightRange = 6.2f, hearingRange = 9.5f, catchRadius = 0.95f,
-                waypoints = listOf(pt(7, 3), pt(4, 2), pt(10, 3), pt(14, 3))
+                x = skGardenX, z = skGardenZ, yaw = PI.toFloat(),
+                speedPatrol = 1.25f, speedChase = 2.75f,
+                sightRange = 6.5f, hearingRange = 12.5f, catchRadius = 0.92f,
+                waypoints = listOf(pt(5, 3), pt(4, 2), pt(10, 3), pt(13, 3))
             )
+        )
+    }
+
+    fun initialFloorTraps(): List<NoiseFloorTrap> {
+        fun trap(id: String, tx: Int, tz: Int, kind: FloorTrapKind, room: String, radius: Float = 0.92f): NoiseFloorTrap {
+            val (wx, wz) = tileCenter(tx, tz)
+            return NoiseFloorTrap(id, wx, wz, radius, kind, room)
+        }
+        return listOf(
+            trap("trap_basement_glass", 9, 16, FloorTrapKind.BROKEN_GLASS, "ممر القبو"),
+            trap("trap_basement_planks", 10, 14, FloorTrapKind.CREAKY_PLANKS, "ممر القبو"),
+            trap("trap_kitchen_glass", 4, 10, FloorTrapKind.BROKEN_GLASS, "المطبخ الصغير"),
+            trap("trap_hall_planks", 11, 10, FloorTrapKind.CREAKY_PLANKS, "الممر الرئيسي"),
+            trap("trap_study_planks", 16, 10, FloorTrapKind.CREAKY_PLANKS, "الجناح الشرقي"),
+            trap("trap_storage_grate", 17, 17, FloorTrapKind.METAL_GRATE, "غرفة التخزين"),
+            trap("trap_garden_glass", 10, 4, FloorTrapKind.BROKEN_GLASS, "الحديقة الخلفية"),
+            trap("trap_station_grate", 10, 24, FloorTrapKind.METAL_GRATE, "محطة القطار تحت الأرض")
         )
     }
 

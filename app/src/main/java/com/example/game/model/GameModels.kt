@@ -5,10 +5,90 @@ enum class GameScreenMode {
     INTRO,
     DAY_TRANSITION,
     PLAYING,
+    CAPTURED,
     PAUSED,
     INVENTORY,
     GAME_OVER,
     ESCAPED
+}
+
+enum class GraphicsQuality(val titleAr: String) {
+    STANDARD("قياسية"),
+    HIGH("عالية")
+}
+
+data class GameSettings(
+    val lookSensitivity: Float = 1.0f,
+    val masterVolume: Float = 0.85f,
+    val graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
+    val showObjectiveHint: Boolean = true
+)
+
+data class CaptureCutsceneState(
+    val captorId: String = "",
+    val captorType: EnemyType = EnemyType.NOSFERATU,
+    val captorNameAr: String = "",
+    val timer: Float = 0f,
+    val duration: Float = 1.85f,
+    val startYaw: Float = 0f,
+    val startPitch: Float = 0f
+)
+
+enum class DifficultyLevel(
+    val titleAr: String,
+    val subtitleAr: String,
+    val speedMultiplier: Float,
+    val sightMultiplier: Float,
+    val hearingMultiplier: Float,
+    val reactionDelaySec: Float,
+    val spawnGraceSec: Float,
+    val batteryDrainMultiplier: Float,
+    val staminaRegenMultiplier: Float
+) {
+    EASY(
+        titleAr = "سهل",
+        subtitleAr = "أعداء أبطأ وإضاءة أطول",
+        speedMultiplier = 0.78f,
+        sightMultiplier = 0.75f,
+        hearingMultiplier = 0.85f,
+        reactionDelaySec = 0.65f,
+        spawnGraceSec = 8.0f,
+        batteryDrainMultiplier = 0.65f,
+        staminaRegenMultiplier = 1.35f
+    ),
+    NORMAL(
+        titleAr = "متوسط",
+        subtitleAr = "بنفس سرعة اللاعب تماماً",
+        speedMultiplier = 1.0f,
+        sightMultiplier = 1.0f,
+        hearingMultiplier = 1.0f,
+        reactionDelaySec = 0.42f,
+        spawnGraceSec = 6.0f,
+        batteryDrainMultiplier = 1.0f,
+        staminaRegenMultiplier = 1.0f
+    ),
+    HARD(
+        titleAr = "صعب",
+        subtitleAr = "مراقبة أدق واستجابة أسرع",
+        speedMultiplier = 1.08f,
+        sightMultiplier = 1.18f,
+        hearingMultiplier = 1.15f,
+        reactionDelaySec = 0.28f,
+        spawnGraceSec = 4.5f,
+        batteryDrainMultiplier = 1.2f,
+        staminaRegenMultiplier = 0.88f
+    ),
+    IMPOSSIBLE(
+        titleAr = "مستحيل",
+        subtitleAr = "ذكاء أشرس وطاقة محدودة",
+        speedMultiplier = 1.18f,
+        sightMultiplier = 1.32f,
+        hearingMultiplier = 1.30f,
+        reactionDelaySec = 0.16f,
+        spawnGraceSec = 3.0f,
+        batteryDrainMultiplier = 1.4f,
+        staminaRegenMultiplier = 0.75f
+    )
 }
 
 enum class ItemId(
@@ -223,7 +303,9 @@ data class EnemyEntity(
     val distractedTimer: Float = 0f,
     val stunTimer: Float = 0f,
     val stepAudioAccumulator: Float = 0f,
-    val stuckTimer: Float = 0f
+    val stuckTimer: Float = 0f,
+    val headYaw: Float = 0f,
+    val alertLevel: Float = 0f
 )
 
 data class BatSwarm(
@@ -296,4 +378,33 @@ data class PlayerState(
     val walkBobPhase: Float = 0f,
     val spawnGraceTimer: Float = 0f,
     val currentRoomAr: String = "زنزانة البداية"
+)
+
+enum class FloorTrapKind {
+    CREAKY_PLANKS,
+    BROKEN_GLASS,
+    METAL_GRATE
+}
+
+data class NoiseFloorTrap(
+    val id: String,
+    val x: Float,
+    val z: Float,
+    val radius: Float,
+    val kind: FloorTrapKind,
+    val roomNameAr: String,
+    val cooldownTimer: Float = 0f
+)
+
+data class ThrownProjectile(
+    val id: String,
+    val itemId: ItemId?,
+    val droppedItemUid: String?,
+    val startX: Float,
+    val startY: Float,
+    val startZ: Float,
+    val targetX: Float,
+    val targetY: Float,
+    val targetZ: Float,
+    val progress: Float = 0f
 )

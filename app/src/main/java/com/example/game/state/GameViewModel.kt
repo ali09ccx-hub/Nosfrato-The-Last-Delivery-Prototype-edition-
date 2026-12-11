@@ -7,11 +7,16 @@ import com.example.game.ai.EnemyAiEngine
 import com.example.game.audio.SoundEffect
 import com.example.game.audio.SoundEngine
 import com.example.game.model.BatSwarm
+import com.example.game.model.CaptureCutsceneState
+import com.example.game.model.DifficultyLevel
 import com.example.game.model.DoorId
 import com.example.game.model.DoorState
 import com.example.game.model.EnemyEntity
+import com.example.game.model.EnemyType
+import com.example.game.model.FloorTrapKind
 import com.example.game.model.FurnitureKind
 import com.example.game.model.GameScreenMode
+import com.example.game.model.GameSettings
 import com.example.game.model.HidingSpot
 import com.example.game.model.InteractionPrompt
 import com.example.game.model.InteractionTargetKind
@@ -19,8 +24,10 @@ import com.example.game.model.InteractiveFurniture
 import com.example.game.model.IntroState
 import com.example.game.model.ItemId
 import com.example.game.model.NoiseEvent
+import com.example.game.model.NoiseFloorTrap
 import com.example.game.model.PlayerState
 import com.example.game.model.PuzzleProgress
+import com.example.game.model.ThrownProjectile
 import com.example.game.model.WorldItem
 import com.example.game.render.RenderSceneSnapshot
 import com.example.game.world.EscapeRouteRegistry
@@ -38,6 +45,7 @@ import kotlin.random.Random
 
 data class GameUiState(
     val mode: GameScreenMode = GameScreenMode.TITLE,
+    val difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
     val hasContinueSave: Boolean = false,
     val currentDay: Int = 1,
     val maxDays: Int = 5,
@@ -51,6 +59,8 @@ data class GameUiState(
     val puzzle: PuzzleProgress = PuzzleProgress(),
     val enemies: List<EnemyEntity> = ManorMap.initialEnemies(),
     val bats: List<BatSwarm> = ManorMap.initialBatSwarms(),
+    val floorTraps: List<NoiseFloorTrap> = ManorMap.initialFloorTraps(),
+    val projectiles: List<ThrownProjectile> = emptyList(),
     val hidingSpots: List<HidingSpot> = ManorMap.initialHidingSpots(),
     val intro: IntroState = IntroState(),
     val prompt: InteractionPrompt = InteractionPrompt("", "", false),
@@ -61,10 +71,13 @@ data class GameUiState(
     val caughtBannerTimer: Float = 0f,
     val caughtByNameAr: String = "",
     val isMuted: Boolean = false,
-    val showObjectiveHint: Boolean = true
+    val showObjectiveHint: Boolean = true,
+    val settings: GameSettings = GameSettings(),
+    val showSettingsModal: Boolean = false,
+    val captureCutscene: CaptureCutsceneState? = null
 )
 
-private fun defaultPlayerSpawn(): PlayerState {
+private fun defaultPlayerSpawn(difficulty: DifficultyLevel = DifficultyLevel.NORMAL): PlayerState {
     val (sx, sz) = ManorMap.tileCenter(3, 20)
     return PlayerState(
         x = sx,
@@ -72,7 +85,7 @@ private fun defaultPlayerSpawn(): PlayerState {
         z = sz,
         yaw = 0f,
         pitch = 0f,
-        spawnGraceTimer = 5.5f,
+        spawnGraceTimer = difficulty.spawnGraceSec,
         currentRoomAr = "زنزانة البداية"
     )
 }
@@ -81,8 +94,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val saveStore = GameSaveStore(application.applicationContext)
     val soundEngine = SoundEngine()
 
+    private val initialSettings = saveStore.loadSettings().also {
+        soundEngine.masterVolume = it.masterVolume
+    }
+
     private val _uiState = MutableStateFlow(
-        GameUiState(hasContinueSave = saveStore.hasSave())
+        GameUiState(
+            hasContinueSave = saveStore.hasSave(),
+            settings = initialSettings,
+            showObjectiveHint = initialSettings.showObjectiveHint
+        )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
@@ -121,28 +142,68 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             hidingSpots = s.hidingSpots,
             enemies = s.enemies,
             bats = s.bats,
+            floorTraps = s.floorTraps,
+            projectiles = s.projectiles,
             puzzle = s.puzzle,
             intro = s.intro,
             heldItem = held,
-            timeSec = s.elapsedSeconds
+            timeSec = s.elapsedSeconds,
+            settings = s.settings,
+            captureCutscene = s.captureCutscene
         )
     }
 
+    fun openSettingsModal() {
+        _uiState.update { it.copy(showSettingsModal = true) }
+    }
+
+    fun closeSettingsModal() {
+        _uiState.update { it.copy(showSettingsModal = false) }
+    }
+
+    fun updateSettings(updated: GameSettings) {
+        val sanitized = updated.copy(
+            lookSensitivity = updated.lookSensitivity.coerceIn(0.45f, 2.0f),
+            masterVolume = updated.masterVolume.coerceIn(0f, 1f)
+        )
+        soundEngine.masterVolume = sanitized.masterVolume
+        saveStore.saveSettings(sanitized)
+        _uiState.update {
+            it.copy(
+                settings = sanitized,
+                showObjectiveHint = sanitized.showObjectiveHint
+            )
+        }
+    }
+
+    fun setDifficulty(level: DifficultyLevel) {
+        _uiState.update { it.copy(difficulty = level) }
+    }
+
     fun startNewGame(skipIntro: Boolean = false) {
+        val cur = _uiState.value
+        val diff = cur.difficulty
         saveStore.clearSave()
         _uiState.value = GameUiState(
             mode = if (skipIntro) GameScreenMode.DAY_TRANSITION else GameScreenMode.INTRO,
+            difficulty = diff,
             hasContinueSave = false,
             currentDay = 1,
-            player = defaultPlayerSpawn(),
+            player = defaultPlayerSpawn(diff),
             worldItems = ManorMap.initialWorldItems(),
             doors = ManorMap.initialDoors(),
             furniture = ManorMap.initialFurniture(),
             hidingSpots = ManorMap.initialHidingSpots(),
             enemies = ManorMap.initialEnemies(),
             bats = ManorMap.initialBatSwarms(),
+            floorTraps = ManorMap.initialFloorTraps(),
+            projectiles = emptyList(),
             intro = IntroState(),
-            isMuted = _uiState.value.isMuted
+            isMuted = cur.isMuted,
+            settings = cur.settings,
+            showObjectiveHint = cur.settings.showObjectiveHint,
+            showSettingsModal = false,
+            captureCutscene = null
         )
         dayTransitionTimer = 2.6f
     }
@@ -172,13 +233,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 else -> door
             }
         }
-        val spawn = defaultPlayerSpawn().copy(
+        val spawn = defaultPlayerSpawn(saved.difficulty).copy(
             hasFlashlight = saved.hasFlashlight,
             flashlightOn = saved.hasFlashlight && saved.batteryLevel > 0f,
             batteryLevel = saved.batteryLevel
         )
+        val cur = _uiState.value
         _uiState.value = GameUiState(
             mode = GameScreenMode.DAY_TRANSITION,
+            difficulty = saved.difficulty,
             hasContinueSave = true,
             currentDay = saved.currentDay,
             player = spawn,
@@ -190,7 +253,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             puzzle = saved.puzzle,
             enemies = ManorMap.initialEnemies(),
             bats = ManorMap.initialBatSwarms(),
-            isMuted = _uiState.value.isMuted
+            floorTraps = ManorMap.initialFloorTraps(),
+            projectiles = emptyList(),
+            isMuted = cur.isMuted,
+            settings = cur.settings,
+            showObjectiveHint = cur.settings.showObjectiveHint,
+            showSettingsModal = false,
+            captureCutscene = null
         )
         dayTransitionTimer = 2.4f
     }
@@ -251,7 +320,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (s.mode != GameScreenMode.PLAYING) return@update s
             val p = s.player
             val newYaw = p.yaw + deltaYaw
-            val newPitch = (p.pitch + deltaPitch).coerceIn(-1.15f, 1.15f)
+            val newPitch = (p.pitch + deltaPitch).coerceIn(-0.78f, 0.78f)
             s.copy(player = p.copy(yaw = newYaw, pitch = newPitch))
         }
     }
@@ -292,20 +361,116 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 return@update showToast(s, "انتظر قليلاً قبل رمي حجر آخر")
             }
             val p = s.player
-            val throwDist = 4.6f
-            var tx = p.x + sin(p.yaw) * throwDist
-            var tz = p.z - cos(p.yaw) * throwDist
-            if (!ManorMap.isWalkable(tx, tz, 0.35f, s.doors)) {
-                tx = p.x + sin(p.yaw) * 2.0f
-                tz = p.z - cos(p.yaw) * 2.0f
-            }
-            pendingNoises.add(NoiseEvent(tx, tz, radius = 14.0f, isDecoy = true))
-            soundEngine.play(SoundEffect.PEBBLE_TOSS, 0.8f)
+            val (tx, tz) = computeThrowLanding(p.x, p.z, p.yaw, s.doors, maxRange = 5.4f)
+            val proj = ThrownProjectile(
+                id = "pebble_${System.nanoTime()}",
+                itemId = null,
+                droppedItemUid = null,
+                startX = p.x,
+                startY = p.y - 0.25f,
+                startZ = p.z,
+                targetX = tx,
+                targetY = 0.15f,
+                targetZ = tz
+            )
+            soundEngine.play(SoundEffect.SHOVE_RESIST, 0.35f)
             showToast(
-                s.copy(player = p.copy(decoyCooldown = 3.5f, handSwingTimer = 0.30f)),
-                "رميت حجراً لتشتيت الأعداء!"
+                s.copy(
+                    projectiles = s.projectiles + proj,
+                    player = p.copy(decoyCooldown = 2.8f, handSwingTimer = 0.30f)
+                ),
+                "رميت حجراً — يتجه الأعداء إلى مكان السقوط!"
             )
         }
+    }
+
+    fun throwHeldTool() {
+        _uiState.update { s ->
+            if (s.mode != GameScreenMode.PLAYING || s.player.isHiding) return@update s
+            val targetItem = s.selectedItem
+                ?: s.inventory.lastOrNull { it != ItemId.FLASHLIGHT && !it.isConsumableBattery }
+                ?: s.inventory.lastOrNull()
+                ?: return@update showToast(s, "لا توجد أداة في الحقيبة لرميها — استخدم زر الحجر")
+
+            val newInv = s.inventory.toMutableList()
+            val removed = newInv.remove(targetItem)
+            if (!removed) return@update s
+
+            val stillHasFlash = ItemId.FLASHLIGHT in newInv
+            val p = s.player
+            val (tx, tz) = computeThrowLanding(p.x, p.z, p.yaw, s.doors, maxRange = 5.0f)
+
+            val reusableUid = s.worldItems.firstOrNull { it.itemId == targetItem && it.collected }?.uid
+                ?: "dropped_${targetItem.name}_${System.nanoTime()}"
+
+            val proj = ThrownProjectile(
+                id = "throw_${System.nanoTime()}",
+                itemId = targetItem,
+                droppedItemUid = reusableUid,
+                startX = p.x + sin(p.yaw) * 0.25f,
+                startY = p.y - 0.22f,
+                startZ = p.z - cos(p.yaw) * 0.25f,
+                targetX = tx,
+                targetY = 0.25f,
+                targetZ = tz
+            )
+
+            soundEngine.play(SoundEffect.SHOVE_RESIST, 0.42f)
+            val ns = s.copy(
+                inventory = newInv,
+                selectedItem = null,
+                projectiles = s.projectiles + proj,
+                player = p.copy(
+                    hasFlashlight = stillHasFlash,
+                    flashlightOn = stillHasFlash && p.flashlightOn,
+                    handSwingTimer = 0.30f
+                )
+            )
+            persistState(ns)
+            showToast(ns, "رميت ${targetItem.titleAr}! سيُصدر صوتاً ويجذب الأعداء")
+        }
+    }
+
+    fun cycleHeldItem() {
+        _uiState.update { s ->
+            val tools = s.inventory.filter { !it.isConsumableBattery }
+            if (tools.isEmpty()) return@update s
+            val cur = s.selectedItem ?: tools.last()
+            val idx = tools.indexOf(cur)
+            val next = tools[(idx + 1) % tools.size]
+            soundEngine.play(SoundEffect.EQUIP_TOOL, 0.55f, 120L)
+            s.copy(selectedItem = next, player = s.player.copy(handSwingTimer = 0.22f))
+        }
+    }
+
+    private fun computeThrowLanding(
+        startX: Float,
+        startZ: Float,
+        yaw: Float,
+        doors: List<DoorState>,
+        maxRange: Float
+    ): Pair<Float, Float> {
+        val dx = sin(yaw)
+        val dz = -cos(yaw)
+        var lastSafeX = startX + dx * 0.45f
+        var lastSafeZ = startZ + dz * 0.45f
+        if (!ManorMap.isWalkable(lastSafeX, lastSafeZ, 0.26f, doors)) {
+            lastSafeX = startX
+            lastSafeZ = startZ
+        }
+        val steps = (maxRange / 0.25f).toInt().coerceAtLeast(1)
+        for (i in 2..steps) {
+            val dist = i * 0.25f
+            val cx = startX + dx * dist
+            val cz = startZ + dz * dist
+            if (ManorMap.isWalkable(cx, cz, 0.28f, doors)) {
+                lastSafeX = cx
+                lastSafeZ = cz
+            } else {
+                break
+            }
+        }
+        return lastSafeX to lastSafeZ
     }
 
     fun selectInventoryItem(itemId: ItemId) {
@@ -328,6 +493,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             val nextSelected = if (s.selectedItem == itemId) null else itemId
+            soundEngine.play(SoundEffect.EQUIP_TOOL, 0.55f, 120L)
             s.copy(selectedItem = nextSelected)
         }
     }
@@ -700,6 +866,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun tickSimulation(dt: Float) {
         val current = _uiState.value
+        if (current.showSettingsModal) return
         when (current.mode) {
             GameScreenMode.INTRO -> tickIntro(dt)
             GameScreenMode.DAY_TRANSITION -> {
@@ -708,8 +875,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update { it.copy(mode = GameScreenMode.PLAYING) }
                 }
             }
+            GameScreenMode.CAPTURED -> tickCaptured(dt)
             GameScreenMode.PLAYING -> tickPlaying(dt)
             else -> Unit
+        }
+    }
+
+    private fun tickCaptured(dt: Float) {
+        val s = _uiState.value
+        val cap = s.captureCutscene ?: run {
+            finalizeCaptureCutscene(s)
+            return
+        }
+        val nextTimer = cap.timer + dt
+        if (nextTimer >= cap.duration) {
+            finalizeCaptureCutscene(s)
+        } else {
+            _uiState.update {
+                it.copy(
+                    elapsedSeconds = it.elapsedSeconds + dt,
+                    captureCutscene = cap.copy(timer = nextTimer)
+                )
+            }
         }
     }
 
@@ -820,11 +1007,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         var nextStamina = player.stamina
         val isSprinting = wantsSprint && nextStamina > 2f
+        val regenScale = s.difficulty.staminaRegenMultiplier
         nextStamina = when {
-            isSprinting -> (nextStamina - dt * 14f).coerceAtLeast(0f)
-            player.isHiding -> (nextStamina + dt * 30f).coerceAtMost(100f)
-            player.isCrouching -> (nextStamina + dt * 27f).coerceAtMost(100f)
-            else -> (nextStamina + dt * 21f).coerceAtMost(100f)
+            isSprinting -> (nextStamina - dt * 13f).coerceAtLeast(0f)
+            player.isHiding -> (nextStamina + dt * 30f * regenScale).coerceAtMost(100f)
+            player.isCrouching -> (nextStamina + dt * 27f * regenScale).coerceAtMost(100f)
+            else -> (nextStamina + dt * 21f * regenScale).coerceAtMost(100f)
         }
         val keepSprintFlag = if (nextStamina <= 0.5f) false else player.isSprinting
 
@@ -834,7 +1022,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var newBattery = player.batteryLevel
         var flashOn = player.flashlightOn
         if (player.hasFlashlight && flashOn && !player.isHiding) {
-            newBattery = (newBattery - dt * 0.50f).coerceAtLeast(0f)
+            newBattery = (newBattery - dt * 0.48f * s.difficulty.batteryDrainMultiplier).coerceAtLeast(0f)
             if (newBattery <= 0f) {
                 flashOn = false
             }
@@ -850,9 +1038,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val normX = moveInputX / maxOf(1f, mag)
                 val normY = moveInputY / maxOf(1f, mag)
                 val baseSpeed = when {
-                    player.isCrouching -> 2.0f
-                    isSprinting -> 4.75f
-                    else -> 3.20f
+                    player.isCrouching -> 2.20f
+                    isSprinting -> 5.00f
+                    else -> 3.45f
                 }
                 val batSlow = if (batDisruption > 0f) 0.65f else 1f
                 val speed = baseSpeed * batSlow
@@ -870,23 +1058,94 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     nextZ += worldMoveZ
                 }
 
-                bobPhase += dt * speed * 3.1f
-                noiseLvl = when {
-                    player.isCrouching -> 0.08f
-                    isSprinting -> 0.95f
-                    else -> 0.45f
-                }
+                bobPhase += dt * speed * 3.0f
+                // Normal walking & running do NOT trigger enemy hearing!
+                noiseLvl = if (player.isCrouching) 0.0f else 0.12f
 
                 stepAccumulator += dt * speed
                 if (stepAccumulator >= 1.25f) {
                     stepAccumulator = 0f
                     if (!player.isCrouching) {
-                        soundEngine.play(SoundEffect.STEP_PLAYER, if (isSprinting) 0.65f else 0.40f, 180L)
-                        pendingNoises.add(
-                            NoiseEvent(nextX, nextZ, radius = if (isSprinting) 11.5f else 5.0f)
-                        )
+                        val (tx, tz) = ManorMap.worldToTile(nextX, nextZ)
+                        val stepSound = when (ManorMap.tileAt(tx, tz)) {
+                            ',' -> SoundEffect.STEP_WOOD
+                            'g', 'G' -> SoundEffect.STEP_GRASS
+                            else -> SoundEffect.STEP_PLAYER
+                        }
+                        soundEngine.play(stepSound, if (isSprinting) 0.56f else 0.36f, 180L)
                     }
                 }
+            }
+        }
+
+        // Update Creaky Floor Traps (audible only when walking/running without crouching!)
+        var trapAlertMsg: String? = null
+        val updatedFloorTraps = s.floorTraps.map { trap ->
+            val remCool = (trap.cooldownTimer - dt).coerceAtLeast(0f)
+            if (!player.isHiding && !player.isCrouching && mag > 0.08f && remCool <= 0f) {
+                val distTrap = hypot(nextX - trap.x, nextZ - trap.z)
+                if (distTrap <= trap.radius) {
+                    val sound = if (trap.kind == FloorTrapKind.BROKEN_GLASS) SoundEffect.GLASS_CRUNCH else SoundEffect.FLOOR_CREAK
+                    soundEngine.play(sound, 0.92f, 250L)
+                    pendingNoises.add(NoiseEvent(trap.x, trap.z, radius = 22.0f, isDecoy = false))
+                    noiseLvl = 1.0f
+                    trapAlertMsg = when (trap.kind) {
+                        FloorTrapKind.BROKEN_GLASS -> "صوت عالٍ! دعست على زجاج مكسور (${trap.roomNameAr})!"
+                        FloorTrapKind.METAL_GRATE -> "صوت معدني عالٍ! دعست على شبكة حديدية!"
+                        FloorTrapKind.CREAKY_PLANKS -> "صرير عالٍ! دعست على ألواح متهالكة!"
+                    }
+                    trap.copy(cooldownTimer = 3.2f)
+                } else {
+                    trap.copy(cooldownTimer = remCool)
+                }
+            } else {
+                trap.copy(cooldownTimer = remCool)
+            }
+        }
+
+        // Advance flying ThrownProjectiles & land them with loud decoy sound + collectible recovery
+        var updatedWorldItems = s.worldItems
+        val activeProjectiles = mutableListOf<ThrownProjectile>()
+        for (proj in s.projectiles) {
+            val nextProg = proj.progress + dt * 3.1f
+            if (nextProg >= 1f) {
+                if (proj.itemId != null) {
+                    soundEngine.play(SoundEffect.ITEM_LAND, 0.92f, 80L)
+                    pendingNoises.add(NoiseEvent(proj.targetX, proj.targetZ, radius = 24.0f, isDecoy = true))
+                    noiseLvl = 0.95f
+                    val uid = proj.droppedItemUid ?: "dropped_${proj.itemId.name}"
+                    val roomName = ManorMap.roomNameAt(proj.targetX, proj.targetZ)
+                    val idx = updatedWorldItems.indexOfFirst { it.uid == uid }
+                    updatedWorldItems = if (idx >= 0) {
+                        updatedWorldItems.toMutableList().apply {
+                            this[idx] = this[idx].copy(
+                                worldX = proj.targetX,
+                                worldY = 0.25f,
+                                worldZ = proj.targetZ,
+                                roomNameAr = roomName,
+                                collected = false,
+                                revealed = true
+                            )
+                        }
+                    } else {
+                        updatedWorldItems + WorldItem(
+                            uid = uid,
+                            itemId = proj.itemId,
+                            worldX = proj.targetX,
+                            worldY = 0.25f,
+                            worldZ = proj.targetZ,
+                            roomNameAr = roomName,
+                            collected = false,
+                            revealed = true
+                        )
+                    }
+                } else {
+                    soundEngine.play(SoundEffect.PEBBLE_TOSS, 0.92f, 80L)
+                    pendingNoises.add(NoiseEvent(proj.targetX, proj.targetZ, radius = 22.0f, isDecoy = true))
+                    noiseLvl = 0.90f
+                }
+            } else {
+                activeProjectiles += proj.copy(progress = nextProg)
             }
         }
 
@@ -922,6 +1181,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     doors = doors,
                     furniture = furniture,
                     hidingSpots = hidingSpots,
+                    worldItems = updatedWorldItems,
+                    floorTraps = updatedFloorTraps,
+                    projectiles = activeProjectiles,
                     escapeEndingTitleAr = "البوابة الخلفية",
                     hasContinueSave = false
                 )
@@ -939,7 +1201,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             doors = doors,
             noises = noisesSnapshot,
             hidingSpots = hidingSpots,
-            cellUnlocked = s.puzzle.cellUnlocked
+            cellUnlocked = s.puzzle.cellUnlocked,
+            difficulty = s.difficulty
         )
         doors = aiRes.updatedDoors
         player = player.copy(dangerLevel = aiRes.dangerLevel)
@@ -959,6 +1222,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (aiRes.chaseAlertTriggered) {
             soundEngine.play(SoundEffect.CHASE_STING, 0.8f, 3500L)
+            when (aiRes.detectedByType) {
+                EnemyType.NOSFERATU -> soundEngine.play(SoundEffect.NOSFERATU_HISS, 0.90f, 3200L)
+                EnemyType.OLD_SERVANT -> soundEngine.play(SoundEffect.SERVANT_ALERT, 0.86f, 3200L)
+                EnemyType.SKELETON -> soundEngine.play(SoundEffect.SKELETON_RATTLE, 0.86f, 2200L)
+                null -> Unit
+            }
         }
         if (aiRes.triggeredBatScreech) {
             soundEngine.play(SoundEffect.BAT_SCREECH, 0.85f, 1500L)
@@ -980,15 +1249,29 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         val captor = aiRes.caughtBy
         if (captor != null) {
-            handlePlayerCaught(captor, player, doors, furniture, hidingSpots, s)
+            handlePlayerCaught(
+                captor = captor,
+                player = player,
+                doors = doors,
+                furniture = furniture,
+                hidingSpots = hidingSpots,
+                s = s.copy(
+                    worldItems = updatedWorldItems,
+                    enemies = aiRes.enemies,
+                    bats = aiRes.bats,
+                    floorTraps = updatedFloorTraps,
+                    projectiles = activeProjectiles
+                )
+            )
             return
         }
 
-        val prompt = computeInteractionPrompt(player, s.worldItems, doors, furniture, s.puzzle, hidingSpots)
+        val prompt = computeInteractionPrompt(player, updatedWorldItems, doors, furniture, s.puzzle, hidingSpots)
 
         val nextToastTimer = (s.toastTimer - dt).coerceAtLeast(0f)
-        val toastText = if (aiRes.statusAlertAr != null) aiRes.statusAlertAr else if (nextToastTimer > 0f) s.toastMessageAr else ""
-        val toastTimer = if (aiRes.statusAlertAr != null) 2.6f else nextToastTimer
+        val priorityAlert = trapAlertMsg ?: aiRes.statusAlertAr
+        val toastText = if (priorityAlert != null) priorityAlert else if (nextToastTimer > 0f) s.toastMessageAr else ""
+        val toastTimer = if (priorityAlert != null) 2.8f else nextToastTimer
 
         _uiState.update {
             it.copy(
@@ -997,8 +1280,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 doors = doors,
                 furniture = furniture,
                 hidingSpots = hidingSpots,
+                worldItems = updatedWorldItems,
                 enemies = aiRes.enemies,
                 bats = aiRes.bats,
+                floorTraps = updatedFloorTraps,
+                projectiles = activeProjectiles,
                 prompt = prompt,
                 toastMessageAr = toastText,
                 toastTimer = toastTimer,
@@ -1015,13 +1301,38 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         hidingSpots: List<HidingSpot>,
         s: GameUiState
     ) {
+        soundEngine.play(SoundEffect.CAPTURE_GRAB, 0.95f, 300L)
         soundEngine.play(SoundEffect.JUMPSCARE, 0.95f, 400L)
+        moveInputX = 0f
+        moveInputY = 0f
+        sprintHeld = false
+
+        _uiState.value = s.copy(
+            mode = GameScreenMode.CAPTURED,
+            player = player.copy(isSprinting = false, noiseLevel = 0f),
+            doors = doors,
+            furniture = furniture,
+            hidingSpots = hidingSpots,
+            caughtByNameAr = captor.type.nameAr,
+            captureCutscene = CaptureCutsceneState(
+                captorId = captor.id,
+                captorType = captor.type,
+                captorNameAr = captor.type.nameAr,
+                timer = 0f,
+                duration = 1.85f,
+                startYaw = player.yaw,
+                startPitch = player.pitch
+            )
+        )
+    }
+
+    private fun finalizeCaptureCutscene(s: GameUiState) {
         if (s.currentDay >= s.maxDays) {
             saveStore.clearSave()
             _uiState.update {
                 it.copy(
                     mode = GameScreenMode.GAME_OVER,
-                    caughtByNameAr = captor.type.nameAr,
+                    captureCutscene = null,
                     hasContinueSave = false
                 )
             }
@@ -1029,13 +1340,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val nextDay = s.currentDay + 1
-        val spawn = defaultPlayerSpawn().copy(
-            hasFlashlight = player.hasFlashlight,
-            flashlightOn = player.hasFlashlight && player.batteryLevel > 5f,
-            batteryLevel = maxOf(player.batteryLevel, 35f),
+        val spawn = defaultPlayerSpawn(s.difficulty).copy(
+            hasFlashlight = s.player.hasFlashlight,
+            flashlightOn = s.player.hasFlashlight && s.player.batteryLevel > 5f,
+            batteryLevel = maxOf(s.player.batteryLevel, 35f),
             stamina = 100f
         )
-        val resetDoors = doors.map { door ->
+        val resetDoors = s.doors.map { door ->
             if (door.id == DoorId.CELL_DOOR) door.copy(isOpen = false, openProgress = 0f) else door
         }
         dayTransitionTimer = 2.8f
@@ -1044,11 +1355,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             currentDay = nextDay,
             player = spawn,
             doors = resetDoors,
-            furniture = furniture,
-            hidingSpots = hidingSpots.map { it.copy(doorOpenProgress = 0f) },
+            hidingSpots = s.hidingSpots.map { it.copy(doorOpenProgress = 0f) },
             enemies = ManorMap.initialEnemies(),
             bats = ManorMap.initialBatSwarms(),
-            caughtByNameAr = captor.type.nameAr,
+            floorTraps = ManorMap.initialFloorTraps(),
+            projectiles = emptyList(),
+            captureCutscene = null,
             caughtBannerTimer = 1.8f
         )
         persistState(nextState)
@@ -1179,7 +1491,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 openedFurnitureIds = s.furniture.filter { it.isOpen }.map { it.id }.toSet(),
                 puzzle = s.puzzle,
                 batteryLevel = s.player.batteryLevel,
-                hasFlashlight = s.player.hasFlashlight
+                hasFlashlight = s.player.hasFlashlight,
+                difficulty = s.difficulty
             )
         )
     }

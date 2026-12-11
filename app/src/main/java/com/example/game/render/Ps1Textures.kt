@@ -30,8 +30,14 @@ enum class TextureKind {
     BONE,
     VAMPIRE_COAT,
     VAMPIRE_SKIN,
+    VAMPIRE_HAIR,
     SERVANT_GARB,
     SERVANT_SKIN,
+    SERVANT_HAIR,
+    EYE_SCLERA,
+    EYE_CRIMSON,
+    EYE_AMBER,
+    FABRIC_LINEN,
     PLAYER_SKIN,
     PLAYER_SLEEVE,
     GOLD_BRASS,
@@ -60,7 +66,6 @@ object Ps1Textures {
         val id = ids[0]
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id)
         if (cutoutAlpha) {
-            // Keep alpha cutouts sharp so iron bars never halo
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         } else {
@@ -87,7 +92,6 @@ object Ps1Textures {
                 val smoothNoise = (sin(x * 0.11 + y * 0.07) * 5 + cos(x * 0.05 - y * 0.13) * 4).toInt()
                 val color = when (kind) {
                     TextureKind.STONE_WALL -> {
-                        // Gothic cut-ashlar stone masonry with bevelled bevels, mortar & carved oak dado wainscoting
                         val row = y / 40
                         val offset = if (row % 2 == 0) 0 else 44
                         val bx = (x + offset) % 88
@@ -179,7 +183,6 @@ object Ps1Textures {
                         }
                     }
                     TextureKind.IRON_BARS -> {
-                        // Crisp high-res forged wrought-iron bars + horizontal rivets + top/bottom crossbars
                         val barPeriod = x % 44
                         val bar = barPeriod in 17..26 || y in 14..28 || y in 122..132 || y in 228..244
                         val rivet = (y in 18..24 || y in 125..129 || y in 233..239) && barPeriod in 20..23
@@ -283,36 +286,73 @@ object Ps1Textures {
                     TextureKind.BONE -> {
                         val seam = y % 64 == 0 && x % 32 > 8
                         val shade = (sin(x * 0.06) * 8).toInt()
-                        if (seam) rgb(148, 140, 126) else rgb(214 + shade + n / 2, 206 + shade + n / 2, 186 + shade + n / 2)
+                        if (seam) rgb(148, 140, 126) else rgb(218 + shade + n / 2, 210 + shade + n / 2, 188 + shade + n / 2)
                     }
                     TextureKind.VAMPIRE_COAT -> {
-                        val fold = (sin(x * 0.16) * 10).toInt()
-                        val lapel = (y < 84 && abs(x - 128) in 28..52)
-                        if (lapel) rgb(94, 14, 22)
-                        else rgb(24 + fold + n / 3, 22 + fold + n / 3, 30 + fold + n / 3)
+                        val fold = (sin(x * 0.16 + y * 0.04) * 8).toInt()
+                        val weave = if ((x + y) % 4 == 0) 4 else 0
+                        rgb(28 + fold + weave + n / 3, 24 + fold + weave + n / 3, 34 + fold + weave + n / 3)
                     }
                     TextureKind.VAMPIRE_SKIN -> {
-                        // Sculpted pale nosferatu skin with subtle cheekbone & sunken-eye shadow (eyes drawn in 3D geometry)
-                        val cheekShade = if (y in 110..150 && (x in 52..88 || x in 168..204)) -18 else 0
-                        val browCrease = if (y in 66..76 && x in 76..180) -14 else 0
-                        rgb(206 + cheekShade + browCrease + n / 2, 210 + cheekShade + browCrease + n / 2, 218 + cheekShade + browCrease + n / 2)
+                        val pore = if ((x * 7 + y * 13) % 23 == 0) -6 else 0
+                        val vein = if (sin(x * 0.14 + y * 0.08) > 0.85) -10 else 0
+                        rgb(208 + smoothNoise / 2 + pore + vein, 206 + smoothNoise / 2 + pore, 216 + smoothNoise / 2 + pore)
+                    }
+                    TextureKind.VAMPIRE_HAIR -> {
+                        val strand = (sin(x * 0.45 + y * 0.03) * 10).toInt()
+                        val silverStreak = if (x in 114..132) 22 else 0
+                        rgb(22 + strand + silverStreak + n / 3, 22 + strand + silverStreak + n / 3, 28 + strand + silverStreak + n / 3)
                     }
                     TextureKind.SERVANT_GARB -> {
-                        val fold = (sin(x * 0.14 + y * 0.04) * 8).toInt()
-                        rgb(62 + fold + n / 2, 54 + fold + n / 2, 46 + fold + n / 2)
+                        val fold = (sin(x * 0.14 + y * 0.04) * 9).toInt()
+                        val weave = if ((x * 3 + y) % 5 == 0) 5 else 0
+                        rgb(60 + fold + weave + n / 2, 52 + fold + weave + n / 2, 46 + fold + weave + n / 2)
                     }
                     TextureKind.SERVANT_SKIN -> {
-                        val wrinkle = if (y % 22 < 2 && y in 60..140) -14 else 0
-                        rgb(166 + wrinkle + smoothNoise / 2 + n / 2, 148 + wrinkle + smoothNoise / 2 + n / 2, 134 + wrinkle + n / 2)
+                        val ageSpot = if (sin(x * 0.18 + y * 0.22) > 0.82) -14 else 0
+                        val wrinkle = if (y % 26 < 2 && y in 50..180) -10 else 0
+                        rgb(186 + wrinkle + ageSpot + smoothNoise / 2 + n / 2, 154 + wrinkle + ageSpot + smoothNoise / 2 + n / 2, 134 + wrinkle + ageSpot + n / 2)
+                    }
+                    TextureKind.SERVANT_HAIR -> {
+                        val strand = (sin(x * 0.48 + y * 0.05) * 14).toInt()
+                        rgb(182 + strand + n / 2, 182 + strand + n / 2, 188 + strand + n / 2)
+                    }
+                    TextureKind.EYE_SCLERA -> {
+                        val vein = if (abs(y - 128) < 18 && (x < 70 || x > 186) && (x + y) % 9 == 0) -26 else 0
+                        rgb(242, 232 + vein, 232 + vein)
+                    }
+                    TextureKind.EYE_CRIMSON -> {
+                        val dx = x - 128
+                        val dy = y - 128
+                        val slit = abs(dx) < 22 && abs(dy) < 76
+                        val d = sqrt((dx * dx + dy * dy).toFloat())
+                        when {
+                            slit -> rgb(18, 4, 6)
+                            d < 88f -> rgb(225, 32 + (d * 0.4f).toInt(), 32)
+                            else -> rgb(245, 220, 220)
+                        }
+                    }
+                    TextureKind.EYE_AMBER -> {
+                        val dx = x - 128
+                        val dy = y - 128
+                        val d = sqrt((dx * dx + dy * dy).toFloat())
+                        when {
+                            d < 36f -> rgb(14, 12, 10)
+                            d < 86f -> rgb(212, 148, 38)
+                            else -> rgb(232, 224, 212)
+                        }
+                    }
+                    TextureKind.FABRIC_LINEN -> {
+                        val thread = if (x % 6 == 0 || y % 6 == 0) -10 else 6
+                        val stain = if ((x - 140) * (x - 140) + (y - 160) * (y - 160) < 1800) -24 else 0
+                        rgb(208 + thread + stain + n / 2, 198 + thread + stain + n / 2, 180 + thread + stain + n / 2)
                     }
                     TextureKind.PLAYER_SKIN -> {
-                        // Clean natural human courier hand skin (knuckle shading only — ZERO face/eyes!)
-                        val knuckle = if (y in 90..112 && (x % 52 in 16..34)) -10 else 0
+                        val knuckle = if (y in 88..110 && (x % 52 in 16..34)) -10 else 0
                         val palmShade = (sin(x * 0.05) * 6 + cos(y * 0.04) * 5).toInt()
                         rgb(214 + knuckle + palmShade + n / 3, 168 + knuckle + palmShade + n / 3, 138 + knuckle + palmShade + n / 3)
                     }
                     TextureKind.PLAYER_SLEEVE -> {
-                        // Dark waxed-canvas courier jacket sleeve with weave & cuff stitch
                         val weave = if ((x + y) % 6 == 0) 8 else 0
                         val cuff = y > 218
                         if (cuff) rgb(44 + n / 2, 34 + n / 2, 28 + n / 2)

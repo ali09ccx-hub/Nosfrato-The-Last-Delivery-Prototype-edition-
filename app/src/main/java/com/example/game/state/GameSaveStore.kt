@@ -1,6 +1,9 @@
 package com.example.game.state
 
 import android.content.Context
+import com.example.game.model.DifficultyLevel
+import com.example.game.model.GameSettings
+import com.example.game.model.GraphicsQuality
 import com.example.game.model.ItemId
 import com.example.game.model.PuzzleProgress
 
@@ -11,13 +14,36 @@ data class SavedGameData(
     val openedFurnitureIds: Set<String> = emptySet(),
     val puzzle: PuzzleProgress,
     val batteryLevel: Float,
-    val hasFlashlight: Boolean
+    val hasFlashlight: Boolean,
+    val difficulty: DifficultyLevel = DifficultyLevel.NORMAL
 )
 
 class GameSaveStore(context: Context) {
     private val prefs = context.getSharedPreferences("nosferatu_save_v01", Context.MODE_PRIVATE)
+    private val settingsPrefs = context.getSharedPreferences("nosferatu_settings_v01", Context.MODE_PRIVATE)
 
     fun hasSave(): Boolean = prefs.getBoolean("has_save", false)
+
+    fun saveSettings(settings: GameSettings) {
+        settingsPrefs.edit()
+            .putFloat("look_sensitivity", settings.lookSensitivity)
+            .putFloat("master_volume", settings.masterVolume)
+            .putString("graphics_quality", settings.graphicsQuality.name)
+            .putBoolean("show_objective_hint", settings.showObjectiveHint)
+            .apply()
+    }
+
+    fun loadSettings(): GameSettings {
+        val qualName = settingsPrefs.getString("graphics_quality", GraphicsQuality.HIGH.name)
+        val qual = runCatching { GraphicsQuality.valueOf(qualName ?: GraphicsQuality.HIGH.name) }
+            .getOrDefault(GraphicsQuality.HIGH)
+        return GameSettings(
+            lookSensitivity = settingsPrefs.getFloat("look_sensitivity", 1.0f).coerceIn(0.45f, 2.0f),
+            masterVolume = settingsPrefs.getFloat("master_volume", 0.85f).coerceIn(0f, 1f),
+            graphicsQuality = qual,
+            showObjectiveHint = settingsPrefs.getBoolean("show_objective_hint", true)
+        )
+    }
 
     fun saveProgress(data: SavedGameData) {
         prefs.edit()
@@ -37,6 +63,7 @@ class GameSaveStore(context: Context) {
             .putBoolean("p_train", data.puzzle.trainActivated)
             .putFloat("battery", data.batteryLevel)
             .putBoolean("has_flashlight", data.hasFlashlight)
+            .putString("difficulty", data.difficulty.name)
             .apply()
     }
 
@@ -50,6 +77,9 @@ class GameSaveStore(context: Context) {
         val uids = uidsRaw.split(",").filter { it.isNotBlank() }.toSet()
         val furnRaw = prefs.getString("opened_furniture", "").orEmpty()
         val furnIds = furnRaw.split(",").filter { it.isNotBlank() }.toSet()
+        val diffRaw = prefs.getString("difficulty", DifficultyLevel.NORMAL.name)
+        val diff = runCatching { DifficultyLevel.valueOf(diffRaw ?: DifficultyLevel.NORMAL.name) }
+            .getOrDefault(DifficultyLevel.NORMAL)
 
         return SavedGameData(
             currentDay = prefs.getInt("day", 1).coerceIn(1, 5),
@@ -68,7 +98,8 @@ class GameSaveStore(context: Context) {
                 trainActivated = prefs.getBoolean("p_train", false)
             ),
             batteryLevel = prefs.getFloat("battery", 100f),
-            hasFlashlight = prefs.getBoolean("has_flashlight", false)
+            hasFlashlight = prefs.getBoolean("has_flashlight", false),
+            difficulty = diff
         )
     }
 

@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,6 +30,7 @@ import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Handyman
+import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.South
 import androidx.compose.material.icons.filled.TouchApp
@@ -46,6 +46,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -87,6 +90,8 @@ fun GameHud(
     onToggleCrouch: () -> Unit,
     onToggleFlashlight: () -> Unit,
     onTossDecoy: () -> Unit,
+    onThrowHeldTool: () -> Unit = {},
+    onCycleHeldItem: () -> Unit = {},
     onOpenInventory: () -> Unit,
     onPause: () -> Unit,
     onDismissNote: () -> Unit,
@@ -136,24 +141,32 @@ fun GameHud(
                                 modifier = Modifier.testTag("hud_day_counter")
                             )
                             Text(
+                                text = state.difficulty.titleAr,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 10.sp,
+                                color = SpectralCyan
+                            )
+                            Text(
                                 text = state.player.currentRoomAr,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = PaleBone,
                                 maxLines = 1
                             )
                         }
-                        val objText = if (!state.puzzle.cellUnlocked) {
-                            "التقط مفتاح الزنزانة وافتح الباب للبدء"
-                        } else {
-                            "البوابة (${state.puzzle.backGateStepsCount}/7) • القطار (${state.puzzle.trainStepsCount}/6)"
+                        if (state.showObjectiveHint) {
+                            val objText = if (!state.puzzle.cellUnlocked) {
+                                "التقط مفتاح الزنزانة وافتح الباب للبدء"
+                            } else {
+                                "البوابة (${state.puzzle.backGateStepsCount}/7) • القطار (${state.puzzle.trainStepsCount}/6)"
+                            }
+                            Text(
+                                text = objText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontSize = 11.sp,
+                                color = SicklyAmber,
+                                maxLines = 1
+                            )
                         }
-                        Text(
-                            text = objText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 11.sp,
-                            color = SicklyAmber,
-                            maxLines = 1
-                        )
                     }
                 }
 
@@ -167,7 +180,7 @@ fun GameHud(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .border(1.dp, SicklyAmber.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-                                .clickable(onClick = onOpenInventory)
+                                .clickable(onClick = onCycleHeldItem)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -176,7 +189,7 @@ fun GameHud(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Handyman,
-                                    contentDescription = "الأداة المحمولة",
+                                    contentDescription = "تبديل الأداة المحمولة",
                                     tint = SicklyAmber,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -395,17 +408,17 @@ fun GameHud(
                     Text(
                         text = when {
                             state.player.isHiding -> "مختبئ"
-                            state.player.isCrouching -> "صامت"
-                            state.player.noiseLevel > 0.6f -> "صوت عالٍ"
-                            state.player.noiseLevel > 0.1f -> "خطوات"
-                            else -> "هادئ"
+                            state.player.noiseLevel > 0.6f -> "ضجيج عالٍ!"
+                            state.player.isCrouching -> "انحناء صامت"
+                            state.player.isSprinting -> "ركض (بلا صوت)"
+                            else -> "مشي آمن"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontSize = 10.sp,
-                        color = PaleBone
+                        color = if (state.player.noiseLevel > 0.6f) BloodPulse else PaleBone
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 VirtualJoystick(
                     size = joystickSize,
                     onMove = onMoveInput,
@@ -434,11 +447,20 @@ fun GameHud(
                         )
                         ActionControlButton(
                             icon = Icons.Default.Waves,
-                            label = if (state.player.decoyCooldown > 0f) "${state.player.decoyCooldown.toInt() + 1}ث" else "تشتيت",
+                            label = if (state.player.decoyCooldown > 0f) "${state.player.decoyCooldown.toInt() + 1}ث" else "رمي حجر",
                             active = state.player.decoyCooldown <= 0f,
                             size = secondaryBtnSize,
                             testTag = "distract_button",
                             onClick = onTossDecoy
+                        )
+                        ActionControlButton(
+                            icon = Icons.Default.NorthEast,
+                            label = "رمي أداة",
+                            active = state.inventory.isNotEmpty(),
+                            highlightColor = SicklyAmber.copy(alpha = 0.78f),
+                            size = secondaryBtnSize,
+                            testTag = "throw_tool_button",
+                            onClick = onThrowHeldTool
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -484,38 +506,72 @@ private fun VirtualJoystick(
     modifier: Modifier = Modifier
 ) {
     var knobOffset by remember { mutableStateOf(Offset.Zero) }
+    val latestOnMove by rememberUpdatedState(onMove)
 
     Box(
         modifier = modifier
-            .size(size)
+            .size(size + 16.dp)
             .pointerInput(Unit) {
-                val maxRadius = this.size.width * 0.36f
-                detectDragGestures(
-                    onDragEnd = {
-                        knobOffset = Offset.Zero
-                        onMove(0f, 0f)
-                    },
-                    onDragCancel = {
-                        knobOffset = Offset.Zero
-                        onMove(0f, 0f)
+                val center = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
+                val maxRadius = (this.size.width * 0.34f).coerceAtLeast(1f)
+                val deadzone = maxRadius * 0.12f
+
+                fun updateFromPosition(pos: Offset) {
+                    val dx = pos.x - center.x
+                    val dy = pos.y - center.y
+                    val dist = hypot(dx, dy)
+                    val clamped = if (dist > maxRadius) {
+                        Offset(dx / dist * maxRadius, dy / dist * maxRadius)
+                    } else {
+                        Offset(dx, dy)
                     }
-                ) { change, dragAmount ->
-                    change.consume()
-                    val candidate = knobOffset + dragAmount
-                    val len = hypot(candidate.x, candidate.y)
-                    val clamped = if (len > maxRadius) {
-                        Offset(candidate.x / len * maxRadius, candidate.y / len * maxRadius)
-                    } else candidate
                     knobOffset = clamped
-                    onMove((clamped.x / maxRadius).coerceIn(-1f, 1f), (-clamped.y / maxRadius).coerceIn(-1f, 1f))
+
+                    if (dist <= deadzone) {
+                        latestOnMove(0f, 0f)
+                    } else {
+                        val mag = ((dist - deadzone) / (maxRadius - deadzone)).coerceIn(0f, 1f)
+                        val outX = (dx / dist) * mag
+                        val outY = (-dy / dist) * mag
+                        latestOnMove(outX.coerceIn(-1f, 1f), outY.coerceIn(-1f, 1f))
+                    }
                 }
-            }
+
+                awaitPointerEventScope {
+                    var activePointerId: PointerId? = null
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val cur = activePointerId?.let { id -> event.changes.firstOrNull { it.id == id } }
+                        if (cur != null) {
+                            if (cur.pressed) {
+                                cur.consume()
+                                updateFromPosition(cur.position)
+                            } else {
+                                cur.consume()
+                                activePointerId = null
+                                knobOffset = Offset.Zero
+                                latestOnMove(0f, 0f)
+                            }
+                        } else {
+                            val down = event.changes.firstOrNull {
+                                it.pressed && (it.changedToDownIgnoreConsumed() || !it.isConsumed)
+                            }
+                            if (down != null) {
+                                down.consume()
+                                activePointerId = down.id
+                                updateFromPosition(down.position)
+                            }
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.size(size)) {
             val center = Offset(this.size.width * 0.5f, this.size.height * 0.5f)
             val outerR = this.size.width * 0.46f
             drawCircle(
-                color = CryptSlate.copy(alpha = 0.62f),
+                color = CryptSlate.copy(alpha = 0.64f),
                 radius = outerR,
                 center = center
             )
@@ -525,8 +581,16 @@ private fun VirtualJoystick(
                 center = center,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
             )
+            // Subtle directional notches (Up / Down / Left / Right)
+            val notchR = outerR * 0.78f
+            val notchColor = TarnishedSilver.copy(alpha = 0.55f)
+            drawCircle(color = notchColor, radius = 3.5f, center = Offset(center.x, center.y - notchR))
+            drawCircle(color = notchColor, radius = 3.5f, center = Offset(center.x, center.y + notchR))
+            drawCircle(color = notchColor, radius = 3.5f, center = Offset(center.x - notchR, center.y))
+            drawCircle(color = notchColor, radius = 3.5f, center = Offset(center.x + notchR, center.y))
+
             drawCircle(
-                color = PaleBone.copy(alpha = 0.78f),
+                color = PaleBone.copy(alpha = 0.84f),
                 radius = outerR * 0.38f,
                 center = center + knobOffset
             )

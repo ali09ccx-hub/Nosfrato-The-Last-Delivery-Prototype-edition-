@@ -35,13 +35,18 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -56,6 +61,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.game.model.DifficultyLevel
+import com.example.game.model.GameSettings
+import com.example.game.model.GraphicsQuality
 import com.example.game.model.ItemId
 import com.example.game.state.GameUiState
 import com.example.ui.theme.AbyssBlack
@@ -74,9 +82,12 @@ import com.example.ui.theme.TarnishedSilver
 fun TitleScreen(
     hasContinue: Boolean,
     isMuted: Boolean,
+    difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
+    onSelectDifficulty: (DifficultyLevel) -> Unit = {},
     onNewGame: () -> Unit,
     onContinue: () -> Unit,
-    onToggleMute: () -> Unit
+    onToggleMute: () -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -133,6 +144,16 @@ fun TitleScreen(
                             tint = PaleBone
                         )
                     }
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("title_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "الإعدادات والخدمات",
+                            tint = SicklyAmber
+                        )
+                    }
                 }
 
                 Column {
@@ -166,24 +187,71 @@ fun TitleScreen(
 
             Spacer(modifier = Modifier.width(24.dp))
 
-            // Right Landscape Column: Action Menu Card
+            // Right Landscape Column: Difficulty Picker + Action Menu Card
             Column(
                 modifier = Modifier
-                    .weight(0.85f)
-                    .widthIn(max = 320.dp)
+                    .weight(0.92f)
+                    .widthIn(max = 360.dp)
                     .background(CryptSlate.copy(alpha = 0.88f), RoundedCornerShape(12.dp))
                     .border(1.dp, AshFog, RoundedCornerShape(12.dp))
-                    .padding(18.dp),
+                    .padding(14.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Text(
+                    text = "مستوى الصعوبة",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SicklyAmber
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    DifficultyLevel.entries.forEach { level ->
+                        val selected = level == difficulty
+                        val bg = if (selected) DriedCrimson else ManorStone.copy(alpha = 0.85f)
+                        val brd = if (selected) SicklyAmber else AshFog
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .background(bg, RoundedCornerShape(8.dp))
+                                .border(1.dp, brd, RoundedCornerShape(8.dp))
+                                .clickable { onSelectDifficulty(level) }
+                                .testTag("difficulty_${level.name}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = level.titleAr,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                color = PaleBone,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = difficulty.subtitleAr,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontSize = 10.sp,
+                    color = TarnishedSilver,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
                 Button(
                     onClick = onNewGame,
                     colors = ButtonDefaults.buttonColors(containerColor = DriedCrimson, contentColor = PaleBone),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(48.dp)
                         .testTag("new_game_button")
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -192,14 +260,14 @@ fun TitleScreen(
                 }
 
                 if (hasContinue) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = onContinue,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = PaleBone),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(44.dp)
                             .testTag("continue_game_button")
                     ) {
                         Text("متابعة — Continue", style = MaterialTheme.typography.titleMedium)
@@ -513,8 +581,10 @@ private fun ChecklistRow(title: String, done: Boolean) {
 @Composable
 fun PauseModal(
     isMuted: Boolean,
+    difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
     onResume: () -> Unit,
     onToggleMute: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     onRestart: () -> Unit,
     onMainMenu: () -> Unit
 ) {
@@ -529,7 +599,7 @@ fun PauseModal(
             color = CryptSlate,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
-                .widthIn(max = 420.dp)
+                .widthIn(max = 440.dp)
                 .fillMaxWidth()
                 .padding(16.dp)
                 .border(1.dp, AshFog, RoundedCornerShape(12.dp))
@@ -541,6 +611,7 @@ fun PauseModal(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("إيقاف مؤقت — PAUSED", style = MaterialTheme.typography.titleLarge, color = PaleBone)
+                Text("الصعوبة: ${difficulty.titleAr}", style = MaterialTheme.typography.labelMedium, color = SicklyAmber)
 
                 Button(
                     onClick = onResume,
@@ -558,18 +629,214 @@ fun PauseModal(
                         Text(if (isMuted) "تشغيل الصوت" else "كتم الصوت", color = PaleBone, maxLines = 1)
                     }
                     OutlinedButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("pause_settings_button")
+                    ) {
+                        Icon(Icons.Default.Settings, contentDescription = null, tint = SicklyAmber, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("الإعدادات", color = PaleBone, maxLines = 1)
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
                         onClick = onRestart,
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         Text("إعادة البدء", color = PaleBone, maxLines = 1)
                     }
+                    OutlinedButton(
+                        onClick = onMainMenu,
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Text("القائمة الرئيسية", color = TarnishedSilver, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CapturedOverlay(captorNameAr: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(18.dp)
+            .testTag("captured_cutscene_overlay")
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = 440.dp)
+                .background(AbyssBlack.copy(alpha = 0.84f), RoundedCornerShape(10.dp))
+                .border(1.5.dp, BloodPulse, RoundedCornerShape(10.dp))
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+        ) {
+            Text(
+                text = "أمسك بك $captorNameAr!",
+                style = MaterialTheme.typography.titleLarge,
+                color = BloodPulse,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+fun SettingsServicesModal(
+    settings: GameSettings,
+    onUpdateSettings: (GameSettings) -> Unit,
+    onClose: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(AbyssBlack.copy(alpha = 0.90f))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            color = CryptSlate,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 840.dp)
+                .border(1.dp, AshFog, RoundedCornerShape(12.dp))
+                .testTag("settings_services_modal")
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "الإعدادات وخدمات اللاعب",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = SicklyAmber
+                    )
+                    IconButton(onClick = onClose, modifier = Modifier.testTag("close_settings_button")) {
+                        Icon(Icons.Default.Close, contentDescription = "إغلاق الإعدادات", tint = PaleBone)
+                    }
                 }
 
-                OutlinedButton(
-                    onClick = onMainMenu,
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("القائمة الرئيسية (حفظ التقدم)", color = TarnishedSilver)
+                    // Left: Settings Sliders & Quality Toggles
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(0.52f)
+                            .fillMaxHeight()
+                            .background(ManorStone.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item {
+                            Text(
+                                text = "حساسية النظر (${(settings.lookSensitivity * 100).toInt()}%)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PaleBone
+                            )
+                            Slider(
+                                value = settings.lookSensitivity,
+                                onValueChange = { onUpdateSettings(settings.copy(lookSensitivity = it)) },
+                                valueRange = 0.45f..2.0f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = SicklyAmber,
+                                    activeTrackColor = DriedCrimson
+                                )
+                            )
+                        }
+                        item {
+                            Text(
+                                text = "مستوى الصوت الرئيسي (${(settings.masterVolume * 100).toInt()}%)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PaleBone
+                            )
+                            Slider(
+                                value = settings.masterVolume,
+                                onValueChange = { onUpdateSettings(settings.copy(masterVolume = it)) },
+                                valueRange = 0f..1f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = SpectralCyan,
+                                    activeTrackColor = OxidizedCopper
+                                )
+                            )
+                        }
+                        item {
+                            Text("جودة الرسومات والإضاءة", style = MaterialTheme.typography.labelMedium, color = PaleBone)
+                            Spacer(Modifier.height(4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                GraphicsQuality.entries.forEach { q ->
+                                    val selected = settings.graphicsQuality == q
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp)
+                                            .background(if (selected) DriedCrimson else AbyssBlack.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                            .border(1.dp, if (selected) SicklyAmber else AshFog, RoundedCornerShape(8.dp))
+                                            .clickable { onUpdateSettings(settings.copy(graphicsQuality = q)) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(q.titleAr, color = PaleBone, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("إظهار تلميحات الأهداف", style = MaterialTheme.typography.bodyMedium, color = PaleBone)
+                                Switch(
+                                    checked = settings.showObjectiveHint,
+                                    onCheckedChange = { onUpdateSettings(settings.copy(showObjectiveHint = it)) },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = SicklyAmber, checkedTrackColor = DriedCrimson)
+                                )
+                            }
+                        }
+                    }
+
+                    // Right: Player Survival Services & Guide
+                    val guides = listOf(
+                        "التخفي والمشي" to "المشي والجري آمنان ولا يجذبان الأعداء، لكن انحنِ فوق الزجاج المكسور والألواح المتهالكة.",
+                        "المقاومة والدفع" to "عندما تكون المقاومة ٤٠٪ أو أكثر ستدفع الهيكل العظمي أو العجوز تلقائياً عند التلامس.",
+                        "تشتيت الأعداء" to "ارمِ حجراً أو أي أداة أو شغّل الحاكي في الممر الرئيسي لسحب الأعداء بعيداً عن طريقك.",
+                        "طرق الهروب" to "اهرب عبر البوابة الخلفية (٧ خطوات) أو القطار تحت الأرض بعد إعادة الكهرباء."
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(0.48f)
+                            .fillMaxHeight()
+                            .background(ManorStone.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            Text("دليل البقاء والتحكم", style = MaterialTheme.typography.titleMedium, color = SicklyAmber)
+                        }
+                        items(guides) { (title, desc) ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(AbyssBlack.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                    .padding(8.dp)
+                            ) {
+                                Text(title, style = MaterialTheme.typography.labelMedium, color = SpectralCyan)
+                                Text(desc, style = MaterialTheme.typography.bodyMedium, fontSize = 11.sp, color = TarnishedSilver)
+                            }
+                        }
+                    }
                 }
             }
         }

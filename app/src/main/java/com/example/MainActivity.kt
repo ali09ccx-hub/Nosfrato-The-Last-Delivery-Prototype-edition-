@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.model.GameScreenMode
 import com.example.game.state.GameViewModel
+import com.example.game.ui.CapturedOverlay
 import com.example.game.ui.DayTransitionOverlay
 import com.example.game.ui.EndingScreen
 import com.example.game.ui.GameHud
@@ -28,6 +29,7 @@ import com.example.game.ui.GameViewport
 import com.example.game.ui.IntroOverlay
 import com.example.game.ui.InventoryModal
 import com.example.game.ui.PauseModal
+import com.example.game.ui.SettingsServicesModal
 import com.example.game.ui.TitleScreen
 import com.example.ui.theme.NosferatuTheme
 
@@ -49,11 +51,13 @@ class MainActivity : ComponentActivity() {
                 val state by gameViewModel.uiState.collectAsStateWithLifecycle()
 
                 BackHandler(
-                    enabled = state.mode == GameScreenMode.INVENTORY ||
+                    enabled = state.showSettingsModal ||
+                        state.mode == GameScreenMode.INVENTORY ||
                         state.mode == GameScreenMode.PAUSED ||
                         state.mode == GameScreenMode.PLAYING
                 ) {
                     when {
+                        state.showSettingsModal -> gameViewModel.closeSettingsModal()
                         state.activeNoteTextAr.isNotEmpty() -> gameViewModel.dismissNote()
                         state.mode == GameScreenMode.INVENTORY -> gameViewModel.toggleInventory()
                         state.mode == GameScreenMode.PAUSED -> gameViewModel.togglePause()
@@ -69,7 +73,10 @@ class MainActivity : ComponentActivity() {
                             batDisruptionTimer = state.player.batDisruptionTimer,
                             dangerLevel = state.player.dangerLevel,
                             timeSec = state.elapsedSeconds,
-                            isHiding = state.player.isHiding
+                            isHiding = state.player.isHiding,
+                            lookSensitivity = state.settings.lookSensitivity,
+                            graphicsQuality = state.settings.graphicsQuality,
+                            captureProgress = state.captureCutscene?.let { (it.timer / it.duration).coerceIn(0f, 1f) }
                         )
                     }
 
@@ -77,14 +84,20 @@ class MainActivity : ComponentActivity() {
                         GameScreenMode.TITLE -> TitleScreen(
                             hasContinue = state.hasContinueSave,
                             isMuted = state.isMuted,
+                            difficulty = state.difficulty,
+                            onSelectDifficulty = { gameViewModel.setDifficulty(it) },
                             onNewGame = { gameViewModel.startNewGame() },
                             onContinue = { gameViewModel.continueSavedGame() },
-                            onToggleMute = { gameViewModel.toggleMute() }
+                            onToggleMute = { gameViewModel.toggleMute() },
+                            onOpenSettings = { gameViewModel.openSettingsModal() }
                         )
                         GameScreenMode.INTRO -> IntroOverlay(
                             state = state,
                             onInteractKnock = { gameViewModel.interact() },
                             onSkipIntro = { gameViewModel.skipIntroToDayOne() }
+                        )
+                        GameScreenMode.CAPTURED -> CapturedOverlay(
+                            captorNameAr = state.captureCutscene?.captorNameAr ?: state.caughtByNameAr
                         )
                         GameScreenMode.DAY_TRANSITION -> DayTransitionOverlay(
                             day = state.currentDay,
@@ -101,6 +114,8 @@ class MainActivity : ComponentActivity() {
                             onToggleCrouch = { gameViewModel.toggleCrouch() },
                             onToggleFlashlight = { gameViewModel.toggleFlashlight() },
                             onTossDecoy = { gameViewModel.tossDistractionPebble() },
+                            onThrowHeldTool = { gameViewModel.throwHeldTool() },
+                            onCycleHeldItem = { gameViewModel.cycleHeldItem() },
                             onOpenInventory = { gameViewModel.toggleInventory() },
                             onPause = { gameViewModel.togglePause() },
                             onDismissNote = { gameViewModel.dismissNote() }
@@ -112,8 +127,10 @@ class MainActivity : ComponentActivity() {
                         )
                         GameScreenMode.PAUSED -> PauseModal(
                             isMuted = state.isMuted,
+                            difficulty = state.difficulty,
                             onResume = { gameViewModel.togglePause() },
                             onToggleMute = { gameViewModel.toggleMute() },
+                            onOpenSettings = { gameViewModel.openSettingsModal() },
                             onRestart = { gameViewModel.startNewGame(skipIntro = true) },
                             onMainMenu = { gameViewModel.returnToTitle() }
                         )
@@ -133,6 +150,14 @@ class MainActivity : ComponentActivity() {
                             elapsedSeconds = state.elapsedSeconds,
                             onPlayAgain = { gameViewModel.startNewGame() },
                             onMainMenu = { gameViewModel.returnToTitle() }
+                        )
+                    }
+
+                    if (state.showSettingsModal) {
+                        SettingsServicesModal(
+                            settings = state.settings,
+                            onUpdateSettings = { gameViewModel.updateSettings(it) },
+                            onClose = { gameViewModel.closeSettingsModal() }
                         )
                     }
                 }

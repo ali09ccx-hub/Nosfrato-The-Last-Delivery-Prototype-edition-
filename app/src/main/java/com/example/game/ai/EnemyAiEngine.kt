@@ -1,6 +1,7 @@
 package com.example.game.ai
 
 import com.example.game.model.BatSwarm
+import com.example.game.model.DifficultyLevel
 import com.example.game.model.DoorState
 import com.example.game.model.EnemyAiState
 import com.example.game.model.EnemyEntity
@@ -25,6 +26,7 @@ data class AiStepResult(
     val nosferatuStepVolume: Float = 0f,
     val skeletonRattleVolume: Float = 0f,
     val chaseAlertTriggered: Boolean = false,
+    val detectedByType: EnemyType? = null,
     val dangerLevel: Float = 0f,
     val statusAlertAr: String? = null
 )
@@ -39,7 +41,8 @@ object EnemyAiEngine {
         doors: List<DoorState>,
         noises: List<NoiseEvent>,
         hidingSpots: List<HidingSpot>,
-        cellUnlocked: Boolean = true
+        cellUnlocked: Boolean = true,
+        difficulty: DifficultyLevel = DifficultyLevel.NORMAL
     ): AiStepResult {
         val mutableDoors = doors.toMutableList()
         var caughtBy: EnemyEntity? = null
@@ -47,6 +50,7 @@ object EnemyAiEngine {
         var nosferatuStepVol = 0f
         var skeletonRattleVol = 0f
         var chaseAlert = false
+        var detectedBy: EnemyType? = null
         var statusAlert: String? = null
         var maxDanger = 0f
 
@@ -80,8 +84,8 @@ object EnemyAiEngine {
             }
 
             val distToPlayer = hypot(player.x - e.x, player.z - e.z)
-            val crouchSightScale = if (player.isCrouching) 0.72f else 1.0f
-            val effectiveSight = e.sightRange * crouchSightScale
+            val crouchSightScale = if (player.isCrouching) 0.70f else 1.0f
+            val effectiveSight = e.sightRange * difficulty.sightMultiplier * crouchSightScale
             val canSeePlayer = !suppressPlayerAggro &&
                 !player.isHiding &&
                 distToPlayer <= effectiveSight &&
@@ -105,7 +109,8 @@ object EnemyAiEngine {
                     false
                 } else {
                     val d = hypot(noise.x - e.x, noise.z - e.z)
-                    val effectiveHearing = if (noise.isDecoy) maxOf(e.hearingRange, noise.radius) else minOf(e.hearingRange, noise.radius)
+                    val baseHear = e.hearingRange * difficulty.hearingMultiplier
+                    val effectiveHearing = if (noise.isDecoy) maxOf(baseHear, noise.radius) else minOf(baseHear, noise.radius)
                     d <= effectiveHearing
                 }
             }
@@ -117,7 +122,7 @@ object EnemyAiEngine {
                 canSeePlayer -> {
                     if (prevState == EnemyAiState.DETECTED) {
                         val remDetect = e.stateTimer - dt
-                        if (remDetect <= 0f || distToPlayer < 3.5f) {
+                        if (remDetect <= 0f || distToPlayer < 3.0f) {
                             e.copy(
                                 aiState = EnemyAiState.CHASE,
                                 targetX = player.x,
@@ -140,19 +145,44 @@ object EnemyAiEngine {
                             stateTimer = 5.4f
                         )
                     } else {
-                        if (e.type == EnemyType.NOSFERATU || e.type == EnemyType.OLD_SERVANT) {
+                        if (e.type == EnemyType.NOSFERATU || e.type == EnemyType.OLD_SERVANT || e.type == EnemyType.SKELETON) {
                             chaseAlert = true
-                            statusAlert = if (e.type == EnemyType.NOSFERATU) {
-                                "نوسفراتو رآك! اهرب أو اختبئ!"
-                            } else {
-                                "المساعد العجوز رآك!"
+                            if (detectedBy == null) detectedBy = e.type
+                            statusAlert = when (e.type) {
+                                EnemyType.NOSFERATU -> "نوسفراتو رآك! اهرب أو اختبئ!"
+                                EnemyType.OLD_SERVANT -> "المساعد العجوز رآك!"
+                                EnemyType.SKELETON -> "الهيكل العظمي رصدك!"
                             }
                         }
                         e.copy(
                             aiState = EnemyAiState.DETECTED,
                             targetX = player.x,
                             targetZ = player.z,
-                            stateTimer = 0.35f,
+                            stateTimer = difficulty.reactionDelaySec,
+                            stuckTimer = 0f
+                        )
+                    }
+                }
+
+                heardNoise != null && (e.aiState != EnemyAiState.CHASE || heardNoise.isDecoy) -> {
+                    if (heardNoise.isDecoy) {
+                        if (statusAlert == null && e.type == EnemyType.NOSFERATU) {
+                            statusAlert = "توجّه الأعداء نحو مصدر الصوت!"
+                        }
+                        e.copy(
+                            aiState = if (e.type == EnemyType.SKELETON) EnemyAiState.INVESTIGATE else EnemyAiState.HEARD_SOUND,
+                            targetX = heardNoise.x,
+                            targetZ = heardNoise.z,
+                            stateTimer = 7.2f,
+                            distractedTimer = if (e.type == EnemyType.SKELETON) 6.8f else 0f,
+                            stuckTimer = 0f
+                        )
+                    } else {
+                        e.copy(
+                            aiState = EnemyAiState.HEARD_SOUND,
+                            targetX = heardNoise.x,
+                            targetZ = heardNoise.z,
+                            stateTimer = 6.2f,
                             stuckTimer = 0f
                         )
                     }
@@ -164,27 +194,6 @@ object EnemyAiEngine {
                         e.copy(aiState = EnemyAiState.SEARCHING, stateTimer = 3.2f, stuckTimer = 0f)
                     } else {
                         e.copy(stateTimer = remDetect)
-                    }
-                }
-
-                heardNoise != null && (e.aiState != EnemyAiState.CHASE || heardNoise.isDecoy) -> {
-                    if (heardNoise.isDecoy && e.type == EnemyType.SKELETON) {
-                        e.copy(
-                            aiState = EnemyAiState.INVESTIGATE,
-                            targetX = heardNoise.x,
-                            targetZ = heardNoise.z,
-                            stateTimer = 6.8f,
-                            distractedTimer = 6.8f,
-                            stuckTimer = 0f
-                        )
-                    } else {
-                        e.copy(
-                            aiState = EnemyAiState.HEARD_SOUND,
-                            targetX = heardNoise.x,
-                            targetZ = heardNoise.z,
-                            stateTimer = 5.2f,
-                            stuckTimer = 0f
-                        )
                     }
                 }
 
@@ -252,12 +261,13 @@ object EnemyAiEngine {
             }
 
             // Corridor navigation using BFS GridPathfinder for ALL enemies
-            val moveSpeed = when (e.aiState) {
+            val baseSpeed = when (e.aiState) {
                 EnemyAiState.CHASE -> e.speedChase
                 EnemyAiState.DETECTED -> e.speedPatrol * 0.45f
-                EnemyAiState.HEARD_SOUND, EnemyAiState.SEARCHING -> e.speedPatrol * 1.15f
+                EnemyAiState.HEARD_SOUND, EnemyAiState.SEARCHING -> e.speedPatrol * 1.25f
                 else -> e.speedPatrol
             }
+            val moveSpeed = baseSpeed * difficulty.speedMultiplier
 
             val distGoal = hypot(e.targetX - e.x, e.targetZ - e.z)
             var moved = false
@@ -418,6 +428,32 @@ object EnemyAiEngine {
                     }
                 }
             }
+            // Update realistic head turn ("المراجعة") & alert intensity
+            val targetHeadYaw = when (e.aiState) {
+                EnemyAiState.DETECTED, EnemyAiState.CHASE -> {
+                    val toPlayerYaw = atan2(player.x - e.x, -(player.z - e.z))
+                    shortestAngleDiff(e.yaw, toPlayerYaw).coerceIn(-0.85f, 0.85f)
+                }
+                EnemyAiState.SEARCHING, EnemyAiState.INVESTIGATE -> {
+                    sin(e.stateTimer * 2.8f) * 0.62f
+                }
+                EnemyAiState.HEARD_SOUND -> {
+                    val toSoundYaw = atan2(e.targetX - e.x, -(e.targetZ - e.z))
+                    shortestAngleDiff(e.yaw, toSoundYaw).coerceIn(-0.65f, 0.65f)
+                }
+                EnemyAiState.STUNNED -> sin(e.stunTimer * 12f) * 0.50f
+                else -> sin(e.animPhase * 0.35f) * 0.22f
+            }
+            val targetAlert = when (e.aiState) {
+                EnemyAiState.CHASE -> 1.0f
+                EnemyAiState.DETECTED -> 0.88f
+                EnemyAiState.HEARD_SOUND, EnemyAiState.INVESTIGATE, EnemyAiState.SEARCHING -> 0.48f
+                else -> 0.0f
+            }
+            e = e.copy(
+                headYaw = e.headYaw + (targetHeadYaw - e.headYaw) * (dt * 9.5f).coerceAtMost(1f),
+                alertLevel = e.alertLevel + (targetAlert - e.alertLevel) * (dt * 7.5f).coerceAtMost(1f)
+            )
             e
         }
 
@@ -460,9 +496,17 @@ object EnemyAiEngine {
             nosferatuStepVolume = nosferatuStepVol,
             skeletonRattleVolume = skeletonRattleVol,
             chaseAlertTriggered = chaseAlert,
+            detectedByType = detectedBy,
             dangerLevel = maxDanger,
             statusAlertAr = statusAlert
         )
+    }
+
+    private fun shortestAngleDiff(from: Float, to: Float): Float {
+        var diff = (to - from) % (2f * PI.toFloat())
+        if (diff > PI) diff -= 2f * PI.toFloat()
+        if (diff < -PI) diff += 2f * PI.toFloat()
+        return diff
     }
 
     private fun isWithinFovOrClose(enemy: EnemyEntity, px: Float, pz: Float, dist: Float): Boolean {
