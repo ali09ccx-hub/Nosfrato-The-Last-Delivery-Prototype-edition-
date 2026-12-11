@@ -1,0 +1,6 @@
+{
+  "name": "Nosferatu: Last Delivery",
+  "description": "PS1-style 3D first-person survival horror prototype set in Nosferatu Manor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
