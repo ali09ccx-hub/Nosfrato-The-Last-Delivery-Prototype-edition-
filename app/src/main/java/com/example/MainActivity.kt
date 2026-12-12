@@ -113,9 +113,9 @@ class MainActivity : ComponentActivity() {
                             onToggleSprint = { gameViewModel.toggleSprintButton() },
                             onToggleCrouch = { gameViewModel.toggleCrouch() },
                             onToggleFlashlight = { gameViewModel.toggleFlashlight() },
-                            onTossDecoy = { gameViewModel.tossDistractionPebble() },
                             onThrowHeldTool = { gameViewModel.throwHeldTool() },
-                            onCycleHeldItem = { gameViewModel.cycleHeldItem() },
+                            onSelectHotbarItem = { gameViewModel.selectInventoryItem(it) },
+                            onQuickShove = { gameViewModel.performQuickShove() },
                             onOpenInventory = { gameViewModel.toggleInventory() },
                             onPause = { gameViewModel.togglePause() },
                             onDismissNote = { gameViewModel.dismissNote() }
@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
                         GameScreenMode.INVENTORY -> InventoryModal(
                             state = state,
                             onSelectItem = { gameViewModel.selectInventoryItem(it) },
+                            onDropItem = { gameViewModel.dropInventoryItem(it) },
                             onClose = { gameViewModel.toggleInventory() }
                         )
                         GameScreenMode.PAUSED -> PauseModal(
@@ -181,7 +182,11 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
                 KeyEvent.KEYCODE_Q -> {
-                    gameViewModel.tossDistractionPebble()
+                    gameViewModel.throwHeldTool()
+                    return true
+                }
+                KeyEvent.KEYCODE_SPACE -> {
+                    gameViewModel.performQuickShove()
                     return true
                 }
                 KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_TAB -> {

@@ -31,13 +31,13 @@ class CharacterModelRenderer(
     private lateinit var mouthSlitMesh: GpuMesh
     private lateinit var fangMesh: GpuMesh
 
-    // Nosferatu meshes
+    // Authentic Count Orlok / Nosferatu meshes (bald domed skull, tall dark Victorian frock coat & capelet)
     private lateinit var nosCoatMesh: GpuMesh
-    private lateinit var nosVestMesh: GpuMesh
+    private lateinit var nosCapeletMesh: GpuMesh
     private lateinit var nosCollarMesh: GpuMesh
-    private lateinit var nosCravatMesh: GpuMesh
+    private lateinit var nosTrimButtonsMesh: GpuMesh
     private lateinit var nosHeadMesh: GpuMesh
-    private lateinit var nosHairMesh: GpuMesh
+    private lateinit var nosSocketMesh: GpuMesh
     private lateinit var nosArmUpperMesh: GpuMesh
     private lateinit var nosArmForeMesh: GpuMesh
     private lateinit var nosClawHandMesh: GpuMesh
@@ -87,6 +87,7 @@ class CharacterModelRenderer(
     private lateinit var flashlightHeadMesh: GpuMesh
     private lateinit var flashlightLensMesh: GpuMesh
     private lateinit var keyMesh: GpuMesh
+    private lateinit var fpCrowbarMesh: GpuMesh
     private lateinit var screwHandleMesh: GpuMesh
     private lateinit var screwMetalMesh: GpuMesh
     private lateinit var cutterHandlesMesh: GpuMesh
@@ -120,80 +121,96 @@ class CharacterModelRenderer(
             addFrustumBox(0f, 0f, 0f, 0.092f, 0.022f, 0.082f, 0.020f, 0.020f)
         }.build()
         fangMesh = MeshBuilder().apply {
-            // Downward-pointing sharp conical fang (tip at -Y, base at +Y)
-            addCylinder(0f, 0f, 0f, 0.002f, 0.011f, 0.044f, sides = 6)
+            // Iconic razor-sharp downward-pointing front Count Orlok vampire fang (tip at -Y, base at +Y)
+            addCylinder(0f, 0f, 0f, 0.002f, 0.0115f, 0.052f, sides = 6)
         }.build()
     }
 
     private fun buildNosferatuMeshes() {
-        // Coat torso anchored at hip y=0 extending up to shoulders y=0.72, plus split rear coat tails down to -0.58
+        // Authentic Count Orlok tall gaunt Victorian double-breasted long frock coat anchored at hip y=0..0.76
         nosCoatMesh = MeshBuilder().apply {
-            // Broad tailored ribcage / shoulders
-            addFrustumBox(0f, 0.50f, 0f, 0.36f, 0.24f, 0.56f, 0.30f, 0.44f)
-            // Lower waist
-            addFrustumBox(0f, 0.16f, 0f, 0.40f, 0.25f, 0.36f, 0.24f, 0.28f)
-            // Rear & side flared Victorian coat tails (open at front -Z so legs stride cleanly!)
-            addFrustumBox(0f, -0.26f, 0.10f, 0.48f, 0.10f, 0.38f, 0.09f, 0.54f)
-            addFrustumBox(-0.19f, -0.24f, -0.02f, 0.11f, 0.22f, 0.08f, 0.20f, 0.50f)
-            addFrustumBox(0.19f, -0.24f, -0.02f, 0.11f, 0.22f, 0.08f, 0.20f, 0.50f)
-            // Sculpted shoulder pads
-            addSphere(-0.27f, 0.67f, 0f, 0.10f, 0.09f, 0.11f, stacks = 5, slices = 8)
-            addSphere(0.27f, 0.67f, 0f, 0.10f, 0.09f, 0.11f, stacks = 5, slices = 8)
-            // Short neck column connecting shoulders seamlessly to head
-            addCylinder(0f, 0.77f, 0f, 0.085f, 0.075f, 0.14f, sides = 10)
+            // Tall slender double-breasted chest tapering to gaunt waist
+            addFrustumBox(0f, 0.50f, 0f, 0.34f, 0.22f, 0.54f, 0.28f, 0.48f)
+            // Lower cinched waist
+            addFrustumBox(0f, 0.16f, 0f, 0.38f, 0.24f, 0.34f, 0.22f, 0.28f)
+            // Long sweeping gothic frock coat tails (flared rear + side panels, open at front -Z for striding legs)
+            addFrustumBox(0f, -0.30f, 0.11f, 0.52f, 0.11f, 0.38f, 0.10f, 0.64f)
+            addFrustumBox(-0.20f, -0.28f, -0.02f, 0.12f, 0.24f, 0.09f, 0.22f, 0.60f)
+            addFrustumBox(0.20f, -0.28f, -0.02f, 0.12f, 0.24f, 0.09f, 0.22f, 0.60f)
+            // High sharp tailored Victorian shoulders
+            addSphere(-0.27f, 0.70f, 0f, 0.105f, 0.095f, 0.115f, stacks = 6, slices = 10)
+            addSphere(0.27f, 0.70f, 0f, 0.105f, 0.095f, 0.115f, stacks = 6, slices = 10)
+            // Gaunt elongated pale/shadowed neck column rising seamlessly to skull
+            addCylinder(0f, 0.80f, -0.01f, 0.072f, 0.066f, 0.17f, sides = 10)
         }.build()
 
-        nosVestMesh = MeshBuilder().apply {
-            // Crimson waistcoat panel across front (-Z)
-            addFrustumBox(0f, 0.42f, -0.125f, 0.24f, 0.05f, 0.28f, 0.05f, 0.52f)
-            // Gold sash/belt at waist
-            addBox(0f, 0.10f, 0f, 0.41f, 0.07f, 0.27f)
+        // Layered Victorian gothic shoulder capelet / mantle draped over upper shoulders & back
+        nosCapeletMesh = MeshBuilder().apply {
+            addFrustumBox(0f, 0.62f, 0.04f, 0.64f, 0.32f, 0.50f, 0.26f, 0.22f, topZOffset = -0.02f)
+            // Front angled coat lapels framing chest (-Z)
+            addFrustumBox(-0.10f, 0.55f, -0.145f, 0.09f, 0.035f, 0.13f, 0.040f, 0.34f)
+            addFrustumBox(0.10f, 0.55f, -0.145f, 0.09f, 0.035f, 0.13f, 0.040f, 0.34f)
+            // Heavy draped back mantle tail
+            addFrustumBox(0f, 0.36f, 0.17f, 0.54f, 0.06f, 0.44f, 0.05f, 0.46f)
         }.build()
 
+        // Dramatic tall upturned dark charcoal Victorian collar framing his gaunt bald skull
         nosCollarMesh = MeshBuilder().apply {
-            // High crimson-lined Dracula collar flaring up behind & beside neck (+Z & +/-X)
-            addFrustumBox(0f, 0.86f, 0.13f, 0.38f, 0.06f, 0.50f, 0.06f, 0.34f, topZOffset = 0.04f)
-            addFrustumBox(-0.18f, 0.84f, 0.02f, 0.06f, 0.20f, 0.06f, 0.26f, 0.30f)
-            addFrustumBox(0.18f, 0.84f, 0.02f, 0.06f, 0.20f, 0.06f, 0.26f, 0.30f)
+            addFrustumBox(0f, 0.89f, 0.12f, 0.36f, 0.06f, 0.48f, 0.06f, 0.34f, topZOffset = 0.05f)
+            addFrustumBox(-0.17f, 0.86f, 0.01f, 0.055f, 0.20f, 0.055f, 0.26f, 0.30f)
+            addFrustumBox(0.17f, 0.86f, 0.01f, 0.055f, 0.20f, 0.055f, 0.26f, 0.30f)
         }.build()
 
-        nosCravatMesh = MeshBuilder().apply {
-            // Crisp Victorian white cravat at front throat (-Z)
-            addFrustumBox(0f, 0.66f, -0.15f, 0.12f, 0.04f, 0.15f, 0.05f, 0.16f)
-        }.build()
-
-        nosHeadMesh = MeshBuilder().apply {
-            addSculptedHeadMesh(width = 0.25f, height = 0.34f, depth = 0.27f, pointedEars = true)
-        }.build()
-
-        nosHairMesh = MeshBuilder().apply {
-            // Sleek slicked-back hair cap with widow's peak on forehead (-Z) & swept side temples
-            addFrustumBox(0f, 0.30f, 0.03f, 0.245f, 0.24f, 0.17f, 0.19f, 0.09f)
-            addFrustumBox(0f, 0.22f, 0.11f, 0.24f, 0.11f, 0.23f, 0.10f, 0.17f)
-            addFrustumBox(-0.122f, 0.23f, 0.02f, 0.035f, 0.16f, 0.035f, 0.14f, 0.13f)
-            addFrustumBox(0.122f, 0.23f, 0.02f, 0.035f, 0.16f, 0.035f, 0.14f, 0.13f)
-            // Widow's peak triangle over center forehead
-            addFrustumBox(0f, 0.245f, -0.108f, 0.02f, 0.03f, 0.11f, 0.05f, 0.055f)
-        }.build()
-
-        nosArmUpperMesh = MeshBuilder().apply { addAnchoredLimb(0.36f, 0.072f, 0.058f, 10) }.build()
-        nosArmForeMesh = MeshBuilder().apply { addAnchoredLimb(0.34f, 0.056f, 0.045f, 10) }.build()
-        nosClawHandMesh = MeshBuilder().apply {
-            // Sculpted palm extending downward 0..-0.10 + 4 long talons curving slightly toward -Z
-            addFrustumBox(0f, -0.05f, 0f, 0.072f, 0.042f, 0.078f, 0.048f, 0.11f)
-            for (c in -1..2) {
-                val fx = -0.026f + c * 0.017f
-                addCylinder(fx, -0.15f, -0.018f, 0.002f, 0.010f, 0.13f, sides = 6)
+        // Antique tarnished brass/silver double-breasted coat buttons, collar clasp, & waist belt buckle
+        nosTrimButtonsMesh = MeshBuilder().apply {
+            for (row in 0..3) {
+                val by = 0.62f - row * 0.115f
+                addSphere(-0.075f, by, -0.158f, 0.018f, 0.018f, 0.014f, stacks = 4, slices = 6)
+                addSphere(0.075f, by, -0.158f, 0.018f, 0.018f, 0.014f, stacks = 4, slices = 6)
             }
-            addCylinder(-0.042f, -0.09f, -0.024f, 0.002f, 0.011f, 0.08f, sides = 6)
+            // Ornate Gothic throat clasp & cinched belt buckle
+            addBox(0f, 0.72f, -0.155f, 0.11f, 0.038f, 0.025f)
+            addBox(0f, 0.11f, -0.132f, 0.095f, 0.065f, 0.032f)
         }.build()
 
-        nosLegThighMesh = MeshBuilder().apply { addAnchoredLimb(0.42f, 0.092f, 0.072f, 10) }.build()
-        nosLegShinMesh = MeshBuilder().apply { addAnchoredLimb(0.40f, 0.070f, 0.055f, 10) }.build()
+        // Completely BALD Count Orlok sculpted skull with gaunt cheeks, hooked nose, and large pointed bat-like ears!
+        nosHeadMesh = MeshBuilder().apply {
+            addSculptedHeadMesh(width = 0.24f, height = 0.35f, depth = 0.26f, pointedEars = true)
+        }.build()
+
+        // Deep shadowed dark orbital rings around eyes + sunken cheek hollows (classic 1922 Nosferatu look)
+        nosSocketMesh = MeshBuilder().apply {
+            addSphere(-0.055f, 0.165f, -0.112f, 0.042f, 0.030f, 0.022f, stacks = 5, slices = 8)
+            addSphere(0.055f, 0.165f, -0.112f, 0.042f, 0.030f, 0.022f, stacks = 5, slices = 8)
+            // Subtle gaunt cheek shadow hollows
+            addBox(-0.088f, 0.105f, -0.072f, 0.028f, 0.048f, 0.042f)
+            addBox(0.088f, 0.105f, -0.072f, 0.028f, 0.048f, 0.042f)
+        }.build()
+
+        nosArmUpperMesh = MeshBuilder().apply { addAnchoredLimb(0.38f, 0.068f, 0.054f, 10) }.build()
+        nosArmForeMesh = MeshBuilder().apply {
+            addAnchoredLimb(0.37f, 0.052f, 0.042f, 10)
+            // Tailored flared dark cuff at wrist
+            addCylinder(0f, -0.34f, 0f, 0.056f, 0.046f, 0.07f, sides = 10)
+        }.build()
+        nosClawHandMesh = MeshBuilder().apply {
+            // Elongated gaunt corpse-pale palm extending 0..-0.11 + 4 famously long bony curved Nosferatu talons!
+            addFrustumBox(0f, -0.055f, 0f, 0.068f, 0.038f, 0.074f, 0.044f, 0.115f)
+            for (c in -1..2) {
+                val fx = -0.026f + c * 0.0175f
+                val fLen = if (c == 0 || c == 1) 0.175f else 0.145f
+                addCylinder(fx, -0.165f, -0.022f, 0.002f, 0.0095f, fLen, sides = 6)
+            }
+            // Long curved thumb claw
+            addCylinder(-0.042f, -0.095f, -0.028f, 0.002f, 0.010f, 0.095f, sides = 6)
+        }.build()
+
+        nosLegThighMesh = MeshBuilder().apply { addAnchoredLimb(0.43f, 0.086f, 0.068f, 10) }.build()
+        nosLegShinMesh = MeshBuilder().apply { addAnchoredLimb(0.41f, 0.066f, 0.052f, 10) }.build()
         nosBootMesh = MeshBuilder().apply {
-            // Ankle cuff + Gothic boot extending forward toward -Z!
-            addCylinder(0f, -0.04f, 0f, 0.058f, 0.056f, 0.09f, sides = 10)
-            addFrustumBox(0f, -0.085f, -0.055f, 0.105f, 0.22f, 0.085f, 0.16f, 0.08f, topZOffset = 0.02f)
+            // Tall Victorian leather boot extending forward toward -Z
+            addCylinder(0f, -0.04f, 0f, 0.056f, 0.054f, 0.09f, sides = 10)
+            addFrustumBox(0f, -0.085f, -0.058f, 0.102f, 0.23f, 0.082f, 0.165f, 0.08f, topZOffset = 0.02f)
         }.build()
     }
 
@@ -395,6 +412,13 @@ class CharacterModelRenderer(
             addBox(0.014f, 0.018f, -0.140f, 0.020f, 0.020f, 0.014f)
         }.build()
 
+        fpCrowbarMesh = MeshBuilder().apply {
+            // Heavy forged crowbar pointing forward along -Z out of right hand grip
+            addBox(0f, 0.022f, -0.13f, 0.022f, 0.022f, 0.28f)
+            addFrustumBox(0f, 0.038f, -0.27f, 0.024f, 0.024f, 0.038f, 0.058f, 0.052f, topZOffset = -0.025f)
+            addBox(0f, 0.016f, 0.01f, 0.028f, 0.024f, 0.05f)
+        }.build()
+
         screwHandleMesh = MeshBuilder().apply {
             addFrustumBox(0f, 0.020f, -0.04f, 0.038f, 0.11f, 0.034f, 0.11f, 0.038f)
         }.build()
@@ -432,25 +456,35 @@ class CharacterModelRenderer(
     }
 
     fun drawEnemy(enemy: EnemyEntity, timeSec: Float) {
+        val isStunned = enemy.aiState == EnemyAiState.STUNNED
         val walkAmp = when (enemy.aiState) {
-            EnemyAiState.CHASE -> 32f
+            EnemyAiState.CHASE -> 34f
             EnemyAiState.DETECTED -> 10f
-            EnemyAiState.STUNNED -> 14f
+            EnemyAiState.STUNNED -> 8f
             else -> 24f
         }
         val stride = sin(enemy.animPhase)
         val strideCos = cos(enemy.animPhase)
-        val hipBob = abs(stride) * 0.045f
-        val staggerRoll = if (enemy.aiState == EnemyAiState.STUNNED) sin(timeSec * 18f) * 14f else 0f
-        val yawDeg = Math.toDegrees(-enemy.yaw.toDouble()).toFloat() + staggerRoll
+        val hipBob = if (isStunned) 0f else abs(stride) * 0.045f
+        val yawDeg = Math.toDegrees(-enemy.yaw.toDouble()).toFloat()
         val headTurnDeg = Math.toDegrees(-enemy.headYaw.toDouble()).toFloat()
 
-        // Slight idle breathing
+        // Subtle eerie breathing
         val breath = sin(timeSec * 2.4f + enemy.x) * 0.012f
 
         stack.loadIdentity()
-        stack.translate(enemy.x, hipBob, enemy.z)
-        stack.rotateY(yawDeg)
+        if (isStunned) {
+            // Grounded knocked-down pose: shoved enemy lies slumped on their back struggling on the floor
+            val struggleRoll = sin(timeSec * 7.5f + enemy.x) * 8.5f
+            stack.translate(enemy.x, 0.24f, enemy.z)
+            stack.rotateY(yawDeg)
+            stack.rotateZ(struggleRoll)
+            stack.rotateX(82f)
+            stack.translate(0f, -0.68f, 0f)
+        } else {
+            stack.translate(enemy.x, hipBob, enemy.z)
+            stack.rotateY(yawDeg)
+        }
 
         when (enemy.type) {
             EnemyType.NOSFERATU -> drawNosferatuRig(enemy, stride, strideCos, walkAmp, headTurnDeg, breath, timeSec)
@@ -470,54 +504,67 @@ class CharacterModelRenderer(
     ) {
         val isChasing = enemy.aiState == EnemyAiState.CHASE
         val isDetected = enemy.aiState == EnemyAiState.DETECTED
-        val torsoLean = if (isChasing) -14f else if (isDetected) -6f else -2f
-        val torsoTwist = stride * 5.5f
+        val isSearching = enemy.aiState == EnemyAiState.SEARCHING || enemy.aiState == EnemyAiState.HEARD_SOUND
+        // Predatory forward stalk lean characteristic of Count Orlok
+        val torsoLean = when {
+            isChasing -> -20f + sin(timeSec * 6.5f) * 2.8f
+            isDetected -> -12f
+            isSearching -> -9f
+            else -> -6f
+        }
+        val torsoTwist = stride * (if (isChasing) 8.5f else 5.5f)
+        val shoulderRoll = if (isChasing) strideCos * 5.5f else strideCos * 1.8f
 
-        // Hips at y = 0.84m
+        // Hips at y = 0.86m (tall looming Count Orlok stature)
         stack.push()
-        stack.translate(0f, 0.84f, 0f)
+        stack.translate(0f, 0.86f, 0f)
 
-        // Left & Right Legs anchored at hips (x = +/-0.13)
+        // Left & Right Legs anchored at hips (x = +/-0.125)
         for (side in listOf(-1f, 1f)) {
             val thighSwing = stride * walkAmp * (-side)
             val kneeFlex = (-abs(strideCos) * 28f - 8f).coerceAtMost(0f) // negative = natural backward knee bend
             stack.push()
-            stack.translate(side * 0.13f, 0f, 0f)
+            stack.translate(side * 0.125f, 0f, 0f)
             stack.rotateX(thighSwing)
-            draw(nosLegThighMesh, TextureKind.VAMPIRE_COAT, 0.85f, 0.85f, 0.90f)
-            stack.translate(0f, -0.42f, 0f)
+            draw(nosLegThighMesh, TextureKind.VAMPIRE_COAT, 0.86f, 0.86f, 0.90f)
+            stack.translate(0f, -0.43f, 0f)
             stack.rotateX(kneeFlex)
-            draw(nosLegShinMesh, TextureKind.VAMPIRE_COAT, 0.85f, 0.85f, 0.90f)
-            stack.translate(0f, -0.40f, 0f)
+            draw(nosLegShinMesh, TextureKind.VAMPIRE_COAT, 0.84f, 0.84f, 0.88f)
+            stack.translate(0f, -0.41f, 0f)
             stack.rotateX(-thighSwing * 0.35f)
-            draw(nosBootMesh, TextureKind.VAMPIRE_COAT, 0.65f, 0.60f, 0.62f)
+            draw(nosBootMesh, TextureKind.VAMPIRE_COAT, 0.62f, 0.60f, 0.62f)
             stack.pop()
         }
 
-        // Upper Torso + Coat + Crimson Waistcoat + High Collar + Cravat
+        // Upper Torso + Dark Victorian Frock Coat + Layered Capelet + High Upturned Collar + Tarnished Buttons
         stack.push()
         stack.rotateY(torsoTwist)
+        stack.rotateZ(shoulderRoll)
         stack.rotateX(torsoLean)
         stack.translate(0f, breath, 0f)
-        draw(nosCoatMesh, TextureKind.VAMPIRE_COAT)
-        draw(nosVestMesh, TextureKind.CARPET_CRIMSON, 1.15f, 0.95f, 0.95f)
-        draw(nosCollarMesh, TextureKind.CARPET_CRIMSON, 1.0f, 0.88f, 0.90f)
-        draw(nosCravatMesh, TextureKind.FABRIC_LINEN, 1.15f, 1.15f, 1.15f)
+        draw(nosCoatMesh, TextureKind.VAMPIRE_COAT, 1.0f, 1.0f, 1.04f)
+        draw(nosCapeletMesh, TextureKind.VAMPIRE_COAT, 0.84f, 0.85f, 0.90f)
+        draw(nosCollarMesh, TextureKind.VAMPIRE_COAT, 0.78f, 0.80f, 0.86f)
+        setSpecPower(0.75f)
+        draw(nosTrimButtonsMesh, TextureKind.GOLD_BRASS, 0.92f, 0.90f, 0.82f)
+        setSpecPower(0.25f)
 
-        // Head & Neck Pivot at y = 0.80f
+        // Completely BALD Count Orlok Head & Neck Pivot at y = 0.83f
         stack.push()
-        stack.translate(0f, 0.80f, 0f)
-        stack.rotateX(-torsoLean * 0.65f + (if (isChasing) -6f else 0f))
+        stack.translate(0f, 0.83f, -0.01f)
+        stack.rotateX(-torsoLean * 0.68f + (if (isChasing) -7f else 0f))
         stack.rotateY(headTurnDeg)
-        draw(nosHeadMesh, TextureKind.VAMPIRE_SKIN, 1.04f, 1.04f, 1.08f)
-        draw(nosHairMesh, TextureKind.VAMPIRE_HAIR, 1f, 1f, 1f)
+        // Corpse-ash greenish-pale parchment skin tone (authentic Nosferatu)
+        draw(nosHeadMesh, TextureKind.VAMPIRE_SKIN, 1.02f, 1.04f, 1.00f)
+        // Shadowed sunken eye sockets & hollow cheekbones
+        draw(nosSocketMesh, TextureKind.VAMPIRE_HAIR, 0.62f, 0.62f, 0.66f)
         drawDetailedEyesAndMouth(
             eyeY = 0.165f,
-            eyeZ = -0.125f,
-            eyeSpacing = 0.056f,
+            eyeZ = -0.124f,
+            eyeSpacing = 0.055f,
             irisKind = TextureKind.EYE_CRIMSON,
             browKind = TextureKind.VAMPIRE_HAIR,
-            angryFactor = 0.55f + enemy.alertLevel * 0.45f,
+            angryFactor = 0.65f + enemy.alertLevel * 0.35f,
             hasFangs = true,
             mouthY = 0.068f,
             mouthZ = -0.118f,
@@ -525,25 +572,28 @@ class CharacterModelRenderer(
         )
         stack.pop()
 
-        // Left & Right Arms from shoulders (+/-0.28, 0.66, 0)
+        // Left & Right Gaunt Arms + Long Curved Nosferatu Claws from shoulders (+/-0.28, 0.69, 0)
         for (side in listOf(-1f, 1f)) {
             val baseReach = when {
-                isChasing -> 62f + sin(timeSec * 8f + side) * 10f
-                isDetected -> 34f
-                else -> 10f
+                isChasing -> 72f + sin(timeSec * 9.5f + side * 1.4f) * 15f
+                isDetected -> 44f
+                isSearching -> 26f + sin(timeSec * 3.8f + side) * 7f
+                else -> 16f
             }
-            val swing = stride * (walkAmp * 0.85f) * side + baseReach
-            val elbow = if (isChasing) 38f else 22f
+            val swing = stride * (walkAmp * 0.82f) * side + baseReach
+            val elbow = if (isChasing) 42f + cos(timeSec * 9.5f + side) * 11f else 28f
             stack.push()
-            stack.translate(side * 0.28f, 0.66f, 0f)
-            stack.rotateZ(side * (if (isChasing) 8f else 4f))
+            stack.translate(side * 0.28f, 0.69f, 0f)
+            stack.rotateZ(side * (if (isChasing) 11f else 5f))
             stack.rotateX(swing)
             draw(nosArmUpperMesh, TextureKind.VAMPIRE_COAT)
-            stack.translate(0f, -0.36f, 0f)
+            stack.translate(0f, -0.38f, 0f)
             stack.rotateX(elbow)
             draw(nosArmForeMesh, TextureKind.VAMPIRE_COAT)
-            stack.translate(0f, -0.34f, 0f)
-            draw(nosClawHandMesh, TextureKind.VAMPIRE_SKIN, 1.05f, 1.05f, 1.08f)
+            stack.translate(0f, -0.37f, 0f)
+            // Subtle predatory claw twitch
+            stack.rotateX(sin(timeSec * 5.2f + side * 2f) * (if (isChasing) 14f else 5f))
+            draw(nosClawHandMesh, TextureKind.VAMPIRE_SKIN, 1.02f, 1.04f, 1.00f)
             stack.pop()
         }
 
@@ -716,10 +766,10 @@ class CharacterModelRenderer(
             eyeGlow = isAlert,
             drawMouth = false
         )
-        // Hinged lower mandible
+        // Hinged lower mandible (negative rotateX swings forward -Z jaw cleanly DOWNWARD!)
         stack.push()
         stack.translate(0f, 0.065f, -0.02f)
-        stack.rotateX(jawSnap)
+        stack.rotateX(-jawSnap)
         draw(skJawMesh, TextureKind.BONE)
         stack.pop()
         stack.pop()
@@ -783,10 +833,10 @@ class CharacterModelRenderer(
             if (eyeGlow) setUnlit(false)
             stack.pop()
 
-            // Furrowed expressive eyebrow above each eye
+            // Furrowed expressive eyebrow above each eye (+side tilts inner brow DOWNWARD for menacing \ / scowl!)
             stack.push()
             stack.translate(side * eyeSpacing, eyeY + 0.028f, eyeZ - 0.006f)
-            stack.rotateZ(-side * (8f + angryFactor * 16f))
+            stack.rotateZ(side * (8f + angryFactor * 16f))
             draw(browMesh, browKind, 0.85f, 0.85f, 0.85f)
             stack.pop()
         }
@@ -794,15 +844,16 @@ class CharacterModelRenderer(
         if (drawMouth) {
             stack.push()
             stack.translate(0f, mouthY, mouthZ)
-            draw(mouthSlitMesh, TextureKind.VAMPIRE_COAT, 0.6f, 0.25f, 0.25f)
+            draw(mouthSlitMesh, TextureKind.VAMPIRE_COAT, 0.55f, 0.22f, 0.22f)
             if (hasFangs) {
+                // Iconic twin front Count Orlok vampire fangs close together at upper front teeth
                 stack.push()
-                stack.translate(-0.024f, -0.012f, -0.008f)
-                draw(fangMesh, TextureKind.BONE, 1.25f, 1.25f, 1.25f)
+                stack.translate(-0.017f, -0.014f, -0.009f)
+                draw(fangMesh, TextureKind.BONE, 1.28f, 1.28f, 1.22f)
                 stack.pop()
                 stack.push()
-                stack.translate(0.024f, -0.012f, -0.008f)
-                draw(fangMesh, TextureKind.BONE, 1.25f, 1.25f, 1.25f)
+                stack.translate(0.017f, -0.014f, -0.009f)
+                draw(fangMesh, TextureKind.BONE, 1.28f, 1.28f, 1.22f)
                 stack.pop()
             }
             stack.pop()
@@ -902,9 +953,17 @@ class CharacterModelRenderer(
 
         setSpecPower(0.70f)
         when (itemId) {
-            ItemId.CELL_KEY, ItemId.STORAGE_KEY, ItemId.GATE_KEY, ItemId.TUNNEL_KEY, ItemId.TRAIN_KEY -> {
-                val tex = if (itemId == ItemId.TUNNEL_KEY || itemId == ItemId.TRAIN_KEY) TextureKind.ITEM_CYAN else TextureKind.GOLD_BRASS
-                draw(keyMesh, tex, 1.2f, 1.2f, 1.05f)
+            ItemId.CELL_KEY, ItemId.GUARD_KEY, ItemId.CRYPT_KEY, ItemId.LIBRARY_KEY, ItemId.STORAGE_KEY, ItemId.GATE_KEY, ItemId.TUNNEL_KEY, ItemId.TRAIN_KEY -> {
+                val tex = when (itemId) {
+                    ItemId.TUNNEL_KEY, ItemId.TRAIN_KEY, ItemId.CRYPT_KEY -> TextureKind.ITEM_CYAN
+                    ItemId.GUARD_KEY -> TextureKind.PANEL_METAL
+                    else -> TextureKind.GOLD_BRASS
+                }
+                draw(keyMesh, tex, 1.22f, 1.22f, 1.05f)
+            }
+            ItemId.CROWBAR -> {
+                setSpecPower(0.65f)
+                draw(fpCrowbarMesh, TextureKind.RUSTED_IRON, 1.22f, 1.08f, 1.08f)
             }
             ItemId.SCREWDRIVER -> {
                 draw(screwHandleMesh, TextureKind.ITEM_RED, 1.18f, 1f, 1f)

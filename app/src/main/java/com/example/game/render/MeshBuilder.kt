@@ -206,6 +206,24 @@ class MeshBuilder {
     }
 
     /**
+     * Builds a realistic 3-tier bulged oak barrel with recessed top lid rim.
+     */
+    fun addBarrel(
+        cx: Float,
+        cz: Float,
+        radius: Float = 0.36f,
+        height: Float = 0.92f,
+        sides: Int = 12
+    ) {
+        val rEnd = radius * 0.84f
+        val rMid = radius
+        val segH = height / 3f
+        addCylinder(cx, segH * 0.5f, cz, rEnd, rMid, segH, sides = sides, uScale = 1f, vScale = 0.34f)
+        addCylinder(cx, segH * 1.5f, cz, rMid, rMid, segH, sides = sides, uScale = 1f, vScale = 0.34f)
+        addCylinder(cx, segH * 2.5f, cz, rMid, rEnd, segH, sides = sides, uScale = 1f, vScale = 0.34f)
+    }
+
+    /**
      * Multi-segment anatomical limb anchored at y=0 (top joint pivot) extending downward to y=-length,
      * with integrated joint caps so rotating shoulders, elbows, hips, and knees never leaves gaps.
      */
@@ -242,7 +260,7 @@ class MeshBuilder {
 
     /**
      * Sculpted human/vampire anatomical head anchored at y=0 (neck base), facing -Z (forward)!
-     * Combines cranium, brow ridge, cheekbones, tapered jawline, chin, nose bridge, and ears in ONE cohesive mesh.
+     * Combines cranium, brow ridge, cheekbones, tapered jawline, chin, hooked nose bridge, and flared ears in ONE cohesive mesh.
      */
     fun addSculptedHeadMesh(
         width: Float,
@@ -250,7 +268,70 @@ class MeshBuilder {
         depth: Float,
         pointedEars: Boolean
     ) {
-        // Upper cranium + forehead
+        if (pointedEars) {
+            // Iconic Count Orlok / Nosferatu gaunt domed bald cranium + sharp cheekbones + hooked nose + flared bat-like vampire ears!
+            // High elongated pale bald skull dome
+            addFrustumBox(
+                cx = 0f, cy = height * 0.64f, cz = depth * 0.05f,
+                botW = width * 0.92f, botD = depth * 0.94f,
+                topW = width * 0.78f, topD = depth * 0.84f,
+                height = height * 0.42f,
+                topZOffset = depth * 0.04f
+            )
+            addSphere(0f, height * 0.84f, depth * 0.07f, width * 0.41f, height * 0.19f, depth * 0.43f, stacks = 6, slices = 10)
+            // Gaunt recessed temple & prominent cheekbones
+            addFrustumBox(
+                cx = 0f, cy = height * 0.37f, cz = -depth * 0.03f,
+                botW = width * 0.70f, botD = depth * 0.80f,
+                topW = width * 0.94f, topD = depth * 0.88f,
+                height = height * 0.24f
+            )
+            // Narrow pointed gaunt jawline & sharp chin
+            addFrustumBox(
+                cx = 0f, cy = height * 0.13f, cz = -depth * 0.05f,
+                botW = width * 0.38f, botD = depth * 0.50f,
+                topW = width * 0.68f, topD = depth * 0.76f,
+                height = height * 0.24f,
+                topZOffset = depth * 0.04f
+            )
+            // Heavy shadowed predatory brow ridge (front -Z)
+            addFrustumBox(
+                cx = 0f, cy = height * 0.56f, cz = -depth * 0.46f,
+                botW = width * 0.84f, botD = depth * 0.14f,
+                topW = width * 0.86f, topD = depth * 0.11f,
+                height = height * 0.095f
+            )
+            // Hooked aquiline Nosferatu nose pointing forward (-Z)
+            addFrustumBox(
+                cx = 0f, cy = height * 0.38f, cz = -depth * 0.50f,
+                botW = width * 0.18f, botD = depth * 0.25f,
+                topW = width * 0.11f, topD = depth * 0.10f,
+                height = height * 0.24f,
+                topZOffset = depth * 0.08f
+            )
+            // Dramatic flared pointed bat-like vampire ears sweeping outward (+/-X) and upward (+Y)
+            for (side in listOf(-1f, 1f)) {
+                // Ear root & lower lobe
+                addFrustumBox(
+                    cx = side * width * 0.52f, cy = height * 0.45f, cz = depth * 0.02f,
+                    botW = width * 0.14f, botD = depth * 0.16f,
+                    topW = width * 0.20f, topD = depth * 0.14f,
+                    height = height * 0.18f,
+                    topZOffset = depth * 0.04f
+                )
+                // Upper sweeping pointed vampire ear tip flaring outward & upward!
+                addFrustumBox(
+                    cx = side * width * 0.68f, cy = height * 0.64f, cz = depth * 0.08f,
+                    botW = width * 0.20f, botD = depth * 0.13f,
+                    topW = width * 0.03f, topD = depth * 0.035f,
+                    height = height * 0.26f,
+                    topZOffset = depth * 0.07f
+                )
+            }
+            return
+        }
+
+        // Standard sculpted human head (Old Servant / Skull base)
         addFrustumBox(
             cx = 0f, cy = height * 0.62f, cz = depth * 0.04f,
             botW = width * 0.94f, botD = depth * 0.92f,
@@ -258,21 +339,18 @@ class MeshBuilder {
             height = height * 0.44f,
             topZOffset = depth * 0.05f
         )
-        // Crown dome
         addFrustumBox(
             cx = 0f, cy = height * 0.89f, cz = depth * 0.08f,
             botW = width * 0.76f, botD = depth * 0.80f,
             topW = width * 0.44f, topD = depth * 0.52f,
             height = height * 0.14f
         )
-        // Cheekbones & upper maxilla face block
         addFrustumBox(
             cx = 0f, cy = height * 0.36f, cz = -depth * 0.03f,
             botW = width * 0.78f, botD = depth * 0.84f,
             topW = width * 0.94f, topD = depth * 0.90f,
             height = height * 0.24f
         )
-        // Sculpted jawline & chin tapering toward -Z bottom
         addFrustumBox(
             cx = 0f, cy = height * 0.14f, cz = -depth * 0.04f,
             botW = width * 0.46f, botD = depth * 0.56f,
@@ -280,14 +358,12 @@ class MeshBuilder {
             height = height * 0.24f,
             topZOffset = depth * 0.04f
         )
-        // Prominent brow ridge (front -Z)
         addFrustumBox(
             cx = 0f, cy = height * 0.54f, cz = -depth * 0.45f,
             botW = width * 0.82f, botD = depth * 0.12f,
             topW = width * 0.84f, topD = depth * 0.10f,
             height = height * 0.09f
         )
-        // Sculpted nose bridge pointing forward (-Z)
         addFrustumBox(
             cx = 0f, cy = height * 0.38f, cz = -depth * 0.48f,
             botW = width * 0.20f, botD = depth * 0.20f,
@@ -295,11 +371,8 @@ class MeshBuilder {
             height = height * 0.22f,
             topZOffset = depth * 0.06f
         )
-        // Left & Right Ears integrated cleanly into head sides
-        val earH = if (pointedEars) height * 0.30f else height * 0.20f
-        val earTopW = if (pointedEars) width * 0.03f else width * 0.07f
-        addFrustumBox(-width * 0.48f, height * 0.46f, depth * 0.02f, width * 0.09f, depth * 0.16f, earTopW, depth * 0.06f, earH, topZOffset = depth * 0.04f)
-        addFrustumBox(width * 0.48f, height * 0.46f, depth * 0.02f, width * 0.09f, depth * 0.16f, earTopW, depth * 0.06f, earH, topZOffset = depth * 0.04f)
+        addFrustumBox(-width * 0.48f, height * 0.46f, depth * 0.02f, width * 0.09f, depth * 0.16f, width * 0.07f, depth * 0.06f, height * 0.20f, topZOffset = depth * 0.04f)
+        addFrustumBox(width * 0.48f, height * 0.46f, depth * 0.02f, width * 0.09f, depth * 0.16f, width * 0.07f, depth * 0.06f, height * 0.20f, topZOffset = depth * 0.04f)
     }
 
     /**
@@ -372,6 +445,45 @@ class MeshBuilder {
                 val u0 = i.toFloat() / sides
                 val u1 = (i + 1).toFloat() / sides
                 addAutoQuad(ax0, ay0, az0, u0, 1f, ax1, ay1, az1, u1, 1f, bx1, by1, bz1, u1, 0f, bx0, by0, bz0, u0, 0f)
+            }
+        }
+    }
+
+    /**
+     * Inverted hemisphere sky dome with inward-facing winding for gothic night skybox.
+     */
+    fun addInvertedSkyDome(
+        radius: Float = 52f,
+        stacks: Int = 10,
+        slices: Int = 16
+    ) {
+        for (i in 0 until stacks) {
+            val lat0 = PI.toFloat() * (-0.15f + 0.65f * i.toFloat() / stacks)
+            val lat1 = PI.toFloat() * (-0.15f + 0.65f * (i + 1).toFloat() / stacks)
+            val y0 = sin(lat0); val r0 = cos(lat0)
+            val y1 = sin(lat1); val r1 = cos(lat1)
+            val v0 = 1f - i.toFloat() / stacks
+            val v1 = 1f - (i + 1).toFloat() / stacks
+
+            for (j in 0 until slices) {
+                val lon0 = 2f * PI.toFloat() * (j.toFloat() / slices)
+                val lon1 = 2f * PI.toFloat() * ((j + 1).toFloat() / slices)
+                val x00 = cos(lon0) * r0; val z00 = sin(lon0) * r0
+                val x01 = cos(lon1) * r0; val z01 = sin(lon1) * r0
+                val x10 = cos(lon0) * r1; val z10 = sin(lon0) * r1
+                val x11 = cos(lon1) * r1; val z11 = sin(lon1) * r1
+
+                val u0 = j.toFloat() / slices
+                val u1 = (j + 1).toFloat() / slices
+
+                // Inward winding
+                addVertex(x00 * radius, y0 * radius, z00 * radius, u0, v0, -x00, -y0, -z00)
+                addVertex(x11 * radius, y1 * radius, z11 * radius, u1, v1, -x11, -y1, -z11)
+                addVertex(x10 * radius, y1 * radius, z10 * radius, u0, v1, -x10, -y1, -z10)
+
+                addVertex(x00 * radius, y0 * radius, z00 * radius, u0, v0, -x00, -y0, -z00)
+                addVertex(x01 * radius, y0 * radius, z01 * radius, u1, v0, -x01, -y0, -z01)
+                addVertex(x11 * radius, y1 * radius, z11 * radius, u1, v1, -x11, -y1, -z11)
             }
         }
     }

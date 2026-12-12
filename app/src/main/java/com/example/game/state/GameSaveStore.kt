@@ -15,7 +15,8 @@ data class SavedGameData(
     val puzzle: PuzzleProgress,
     val batteryLevel: Float,
     val hasFlashlight: Boolean,
-    val difficulty: DifficultyLevel = DifficultyLevel.NORMAL
+    val difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
+    val shovesRemaining: Int = 2
 )
 
 class GameSaveStore(context: Context) {
@@ -53,6 +54,9 @@ class GameSaveStore(context: Context) {
             .putString("collected_uids", data.collectedUids.joinToString(","))
             .putString("opened_furniture", data.openedFurnitureIds.joinToString(","))
             .putBoolean("p_cell", data.puzzle.cellUnlocked)
+            .putBoolean("p_guard", data.puzzle.guardUnlocked)
+            .putBoolean("p_crypt", data.puzzle.cryptUnlocked)
+            .putBoolean("p_library", data.puzzle.libraryUnlocked)
             .putBoolean("p_storage", data.puzzle.storageUnlocked)
             .putBoolean("p_panel_cover", data.puzzle.panelCoverRemoved)
             .putBoolean("p_power", data.puzzle.powerRestored)
@@ -64,6 +68,7 @@ class GameSaveStore(context: Context) {
             .putFloat("battery", data.batteryLevel)
             .putBoolean("has_flashlight", data.hasFlashlight)
             .putString("difficulty", data.difficulty.name)
+            .putInt("shoves_remaining", data.shovesRemaining.coerceIn(0, 2))
             .apply()
     }
 
@@ -88,6 +93,9 @@ class GameSaveStore(context: Context) {
             openedFurnitureIds = furnIds,
             puzzle = PuzzleProgress(
                 cellUnlocked = prefs.getBoolean("p_cell", false),
+                guardUnlocked = prefs.getBoolean("p_guard", false),
+                cryptUnlocked = prefs.getBoolean("p_crypt", false),
+                libraryUnlocked = prefs.getBoolean("p_library", false),
                 storageUnlocked = prefs.getBoolean("p_storage", false),
                 panelCoverRemoved = prefs.getBoolean("p_panel_cover", false),
                 powerRestored = prefs.getBoolean("p_power", false),
@@ -99,7 +107,8 @@ class GameSaveStore(context: Context) {
             ),
             batteryLevel = prefs.getFloat("battery", 100f),
             hasFlashlight = prefs.getBoolean("has_flashlight", false),
-            difficulty = diff
+            difficulty = diff,
+            shovesRemaining = prefs.getInt("shoves_remaining", 2).coerceIn(0, 2)
         )
     }
 

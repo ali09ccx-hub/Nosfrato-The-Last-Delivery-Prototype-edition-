@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -45,7 +46,14 @@ enum class TextureKind {
     ITEM_GOLD,
     ITEM_RED,
     ITEM_CYAN,
-    PARCEL_BOX
+    PARCEL_BOX,
+    SKYBOX_NIGHT,
+    SKY_CLOUDS,
+    MOON_REALISTIC,
+    STAINED_GLASS_WINDOW,
+    MOONLIGHT_BEAM,
+    BARREL_WOOD,
+    MOUNTAIN_ROCK
 }
 
 object Ps1Textures {
@@ -53,14 +61,19 @@ object Ps1Textures {
         val map = mutableMapOf<TextureKind, Int>()
         TextureKind.entries.forEach { kind ->
             val bmp = generateBitmap(kind)
-            val texId = uploadTexture(bmp, cutoutAlpha = (kind == TextureKind.IRON_BARS))
+            val isAlphaTex = kind == TextureKind.IRON_BARS ||
+                kind == TextureKind.SKY_CLOUDS ||
+                kind == TextureKind.MOONLIGHT_BEAM ||
+                kind == TextureKind.TORCH_FLAME
+            val clampEdges = kind == TextureKind.MOONLIGHT_BEAM || kind == TextureKind.STAINED_GLASS_WINDOW
+            val texId = uploadTexture(bmp, cutoutAlpha = isAlphaTex, clampToEdge = clampEdges)
             bmp.recycle()
             map[kind] = texId
         }
         return map
     }
 
-    private fun uploadTexture(bitmap: Bitmap, cutoutAlpha: Boolean): Int {
+    private fun uploadTexture(bitmap: Bitmap, cutoutAlpha: Boolean, clampToEdge: Boolean): Int {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val id = ids[0]
@@ -72,8 +85,9 @@ object Ps1Textures {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         }
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
+        val wrap = if (clampToEdge) GLES20.GL_CLAMP_TO_EDGE else GLES20.GL_REPEAT
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrap)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrap)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
         if (!cutoutAlpha) {
             GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
@@ -92,28 +106,34 @@ object Ps1Textures {
                 val smoothNoise = (sin(x * 0.11 + y * 0.07) * 5 + cos(x * 0.05 - y * 0.13) * 4).toInt()
                 val color = when (kind) {
                     TextureKind.STONE_WALL -> {
-                        val row = y / 40
-                        val offset = if (row % 2 == 0) 0 else 44
-                        val bx = (x + offset) % 88
-                        val by = y % 40
+                        val row = y / 36
+                        val offset = if (row % 2 == 0) 0 else 42
+                        val bx = (x + offset) % 84
+                        val by = y % 36
                         val isMortar = by < 3 || bx < 3
-                        val topHighlight = if (by in 3..5 || bx in 3..5) 14 else 0
-                        val botShadow = if (by >= 36 || bx >= 84) -16 else 0
-                        val blockTone = (((row * 7 + (x + offset) / 88 * 13) % 5) - 2) * 4
-                        val wainscot = y > 202
-                        val dadoRail = y in 196..202
-                        val stoneGrain = smoothNoise + n / 2
+                        val topHighlight = if (by in 3..5 || bx in 3..5) 18 else 0
+                        val botShadow = if (by >= 32 || bx >= 80) -18 else 0
+                        val blockTone = (((row * 7 + (x + offset) / 84 * 13) % 7) - 3) * 5
+                        val wainscot = y > 194
+                        val dadoRail = y in 186..194
+                        val crownTrim = y < 14
+                        val goldTrimLine = y == 14 || y == 186
+                        val stoneGrain = smoothNoise + (sin(x * 0.27 + y * 0.19) * 3).toInt() + n / 2
+                        val dampStain = if (y in 120..185 && ((x + row * 19) % 128) in 20..52) -10 else 0
                         when {
-                            dadoRail -> rgb(58 + n, 44 + n, 34 + n)
+                            goldTrimLine -> rgb(142 + n / 2, 112 + n / 2, 54 + n / 2)
+                            crownTrim -> rgb(64 + n / 2, 52 + n / 2, 46 + n / 2)
+                            dadoRail -> rgb(78 + n / 2, 56 + n / 2, 38 + n / 2)
                             wainscot -> {
-                                val panel = ((x % 64) in 8..56) && (y in 210..246)
-                                val pShade = if (panel) 10 else -6
-                                rgb(64 + pShade + n / 2, 46 + pShade + n / 2, 34 + pShade + n / 2)
+                                val panel = ((x % 64) in 8..56) && (y in 202..246)
+                                val panelBevel = ((x % 64) in 6..8 || (x % 64) in 56..58) && (y in 200..248)
+                                val pShade = if (panelBevel) 20 else if (panel) 12 else -10
+                                rgb(68 + pShade + n / 2, 46 + pShade + n / 2, 32 + pShade + n / 2)
                             }
-                            isMortar -> rgb(36 + n / 2, 38 + n / 2, 44 + n / 2)
+                            isMortar -> rgb(28 + n / 2, 30 + n / 2, 38 + n / 2)
                             else -> {
-                                val base = 92 + blockTone + topHighlight + botShadow + stoneGrain
-                                rgb(base - 2, base, base + 6)
+                                val base = 98 + blockTone + topHighlight + botShadow + stoneGrain + dampStain
+                                rgb(base - 2, base, base + 9)
                             }
                         }
                     }
@@ -122,20 +142,22 @@ object Ps1Textures {
                         val bx = (x + row * 32) % 64
                         val by = y % 64
                         val isCrack = bx < 3 || by < 3
-                        val bevel = if (bx in 3..5 || by in 3..5) 8 else if (bx >= 60 || by >= 60) -10 else 0
-                        val damp = if (((x - 128) * (x - 128) + (y - 128) * (y - 128)) < 2600) -10 else 0
-                        if (isCrack) rgb(32, 35, 40)
-                        else rgb(74 + smoothNoise + bevel + damp + n / 2, 78 + smoothNoise + bevel + damp + n / 2, 86 + smoothNoise + bevel + damp + n / 2)
+                        val bevel = if (bx in 3..5 || by in 3..5) 12 else if (bx >= 60 || by >= 60) -12 else 0
+                        val damp = if (((x - 128) * (x - 128) + (y - 128) * (y - 128)) < 2800) -12 else 0
+                        if (isCrack) rgb(26, 29, 36)
+                        else rgb(78 + smoothNoise + bevel + damp + n / 2, 82 + smoothNoise + bevel + damp + n / 2, 92 + smoothNoise + bevel + damp + n / 2)
                     }
                     TextureKind.WOOD_FLOOR -> {
                         val plank = y / 28
                         val seam = y % 28 < 2 || (x + plank * 67) % 128 < 2
                         val nail = ((x + plank * 67) % 128 in 5..7) && (y % 28 in 5..7 || y % 28 in 21..23)
-                        val grain = (sin(x * 0.08 + plank * 1.9) * 10 + sin(y * 0.65) * 3).toInt()
+                        val grain = (sin(x * 0.08 + plank * 1.9 + sin(y * 0.12) * 0.6) * 13 + sin(y * 0.65) * 3).toInt()
+                        val polish = (cos(x * 0.03 + y * 0.02) * 7).toInt()
+                        val plankTint = ((plank * 11) % 3 - 1) * 5
                         when {
-                            nail -> rgb(30, 26, 24)
-                            seam -> rgb(26, 18, 14)
-                            else -> rgb(96 + grain + n / 2, 66 + grain / 2 + n / 2, 44 + grain / 3 + n / 3)
+                            nail -> rgb(26, 22, 20)
+                            seam -> rgb(22, 14, 10)
+                            else -> rgb(106 + grain + polish + plankTint + n / 2, 70 + grain / 2 + polish + plankTint / 2 + n / 2, 45 + grain / 3 + n / 3)
                         }
                     }
                     TextureKind.KITCHEN_TILE -> {
@@ -144,42 +166,46 @@ object Ps1Textures {
                         val grout = x % 42 < 3 || y % 42 < 3
                         val light = (tx + ty) % 2 == 0
                         val marble = (sin(x * 0.07 + y * 0.09) * 9).toInt()
-                        if (grout) rgb(34, 38, 42)
-                        else if (light) rgb(148 + marble + n / 2, 150 + marble + n / 2, 142 + marble + n / 2)
-                        else rgb(62 + marble / 2 + n / 2, 68 + marble / 2 + n / 2, 74 + marble / 2 + n / 2)
+                        if (grout) rgb(34, 38, 44)
+                        else if (light) rgb(156 + marble + n / 2, 158 + marble + n / 2, 152 + marble + n / 2)
+                        else rgb(60 + marble / 2 + n / 2, 66 + marble / 2 + n / 2, 76 + marble / 2 + n / 2)
                     }
                     TextureKind.GARDEN_GRASS -> {
                         val path = abs(x - 128) < 42
                         val cobble = ((x / 24 + y / 24) % 2 == 0) && (x % 24 < 3 || y % 24 < 3)
                         val blade = (sin(x * 0.35 + y * 0.12) * 10 + cos(y * 0.4) * 6).toInt()
                         if (path) {
-                            if (cobble) rgb(38, 42, 48)
-                            else rgb(78 + smoothNoise + n / 2, 84 + smoothNoise + n / 2, 92 + smoothNoise + n / 2)
+                            if (cobble) rgb(38, 42, 50)
+                            else rgb(82 + smoothNoise + n / 2, 88 + smoothNoise + n / 2, 98 + smoothNoise + n / 2)
                         } else {
-                            rgb(34 + n / 2, 68 + blade + n / 2, 44 + n / 2)
+                            rgb(34 + n / 2, 72 + blade + n / 2, 46 + n / 2)
                         }
                     }
                     TextureKind.DARK_WOOD -> {
-                        val grain = (sin(x * 0.14 + sin(y * 0.04) * 2.5) * 11).toInt()
+                        val grain = (sin(x * 0.14 + sin(y * 0.04) * 2.5) * 12).toInt()
                         val seam = x % 32 < 2
-                        if (seam) rgb(36 + n / 2, 24 + n / 2, 16 + n / 2)
-                        else rgb(92 + grain + n / 2, 60 + grain / 2 + n / 2, 38 + grain / 3 + n / 2)
+                        if (seam) rgb(34 + n / 2, 22 + n / 2, 15 + n / 2)
+                        else rgb(96 + grain + n / 2, 62 + grain / 2 + n / 2, 38 + grain / 3 + n / 2)
                     }
                     TextureKind.ORNATE_DOOR -> {
-                        val frame = x < 18 || x > 237 || y < 18 || y > 237
-                        val midBar = abs(x - 128) < 7 || abs(y - 128) < 7
-                        val panel = (x in 34..108 || x in 148..222) && (y in 34..108 || y in 148..222)
-                        val bevel = (x in 30..34 || x in 108..112 || x in 144..148 || x in 222..226) && (y in 30..112 || y in 144..226)
-                        val brassKnob = (x - 204) * (x - 204) + (y - 134) * (y - 134) < 140
-                        val keyhole = (x in 199..209 && y in 148..164)
-                        val grain = (sin(y * 0.08 + x * 0.02) * 7).toInt()
+                        // Tall royal gothic palace door with arched upper panel, lower relief panel, brass filigree & nail studs
+                        val border = x < 16 || x > 239 || y < 14 || y > 241
+                        val midRail = y in 134..148
+                        val centerStile = abs(x - 128) < 6
+                        val upperArchDx = (x - 128) / 76f
+                        val upperArchDy = (y - 68) / 46f
+                        val inUpperArch = y in 30..124 && (y >= 68 || (upperArchDx * upperArchDx + upperArchDy * upperArchDy) <= 1.0f) && x in 30..225
+                        val inUpperTrim = y in 26..128 && x in 26..229 && !inUpperArch && (y >= 68 || (upperArchDx * upperArchDx + upperArchDy * upperArchDy) <= 1.15f)
+                        val inLowerPanel = x in 32..223 && y in 160..226 && !centerStile
+                        val inLowerTrim = x in 27..228 && y in 155..231 && !inLowerPanel && !centerStile
+                        val stud = (x in 19..23 || x in 232..236) && (y % 42 in 18..22)
+                        val grain = (sin(y * 0.07 + x * 0.025) * 8).toInt()
                         when {
-                            brassKnob -> rgb(224 + n / 2, 184 + n / 2, 72)
-                            keyhole -> rgb(20, 18, 20)
-                            frame || midBar -> rgb(54 + n / 2, 36 + n / 2, 24 + n / 2)
-                            bevel -> rgb(108 + n / 2, 74 + n / 2, 48 + n / 2)
-                            panel -> rgb(88 + grain + n / 2, 58 + grain / 2 + n / 2, 38 + n / 2)
-                            else -> rgb(72 + grain + n / 2, 48 + n / 2, 32 + n / 2)
+                            stud -> rgb(212, 174, 72)
+                            border || midRail || centerStile -> rgb(52 + n / 2, 32 + n / 2, 22 + n / 2)
+                            inUpperTrim || inLowerTrim -> rgb(146 + n / 2, 108 + n / 2, 54 + n / 2)
+                            inUpperPanelOrLower(inUpperArch, inLowerPanel) -> rgb(96 + grain + n / 2, 58 + grain / 2 + n / 2, 36 + n / 2)
+                            else -> rgb(74 + grain + n / 2, 46 + n / 2, 28 + n / 2)
                         }
                     }
                     TextureKind.IRON_BARS -> {
@@ -199,9 +225,9 @@ object Ps1Textures {
                         val beam = y % 84 < 14
                         val rib = x % 128 < 8
                         when {
-                            beam -> rgb(48 + smoothNoise / 2, 34 + smoothNoise / 2, 26)
-                            rib -> rgb(58 + n / 2, 60 + n / 2, 66 + n / 2)
-                            else -> rgb(64 + smoothNoise + n / 2, 66 + smoothNoise + n / 2, 74 + smoothNoise + n / 2)
+                            beam -> rgb(50 + smoothNoise / 2, 34 + smoothNoise / 2, 26)
+                            rib -> rgb(62 + n / 2, 64 + n / 2, 72 + n / 2)
+                            else -> rgb(68 + smoothNoise + n / 2, 70 + smoothNoise + n / 2, 80 + smoothNoise + n / 2)
                         }
                     }
                     TextureKind.PANEL_METAL -> {
@@ -225,17 +251,21 @@ object Ps1Textures {
                         if (stripe) rgb(225 + n / 2, 165 + n / 2, 32) else rgb(36, 28, 28)
                     }
                     TextureKind.CARPET_CRIMSON -> {
-                        val border = x < 24 || x > 231
-                        val goldTrim = x in 24..32 || x in 223..231
+                        // Royal plush crimson velvet runner with double gold filigree borders & woven diamond medallions
+                        val outerBorder = x < 18 || x > 237
+                        val goldOuter = x in 18..26 || x in 229..237
+                        val goldInner = x in 32..36 || x in 219..223
                         val dx = x - 128
                         val dy = (y % 128) - 64
-                        val medallion = (dx * dx + dy * dy) < 1100
-                        val medallionRing = (dx * dx + dy * dy) in 1100..1350
+                        val diamond = abs(dx) + abs(dy)
+                        val medallion = diamond < 42
+                        val medallionGold = diamond in 42..49
+                        val innerFleur = (dx * dx + dy * dy) < 220
                         when {
-                            goldTrim || medallionRing -> rgb(192 + n / 2, 152 + n / 2, 62)
-                            border -> rgb(68 + n / 2, 16, 20)
-                            medallion -> rgb(138 + n / 2, 26, 34)
-                            else -> rgb(108 + smoothNoise / 2 + n / 2, 20, 26)
+                            goldOuter || goldInner || medallionGold || innerFleur -> rgb(214 + n / 2, 170 + n / 2, 68)
+                            outerBorder -> rgb(66 + n / 2, 14, 22)
+                            medallion -> rgb(148 + n / 2, 24, 36)
+                            else -> rgb(116 + smoothNoise / 2 + n / 2, 18, 28)
                         }
                     }
                     TextureKind.GOTHIC_PORTRAIT -> {
@@ -245,12 +275,12 @@ object Ps1Textures {
                         val cape = y > 130 && abs(x - 128) < (y - 95) * 0.72f
                         val eyes = (y in 88..94) && (x in 112..118 || x in 138..144)
                         when {
-                            frame -> rgb(148 + n / 2, 114 + n / 2, 46)
+                            frame -> rgb(164 + n / 2, 126 + n / 2, 48)
                             innerTrim -> rgb(66, 48, 24)
-                            eyes -> rgb(200, 32, 38)
-                            head -> rgb(188 + n / 2, 184 + n / 2, 180 + n / 2)
-                            cape -> rgb(28, 22, 30)
-                            else -> rgb(68 + smoothNoise / 2, 46 + smoothNoise / 2, 44 + smoothNoise / 2)
+                            eyes -> rgb(208, 32, 38)
+                            head -> rgb(192 + n / 2, 188 + n / 2, 186 + n / 2)
+                            cape -> rgb(28, 22, 32)
+                            else -> rgb(68 + smoothNoise / 2, 46 + smoothNoise / 2, 46 + smoothNoise / 2)
                         }
                     }
                     TextureKind.BOOKSHELF -> {
@@ -276,11 +306,14 @@ object Ps1Textures {
                         rgb(68 + ridge + n / 2, 56 + ridge + n / 2, 48 + ridge + n / 2)
                     }
                     TextureKind.TORCH_FLAME -> {
-                        val dist = sqrt(((x - 128) * (x - 128) + (y - 144) * (y - 144)).toFloat())
+                        val dx = (x - 128) / 128f
+                        val dy = (y - 138) / 128f
+                        val dist = sqrt(dx * dx + dy * dy)
+                        val alpha = ((1.0f - dist * 1.05f).coerceIn(0f, 1f) * 255f).toInt()
                         when {
-                            dist < 44f -> rgb(255, 244, 175)
-                            dist < 84f -> rgb(255, 166, 48)
-                            else -> rgb(212, 68, 18)
+                            dist < 0.34f -> rgba(255, 248, 192, alpha)
+                            dist < 0.66f -> rgba(255, 174, 52, alpha)
+                            else -> rgba(224, 72, 18, alpha)
                         }
                     }
                     TextureKind.BONE -> {
@@ -289,19 +322,28 @@ object Ps1Textures {
                         if (seam) rgb(148, 140, 126) else rgb(218 + shade + n / 2, 210 + shade + n / 2, 188 + shade + n / 2)
                     }
                     TextureKind.VAMPIRE_COAT -> {
-                        val fold = (sin(x * 0.16 + y * 0.04) * 8).toInt()
-                        val weave = if ((x + y) % 4 == 0) 4 else 0
-                        rgb(28 + fold + weave + n / 3, 24 + fold + weave + n / 3, 34 + fold + weave + n / 3)
+                        // Authentic Count Orlok heavy charcoal-obsidian Victorian wool frock coat with crisp weave & vertical seams
+                        val fold = (sin(x * 0.14 + y * 0.03) * 10 + cos(x * 0.28) * 4).toInt()
+                        val weave = if ((x + y) % 3 == 0) 5 else -2
+                        val seam = if (x % 64 < 2) -10 else 0
+                        val base = 34 + fold + weave + seam + n / 3
+                        rgb(base, base - 1, base + 7)
                     }
                     TextureKind.VAMPIRE_SKIN -> {
-                        val pore = if ((x * 7 + y * 13) % 23 == 0) -6 else 0
-                        val vein = if (sin(x * 0.14 + y * 0.08) > 0.85) -10 else 0
-                        rgb(208 + smoothNoise / 2 + pore + vein, 206 + smoothNoise / 2 + pore, 216 + smoothNoise / 2 + pore)
+                        // Authentic Nosferatu corpse-ash greenish-pale parchment pallor with gaunt veins & age creases
+                        val pore = if ((x * 7 + y * 13) % 23 == 0) -7 else 0
+                        val vein = if (sin(x * 0.14 + y * 0.09) > 0.80) -14 else 0
+                        val hollow = (sin(x * 0.05) * 6 + cos(y * 0.07) * 5).toInt()
+                        rgb(
+                            194 + smoothNoise / 2 + hollow + pore + vein,
+                            198 + smoothNoise / 2 + hollow + pore + vein / 2,
+                            184 + smoothNoise / 2 + hollow + pore
+                        )
                     }
                     TextureKind.VAMPIRE_HAIR -> {
-                        val strand = (sin(x * 0.45 + y * 0.03) * 10).toInt()
-                        val silverStreak = if (x in 114..132) 22 else 0
-                        rgb(22 + strand + silverStreak + n / 3, 22 + strand + silverStreak + n / 3, 28 + strand + silverStreak + n / 3)
+                        // Dark charcoal brow/socket shadow & velvet lining tone
+                        val strand = (sin(x * 0.45 + y * 0.03) * 8).toInt()
+                        rgb(24 + strand + n / 3, 22 + strand + n / 3, 28 + strand + n / 3)
                     }
                     TextureKind.SERVANT_GARB -> {
                         val fold = (sin(x * 0.14 + y * 0.04) * 9).toInt()
@@ -345,7 +387,7 @@ object Ps1Textures {
                     TextureKind.FABRIC_LINEN -> {
                         val thread = if (x % 6 == 0 || y % 6 == 0) -10 else 6
                         val stain = if ((x - 140) * (x - 140) + (y - 160) * (y - 160) < 1800) -24 else 0
-                        rgb(208 + thread + stain + n / 2, 198 + thread + stain + n / 2, 180 + thread + stain + n / 2)
+                        rgb(212 + thread + stain + n / 2, 202 + thread + stain + n / 2, 184 + thread + stain + n / 2)
                     }
                     TextureKind.PLAYER_SKIN -> {
                         val knuckle = if (y in 88..110 && (x % 52 in 16..34)) -10 else 0
@@ -360,13 +402,13 @@ object Ps1Textures {
                     }
                     TextureKind.GOLD_BRASS -> {
                         val sheen = (sin(x * 0.08 + y * 0.05) * 18).toInt()
-                        rgb(220 + sheen + n / 2, 178 + sheen + n / 2, 66 + sheen / 2)
+                        rgb(228 + sheen + n / 2, 184 + sheen + n / 2, 70 + sheen / 2)
                     }
                     TextureKind.RUSTED_IRON -> {
-                        val rust = if (sin(x * 0.12 + y * 0.14) > 0.35) 26 else 0
+                        val rust = if (sin(x * 0.12 + y * 0.14) > 0.35) 24 else 0
                         val rivet = (x % 64 in 28..36) && (y % 64 in 28..36)
                         if (rivet) rgb(124, 128, 134)
-                        else rgb(74 + rust + smoothNoise + n / 2, 70 + rust / 2 + smoothNoise + n / 2, 76 + smoothNoise + n / 2)
+                        else rgb(74 + rust + smoothNoise + n / 2, 70 + rust / 2 + smoothNoise + n / 2, 78 + smoothNoise + n / 2)
                     }
                     TextureKind.ITEM_GOLD -> rgb(232 + n / 2, 192 + n / 2, 74 + n / 2)
                     TextureKind.ITEM_RED -> rgb(212 + n / 2, 48 + n / 2, 52 + n / 2)
@@ -380,12 +422,150 @@ object Ps1Textures {
                             else -> rgb(152 + smoothNoise + n / 2, 118 + smoothNoise + n / 2, 82 + smoothNoise + n / 2)
                         }
                     }
+                    TextureKind.SKYBOX_NIGHT -> {
+                        // Deep gothic twilight-to-midnight indigo-violet sky with Milky Way band & crisp stars (Moon is a separate realistic 3D sphere!)
+                        val horizonT = (y.toFloat() / size).coerceIn(0f, 1f)
+                        val milkyWay = (sin(x * 0.025 + y * 0.032) * 12 + cos(x * 0.05 - y * 0.04) * 8).toInt().coerceAtLeast(0)
+                        val starHash = ((x * 73856093) xor (y * 19349663)) and 0x3FF
+                        val isStar = y < 190 && (starHash == 7 || starHash == 513)
+                        val isBrightStar = y < 160 && starHash == 31
+                        val isVioletStar = y < 170 && starHash == 127
+                        when {
+                            isBrightStar -> rgb(238, 244, 255)
+                            isVioletStar -> rgb(212, 196, 255)
+                            isStar -> rgb(168, 178, 216)
+                            else -> {
+                                val r = (10 + horizonT * 26 + milkyWay / 2).toInt()
+                                val g = (10 + horizonT * 20 + milkyWay / 3).toInt()
+                                val b = (28 + horizonT * 48 + milkyWay).toInt()
+                                rgb(r, g, b)
+                            }
+                        }
+                    }
+                    TextureKind.SKY_CLOUDS -> {
+                        // Soft translucent moonlit cloud layer that drifts across the skybox
+                        val nx = x * 0.048
+                        val ny = y * 0.055
+                        val fbm = sin(nx + cos(ny * 0.8)) * 0.45 +
+                            cos(nx * 2.1 - ny * 1.4) * 0.30 +
+                            sin(nx * 4.2 + ny * 3.1) * 0.15 +
+                            cos(nx * 7.5 - ny * 6.0) * 0.10
+                        val fadeTop = ((y - 16f) / 48f).coerceIn(0f, 1f)
+                        val fadeBot = ((240f - y) / 56f).coerceIn(0f, 1f)
+                        val density = ((fbm - 0.08) * 1.65).toFloat().coerceIn(0f, 1f) * fadeTop * fadeBot
+                        val alpha = (density * 155f).toInt()
+                        val silver = (152 + density * 68).toInt()
+                        rgba(silver - 8, silver - 2, silver + 28, alpha)
+                    }
+                    TextureKind.MOON_REALISTIC -> {
+                        // Realistic full moon with lunar Maria seas, craters, crater rims & highlands
+                        val u = x / 256f
+                        val v = y / 256f
+                        val maria = sin(u * 12.0 + cos(v * 9.0) * 1.2) * 0.5 +
+                            cos(u * 6.5 - v * 8.0) * 0.5
+                        var shade = if (maria > 0.15) 168 else 218
+                        shade += (sin(x * 0.14 + y * 0.11) * 10 + cos(x * 0.27 - y * 0.22) * 6).toInt()
+
+                        // Distinct circular craters with bright rim & darker floor
+                        val craters = arrayOf(
+                            intArrayOf(78, 92, 22),
+                            intArrayOf(154, 114, 28),
+                            intArrayOf(118, 168, 18),
+                            intArrayOf(196, 86, 15),
+                            intArrayOf(58, 158, 16),
+                            intArrayOf(140, 62, 13),
+                            intArrayOf(184, 174, 20),
+                            intArrayOf(96, 128, 11)
+                        )
+                        for (c in craters) {
+                            val cdx = x - c[0]
+                            val cdy = y - c[1]
+                            val cd = sqrt((cdx * cdx + cdy * cdy).toFloat())
+                            val cr = c[2].toFloat()
+                            if (cd < cr * 0.82f) {
+                                shade -= 30
+                            } else if (cd < cr * 1.08f) {
+                                shade += 22
+                            }
+                        }
+                        val base = (shade + n / 2).coerceIn(112, 250)
+                        rgb(base, base - 2, (base + 8).coerceAtMost(255))
+                    }
+                    TextureKind.STAINED_GLASS_WINDOW -> {
+                        // Tall Gothic palace stained-glass window: luminous White & Violet diamond panes with dark lead mullions and rose arch!
+                        val frame = x < 14 || x > 241 || y < 14 || y > 241
+                        val dx = x - 128
+                        val archCenterY = 74
+                        val inArch = y < archCenterY && (dx * dx + (y - archCenterY) * (y - archCenterY)) > 114 * 114
+                        val centerMullion = abs(dx) < 5
+                        val sideMullion = abs(abs(dx) - 62) < 4 && y > 54
+                        val horizTransom = abs(y - 84) < 5 || abs(y - 166) < 5
+                        val leadDiamond = ((x + y) % 34 < 3) || ((x - y + 512) % 34 < 3)
+                        // Rose medallion in upper arch
+                        val roseD = sqrt((dx * dx + (y - 54) * (y - 54)).toFloat())
+                        val roseRing = roseD in 30f..35f || roseD in 14f..17f
+                        val roseAngle = atan2((y - 54).toDouble(), dx.toDouble())
+                        val roseSpoke = roseD < 34f && abs(sin(roseAngle * 4.0)) < 0.10
+                        val cellId = ((x + y) / 34) + ((x - y + 512) / 34)
+                        val isVioletPane = (cellId % 2 == 0) || (roseD < 32f && (roseD > 16f))
+                        when {
+                            frame || inArch -> rgb(34, 30, 40)
+                            centerMullion || sideMullion || horizTransom || roseRing || roseSpoke -> rgb(42, 36, 50)
+                            leadDiamond -> rgb(62, 54, 74)
+                            isVioletPane -> {
+                                // Luminous royal lavender-violet stained glass!
+                                val glow = (sin(x * 0.05 + y * 0.04) * 16).toInt()
+                                rgb(188 + glow + n / 2, 134 + glow + n / 2, 245 + n / 3)
+                            }
+                            else -> {
+                                // Luminous frosty moonlit white-silver glass!
+                                val glow = (cos(x * 0.06 - y * 0.05) * 10).toInt()
+                                rgb(238 + glow, 236 + glow, 252)
+                            }
+                        }
+                    }
+                    TextureKind.MOONLIGHT_BEAM -> {
+                        // Soft translucent pale white-violet moonlight shaft/pool with smooth radial & edge feathering
+                        val fx = (x - 128f) / 128f
+                        val fy = y / 256f
+                        val edgeX = (1f - fx * fx).coerceIn(0f, 1f)
+                        val fadeY = (1f - fy).coerceIn(0f, 1f) * ((fy * 5f).coerceIn(0f, 1f))
+                        val alpha = (edgeX * edgeX * fadeY * 140f).toInt()
+                        rgba(220, 206, 255, alpha)
+                    }
+                    TextureKind.BARREL_WOOD -> {
+                        // Curved oak barrel staves with dark iron hoops & brass rivets
+                        val ironHoop = y in 26..44 || y in 118..134 || y in 210..228
+                        val rivet = ironHoop && (x % 32 in 13..18) && (y % 92 in 32..38 || y in 123..129)
+                        val staveSeam = x % 24 < 2
+                        val grain = (sin(y * 0.14 + (x / 24) * 2.1) * 12).toInt()
+                        when {
+                            rivet -> rgb(148, 146, 152)
+                            ironHoop -> rgb(54 + smoothNoise / 2, 52 + smoothNoise / 2, 60 + smoothNoise / 2)
+                            staveSeam -> rgb(38, 24, 15)
+                            else -> rgb(118 + grain + n / 2, 78 + grain / 2 + n / 2, 46 + grain / 3 + n / 2)
+                        }
+                    }
+                    TextureKind.MOUNTAIN_ROCK -> {
+                        // Dramatic moonlit gothic alpine cliffs with pale silver-blue snow on upper peaks
+                        val ridge = (sin(x * 0.08 + y * 0.05) * 18 + cos(x * 0.16 - y * 0.09) * 10).toInt()
+                        val snowLine = 74 + (sin(x * 0.07) * 24 + cos(x * 0.15) * 12).toInt()
+                        if (y < snowLine) {
+                            val sBase = (164 + ridge / 2 + n / 2).coerceIn(120, 224)
+                            rgb(sBase - 8, sBase - 2, sBase + 22)
+                        } else {
+                            val rBase = (56 + ridge + n / 2).coerceIn(28, 108)
+                            rgb(rBase - 4, rBase, rBase + 16)
+                        }
+                    }
                 }
                 bmp.setPixel(x, y, color)
             }
         }
         return bmp
     }
+
+    private fun inUpperPanelOrLower(a: Boolean, b: Boolean): Boolean = a || b
 
     private fun rgb(r: Int, g: Int, b: Int): Int {
         return Color.rgb(r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))

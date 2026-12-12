@@ -91,6 +91,8 @@ enum class DifficultyLevel(
     )
 }
 
+const val MAX_INVENTORY_SIZE = 5
+
 enum class ItemId(
     val titleAr: String,
     val titleEn: String,
@@ -105,7 +107,7 @@ enum class ItemId(
     BATTERY(
         titleAr = "بطارية",
         titleEn = "Battery",
-        descriptionAr = "تزود المصباح اليدوي بالطاقة عند استخدامها من الحقيبة (+50%).",
+        descriptionAr = "تزود المصباح اليدوي بالطاقة عند استخدامها (+50%) وتختفي بعد الاستعمال.",
         isConsumableBattery = true
     ),
     SPARE_BATTERY(
@@ -117,12 +119,32 @@ enum class ItemId(
     CELL_KEY(
         titleAr = "مفتاح الزنزانة",
         titleEn = "Cell Key",
-        descriptionAr = "مفتاح حديدي صدئ يفتح باب زنزانة البداية في القبو."
+        descriptionAr = "مفتاح حديدي صدئ يفتح باب زنزانة البداية في القبو ويُستهلك فور فتحه."
+    ),
+    GUARD_KEY(
+        titleAr = "مفتاح غرفة الحارس",
+        titleEn = "Guard Key",
+        descriptionAr = "مفتاح ثقيل يفتح باب غرفة الحارس والمخزن العسكري شرق القبو."
+    ),
+    CROWBAR(
+        titleAr = "عتلة حديدية",
+        titleEn = "Crowbar",
+        descriptionAr = "عتلة صلبة تُستخدم لفتح الصندوق الخشبي المسمّر في قاعة الطعام وتُستهلك بعدها."
+    ),
+    CRYPT_KEY(
+        titleAr = "مفتاح القبو الغربي",
+        titleEn = "Crypt Key",
+        descriptionAr = "مفتاح قديم يفتح باب دهليز التحنيط والقبو الغربي."
+    ),
+    LIBRARY_KEY(
+        titleAr = "مفتاح المكتبة",
+        titleEn = "Library Key",
+        descriptionAr = "مفتاح نحاسي مزخرف يفتح باب المكتبة الأثرية شمال القصر."
     ),
     STORAGE_KEY(
         titleAr = "مفتاح المخزن",
         titleEn = "Storage Key",
-        descriptionAr = "مفتاح نحاسي قديم يفتح باب غرفة التخزين في ممر القبو."
+        descriptionAr = "مفتاح نحاسي قديم يفتح باب غرفة التخزين في القبو."
     ),
     SCREWDRIVER(
         titleAr = "مفك براغي",
@@ -166,8 +188,15 @@ enum class DoorId {
     BASEMENT_NORTH_DOOR,
     SERVICE_DOOR,
     KITCHEN_DOOR,
+    DINING_WEST_DOOR,
+    DINING_DOOR,
+    DINING_EAST_DOOR,
+    DINING_WC_DOOR,
+    DINING_CE_DOOR,
+    LIBRARY_DOOR,
+    GUARD_DOOR,
+    CRYPT_DOOR,
     STORAGE_DOOR,
-    STUDY_DOOR,
     GARDEN_DOOR,
     BACK_ESCAPE_GATE,
     TUNNEL_GATE
@@ -190,6 +219,7 @@ enum class FurnitureKind {
     CABINET,
     DRAWER,
     CHEST,
+    SEALED_CRATE,
     GRAMOPHONE,
     NOTE
 }
@@ -210,6 +240,9 @@ data class InteractiveFurniture(
 
 data class PuzzleProgress(
     val cellUnlocked: Boolean = false,
+    val guardUnlocked: Boolean = false,
+    val cryptUnlocked: Boolean = false,
+    val libraryUnlocked: Boolean = false,
     val storageUnlocked: Boolean = false,
     val panelCoverRemoved: Boolean = false,
     val powerRestored: Boolean = false,
@@ -249,7 +282,9 @@ data class WorldItem(
     val worldZ: Float,
     val roomNameAr: String,
     val collected: Boolean = false,
-    val revealed: Boolean = true
+    val revealed: Boolean = true,
+    val restingYaw: Float = 0f,
+    val containerFurnitureId: String? = null
 )
 
 data class HidingSpot(
@@ -305,7 +340,13 @@ data class EnemyEntity(
     val stepAudioAccumulator: Float = 0f,
     val stuckTimer: Float = 0f,
     val headYaw: Float = 0f,
-    val alertLevel: Float = 0f
+    val alertLevel: Float = 0f,
+    val lastKnownDirX: Float = 0f,
+    val lastKnownDirZ: Float = 0f,
+    val chaseMemoryTimer: Float = 0f,
+    val investigatingHideSpotId: String? = null,
+    val velX: Float = 0f,
+    val velZ: Float = 0f
 )
 
 data class BatSwarm(
@@ -377,6 +418,7 @@ data class PlayerState(
     val handSwingTimer: Float = 0f,
     val walkBobPhase: Float = 0f,
     val spawnGraceTimer: Float = 0f,
+    val shovesRemaining: Int = 2,
     val currentRoomAr: String = "زنزانة البداية"
 )
 
@@ -400,11 +442,26 @@ data class ThrownProjectile(
     val id: String,
     val itemId: ItemId?,
     val droppedItemUid: String?,
-    val startX: Float,
-    val startY: Float,
-    val startZ: Float,
-    val targetX: Float,
-    val targetY: Float,
-    val targetZ: Float,
-    val progress: Float = 0f
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val vx: Float,
+    val vy: Float,
+    val vz: Float,
+    val rotX: Float = 0f,
+    val rotY: Float = 0f,
+    val angVelX: Float = 5.5f,
+    val angVelY: Float = 3.2f,
+    val bounces: Int = 0,
+    val emittedNoise: Boolean = false,
+    val age: Float = 0f
 )
+
+data class ShovePromptState(
+    val enemyId: String,
+    val enemyType: EnemyType,
+    val enemyNameAr: String,
+    val timeRemaining: Float,
+    val duration: Float = 1.55f
+)
+

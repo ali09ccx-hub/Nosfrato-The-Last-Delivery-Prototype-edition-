@@ -65,6 +65,7 @@ import com.example.game.model.DifficultyLevel
 import com.example.game.model.GameSettings
 import com.example.game.model.GraphicsQuality
 import com.example.game.model.ItemId
+import com.example.game.model.MAX_INVENTORY_SIZE
 import com.example.game.state.GameUiState
 import com.example.ui.theme.AbyssBlack
 import com.example.ui.theme.AshFog
@@ -378,17 +379,6 @@ fun DayTransitionOverlay(day: Int, caughtBy: String) {
                 style = MaterialTheme.typography.headlineMedium,
                 color = SicklyAmber
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = if (day == 1) {
-                    "استيقظت داخل زنزانة في قبو القصر... ابحث عن طريقة للهروب."
-                } else {
-                    "أُعيدتَ إلى الزنزانة. استمر في حل الألغاز قبل نفاد الأيام."
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                color = TarnishedSilver,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }
@@ -397,6 +387,7 @@ fun DayTransitionOverlay(day: Int, caughtBy: String) {
 fun InventoryModal(
     state: GameUiState,
     onSelectItem: (ItemId) -> Unit,
+    onDropItem: (ItemId) -> Unit = {},
     onClose: () -> Unit
 ) {
     val activeHeld = state.selectedItem ?: state.inventory.lastOrNull { it != ItemId.FLASHLIGHT && !it.isConsumableBattery }
@@ -425,7 +416,7 @@ fun InventoryModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "الحقيبة ومسارا الهروب (البوابة ${state.puzzle.backGateStepsCount}/7 • القطار ${state.puzzle.trainStepsCount}/6)",
+                        text = "الحقيبة (${state.inventory.size}/$MAX_INVENTORY_SIZE) • البوابة ${state.puzzle.backGateStepsCount}/7 • القطار ${state.puzzle.trainStepsCount}/6",
                         style = MaterialTheme.typography.titleMedium,
                         color = PaleBone
                     )
@@ -517,7 +508,7 @@ fun InventoryModal(
                                 ) {
                                     Icon(
                                         imageVector = when (item) {
-                                            ItemId.CELL_KEY, ItemId.STORAGE_KEY, ItemId.GATE_KEY, ItemId.TUNNEL_KEY, ItemId.TRAIN_KEY -> Icons.Default.Key
+                                            ItemId.CELL_KEY, ItemId.GUARD_KEY, ItemId.CRYPT_KEY, ItemId.LIBRARY_KEY, ItemId.STORAGE_KEY, ItemId.GATE_KEY, ItemId.TUNNEL_KEY, ItemId.TRAIN_KEY -> Icons.Default.Key
                                             ItemId.FLASHLIGHT -> Icons.Default.FlashlightOn
                                             ItemId.BATTERY, ItemId.SPARE_BATTERY, ItemId.ELECTRICAL_FUSE -> Icons.Default.ElectricBolt
                                             else -> Icons.Default.Build
@@ -549,6 +540,13 @@ fun InventoryModal(
                                             fontSize = 11.sp,
                                             color = TarnishedSilver
                                         )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    OutlinedButton(
+                                        onClick = { onDropItem(item) },
+                                        modifier = Modifier.height(48.dp).testTag("drop_item_${item.name}")
+                                    ) {
+                                        Text("إلقاء", color = PaleBone, fontSize = 11.sp)
                                     }
                                 }
                             }
@@ -809,10 +807,11 @@ fun SettingsServicesModal(
 
                     // Right: Player Survival Services & Guide
                     val guides = listOf(
+                        "خانات الحقيبة" to "تظهر الأدوات التي تحملها في ٥ خانات أعلى الشاشة. المس أي خانة لإمساك الأداة بيدك، وكل أداة أو مفتاح تستعمله يختفي للأبد.",
                         "التخفي والمشي" to "المشي والجري آمنان ولا يجذبان الأعداء، لكن انحنِ فوق الزجاج المكسور والألواح المتهالكة.",
-                        "المقاومة والدفع" to "عندما تكون المقاومة ٤٠٪ أو أكثر ستدفع الهيكل العظمي أو العجوز تلقائياً عند التلامس.",
-                        "تشتيت الأعداء" to "ارمِ حجراً أو أي أداة أو شغّل الحاكي في الممر الرئيسي لسحب الأعداء بعيداً عن طريقك.",
-                        "طرق الهروب" to "اهرب عبر البوابة الخلفية (٧ خطوات) أو القطار تحت الأرض بعد إعادة الكهرباء."
+                        "الدفع السريع" to "عندما يحاول العجوز أو الهيكل العظمي إمساكك سيظهر زر «ادفع الآن!» — اضغط عليه بسرعة لدفعه أرضاً والهرب.",
+                        "تشتيت الأعداء" to "استخدم زر «رمي» أسفل الشاشة لرمي أي أداة وإصدار صوت يجذب الأعداء بعيداً، أو شغّل الحاكي.",
+                        "طرق الهروب" to "اهرب عبر البوابة الخلفية أو القطار تحت الأرض بعد استكشاف القاعات والمخازن وإعادة الكهرباء."
                     )
                     LazyColumn(
                         modifier = Modifier
