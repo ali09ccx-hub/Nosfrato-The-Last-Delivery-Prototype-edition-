@@ -12,9 +12,14 @@ enum class GameScreenMode {
     ESCAPED
 }
 
-enum class GraphicsQuality(val titleAr: String) {
-    STANDARD("قياسية"),
-    HIGH("عالية")
+enum class GraphicsQuality(
+    val titleAr: String,
+    val renderScale: Float,
+    val drawMoonlightShafts: Boolean
+) {
+    PERFORMANCE("أداء 60", 0.68f, false),
+    STANDARD("متوازن 60", 0.82f, true),
+    HIGH("فائق", 1.0f, true)
 }
 
 data class GameSettings(

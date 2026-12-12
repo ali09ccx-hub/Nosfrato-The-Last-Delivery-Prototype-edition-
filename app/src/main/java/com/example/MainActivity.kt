@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContent {
             NosferatuTheme {
-                val state by gameViewModel.uiState.collectAsStateWithLifecycle()
+                val state by gameViewModel.hudState.collectAsStateWithLifecycle()
 
                 BackHandler(
                     enabled = state.showSettingsModal ||

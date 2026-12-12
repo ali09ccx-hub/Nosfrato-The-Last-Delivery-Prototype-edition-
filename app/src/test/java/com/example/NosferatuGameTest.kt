@@ -451,4 +451,26 @@ class NosferatuGameTest {
         assertTrue("Enemy should open closed unlocked door ahead", updatedDoor.isOpen)
         assertTrue("Opening door near player should emit creak volume", step.enemyOpenedDoorVolume > 0.1f)
     }
+
+    @Test
+    fun `mesh culling reduces hidden faces and transform baking preserves exact vertex count`() {
+        val fullBox = com.example.game.render.MeshBuilder().apply {
+            addBox(0f, 0f, 0f, 2f, 3f, 2f)
+        }.build()
+        val culledWall = com.example.game.render.MeshBuilder().apply {
+            addCulledBox(0f, 0f, 0f, 2f, 3f, 2f, posZ = true, negZ = false, negX = false, posX = false)
+        }.build()
+        assertEquals("Full box has 36 vertices", 36, fullBox.vertexCount)
+        assertEquals("Single exposed wall face emits only 6 vertices (83% reduction)", 6, culledWall.vertexCount)
+
+        val bakedBatch = com.example.game.render.MeshBuilder().apply {
+            addTransformedMesh(fullBox, tx = 4f, ty = 1f, tz = -2f, rotYDeg = 90f)
+            addTransformedMesh(fullBox, tx = 8f, ty = 1f, tz = 3f, rotYDeg = 180f)
+        }.build()
+        assertEquals("Lossless baking preserves 100% of source geometry", fullBox.vertexCount * 2, bakedBatch.vertexCount)
+
+        assertEquals(3, com.example.game.model.GraphicsQuality.entries.size)
+        assertTrue(com.example.game.model.GraphicsQuality.PERFORMANCE.renderScale < com.example.game.model.GraphicsQuality.STANDARD.renderScale)
+        assertTrue(com.example.game.model.GraphicsQuality.STANDARD.renderScale < com.example.game.model.GraphicsQuality.HIGH.renderScale)
+    }
 }

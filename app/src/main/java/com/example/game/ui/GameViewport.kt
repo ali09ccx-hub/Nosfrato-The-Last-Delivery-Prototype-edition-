@@ -1,14 +1,16 @@
 package com.example.game.ui
 
 import android.opengl.GLSurfaceView
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -16,10 +18,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.game.model.GraphicsQuality
 import com.example.game.render.ManorGlRenderer
 import com.example.game.render.RenderSceneSnapshot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
@@ -38,8 +42,19 @@ fun GameViewport(
     val renderer = remember { ManorGlRenderer(snapshotProvider) }
     val latestSensitivity by rememberUpdatedState(lookSensitivity)
     val latestOnLookDrag by rememberUpdatedState(onLookDrag)
+    var surfaceW by remember { mutableIntStateOf(0) }
+    var surfaceH by remember { mutableIntStateOf(0) }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { sz ->
+                if (sz.width > 0 && sz.height > 0) {
+                    surfaceW = sz.width
+                    surfaceH = sz.height
+                }
+            }
+    ) {
         AndroidView(
             factory = { ctx ->
                 GLSurfaceView(ctx).apply {
@@ -47,6 +62,26 @@ fun GameViewport(
                     preserveEGLContextOnPause = true
                     setRenderer(renderer)
                     renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                }
+            },
+            update = { glView ->
+                // Hardware-accelerated resolution scaling via SurfaceHolder (zero extra GPU pass!)
+                if (surfaceW > 0 && surfaceH > 0) {
+                    val scale = graphicsQuality.renderScale
+                    if (scale >= 0.99f) {
+                        if (glView.tag != -1) {
+                            glView.tag = -1
+                            glView.holder.setSizeFromLayout()
+                        }
+                    } else {
+                        val targetW = (surfaceW * scale).roundToInt().coerceAtLeast(640)
+                        val targetH = (surfaceH * scale).roundToInt().coerceAtLeast(360)
+                        val key = targetW * 10000 + targetH
+                        if (glView.tag != key) {
+                            glView.tag = key
+                            glView.holder.setFixedSize(targetW, targetH)
+                        }
+                    }
                 }
             },
             modifier = Modifier.fillMaxSize()
@@ -95,71 +130,67 @@ fun GameViewport(
                 }
         )
 
-        // Subtle PS1 CRT scanlines, readable vignette, proximity danger pulse, capture blood vignette, & bat distortion
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            if (graphicsQuality == GraphicsQuality.HIGH) {
-                val step = 6f
-                var y = 0f
-                while (y < size.height) {
-                    drawRect(
-                        color = Color.Black.copy(alpha = 0.04f),
-                        topLeft = Offset(0f, y),
-                        size = Size(size.width, 1.2f)
+        // Cached lightweight atmospheric vignette & conditional horror overlays (zero scanline loop, zero per-frame brush allocations!)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                    val maxDim = maxOf(size.width, size.height)
+                    val normalVignette = Brush.radialGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.34f)),
+                        center = center,
+                        radius = maxDim * 0.76f
                     )
-                    y += step
-                }
-            }
-
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.Black.copy(alpha = if (isHiding) 0.78f else 0.34f)
-                    ),
-                    center = Offset(size.width * 0.5f, size.height * 0.5f),
-                    radius = maxOf(size.width, size.height) * 0.76f
-                )
-            )
-
-            if (dangerLevel > 0.05f || captureProgress != null) {
-                val pulse = if (captureProgress != null) 1.0f else (sin(timeSec * 8f) * 0.3f + 0.7f) * dangerLevel
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color(0xFF9E111B).copy(alpha = (0.52f * pulse).coerceIn(0f, 0.68f))
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.5f),
-                        radius = maxOf(size.width, size.height) * 0.68f
+                    val hidingVignette = Brush.radialGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
+                        center = center,
+                        radius = maxDim * 0.76f
                     )
-                )
-            }
-
-            if (captureProgress != null) {
-                val blackout = ((captureProgress - 0.68f) / 0.32f).coerceIn(0f, 1f)
-                if (blackout > 0f) {
-                    drawRect(Color.Black.copy(alpha = blackout))
-                }
-            }
-
-            if (isHiding) {
-                drawRect(Color.Black.copy(alpha = 0.68f), Offset.Zero, Size(size.width * 0.32f, size.height))
-                drawRect(Color.Black.copy(alpha = 0.68f), Offset(size.width * 0.68f, 0f), Size(size.width * 0.32f, size.height))
-            }
-
-            if (batDisruptionTimer > 0f) {
-                val intensity = (batDisruptionTimer / 2.6f).coerceIn(0.2f, 1f)
-                drawRect(Color(0xFF280812).copy(alpha = 0.28f * intensity))
-                for (i in 0..12) {
-                    val bx = ((sin(timeSec * 9f + i * 1.7f) * 0.5f + 0.5f) * size.width)
-                    val by = ((sin(timeSec * 13f + i * 2.3f) * 0.5f + 0.5f) * size.height)
-                    drawRect(
-                        color = Color.Black.copy(alpha = 0.62f * intensity),
-                        topLeft = Offset(bx - 34f, by - 9f),
-                        size = Size(68f, 16f)
+                    val dangerBrush = Brush.radialGradient(
+                        colors = listOf(Color.Transparent, Color(0xFF9E111B)),
+                        center = center,
+                        radius = maxDim * 0.68f
                     )
+
+                    onDrawBehind {
+                        drawRect(brush = if (isHiding) hidingVignette else normalVignette)
+
+                        if (dangerLevel > 0.05f || captureProgress != null) {
+                            val pulse = if (captureProgress != null) 1.0f else (sin(timeSec * 8f) * 0.3f + 0.7f) * dangerLevel
+                            drawRect(
+                                brush = dangerBrush,
+                                alpha = (0.52f * pulse).coerceIn(0f, 0.68f)
+                            )
+                        }
+
+                        if (captureProgress != null) {
+                            val blackout = ((captureProgress - 0.68f) / 0.32f).coerceIn(0f, 1f)
+                            if (blackout > 0f) {
+                                drawRect(Color.Black.copy(alpha = blackout))
+                            }
+                        }
+
+                        if (isHiding) {
+                            drawRect(Color.Black.copy(alpha = 0.68f), Offset.Zero, Size(size.width * 0.32f, size.height))
+                            drawRect(Color.Black.copy(alpha = 0.68f), Offset(size.width * 0.68f, 0f), Size(size.width * 0.32f, size.height))
+                        }
+
+                        if (batDisruptionTimer > 0f) {
+                            val intensity = (batDisruptionTimer / 2.6f).coerceIn(0.2f, 1f)
+                            drawRect(Color(0xFF280812).copy(alpha = 0.28f * intensity))
+                            for (i in 0..8) {
+                                val bx = ((sin(timeSec * 9f + i * 1.7f) * 0.5f + 0.5f) * size.width)
+                                val by = ((sin(timeSec * 13f + i * 2.3f) * 0.5f + 0.5f) * size.height)
+                                drawRect(
+                                    color = Color.Black.copy(alpha = 0.62f * intensity),
+                                    topLeft = Offset(bx - 34f, by - 9f),
+                                    size = Size(68f, 16f)
+                                )
+                            }
+                        }
+                    }
                 }
-            }
-        }
+        )
     }
 }

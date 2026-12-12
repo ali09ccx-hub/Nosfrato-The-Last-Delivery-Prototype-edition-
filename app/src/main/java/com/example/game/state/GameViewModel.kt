@@ -113,9 +113,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
+    // Decoupled Compose HUD state: updates INSTANTLY on any discrete UI/prompt/inventory change,
+    // while throttling continuous 60Hz camera/movement/AI ticks so Compose never bottlenecks 60 FPS OpenGL!
+    private val _hudState = MutableStateFlow(_uiState.value)
+    val hudState: StateFlow<GameUiState> = _hudState.asStateFlow()
+
     @Volatile var moveInputX: Float = 0f
     @Volatile var moveInputY: Float = 0f
     @Volatile var sprintHeld: Boolean = false
+    @Volatile private var pendingLookYaw: Float = 0f
+    @Volatile private var pendingLookPitch: Float = 0f
 
     private val pendingNoises = mutableListOf<NoiseEvent>()
     private var stepAccumulator = 0f
@@ -124,6 +131,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var dayTransitionTimer = 0f
 
     init {
+        viewModelScope.launch {
+            _uiState.collect { next ->
+                val prev = _hudState.value
+                if (shouldEmitToHud(prev, next)) {
+                    _hudState.value = next
+                }
+            }
+        }
         viewModelScope.launch {
             var lastNs = System.nanoTime()
             while (true) {
@@ -136,12 +151,69 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun shouldEmitToHud(prev: GameUiState, next: GameUiState): Boolean {
+        if (prev.mode != next.mode ||
+            prev.showSettingsModal != next.showSettingsModal ||
+            prev.prompt != next.prompt ||
+            prev.inventory != next.inventory ||
+            prev.selectedItem != next.selectedItem ||
+            prev.toastMessageAr != next.toastMessageAr ||
+            prev.activeNoteTextAr != next.activeNoteTextAr ||
+            prev.shovePrompt != next.shovePrompt ||
+            prev.captureCutscene != next.captureCutscene ||
+            prev.puzzle != next.puzzle ||
+            prev.currentDay != next.currentDay ||
+            prev.isMuted != next.isMuted ||
+            prev.difficulty != next.difficulty ||
+            prev.settings != next.settings ||
+            prev.hasContinueSave != next.hasContinueSave ||
+            prev.escapeEndingTitleAr != next.escapeEndingTitleAr ||
+            prev.caughtByNameAr != next.caughtByNameAr ||
+            prev.intro.stage != next.intro.stage ||
+            prev.intro.promptAr != next.intro.promptAr ||
+            (prev.intro.fadeBlack > 0f || next.intro.fadeBlack > 0f)
+        ) return true
+
+        val pp = prev.player
+        val np = next.player
+        if (pp.currentRoomAr != np.currentRoomAr ||
+            pp.isHiding != np.isHiding ||
+            pp.isCrouching != np.isCrouching ||
+            pp.isSprinting != np.isSprinting ||
+            pp.flashlightOn != np.flashlightOn ||
+            pp.hasFlashlight != np.hasFlashlight ||
+            pp.shovesRemaining != np.shovesRemaining ||
+            np.batDisruptionTimer > 0f ||
+            pp.batDisruptionTimer > 0f
+        ) return true
+
+        val elapsedDelta = abs(next.elapsedSeconds - prev.elapsedSeconds)
+        if (elapsedDelta >= 0.12f) {
+            if (abs(np.batteryLevel - pp.batteryLevel) >= 0.5f ||
+                abs(np.stamina - pp.stamina) >= 1.5f ||
+                abs(np.dangerLevel - pp.dangerLevel) >= 0.03f ||
+                np.dangerLevel > 0.05f
+            ) return true
+        }
+        return false
+    }
+
     fun getRenderSnapshot(): RenderSceneSnapshot {
         val s = _uiState.value
+        val dy = pendingLookYaw
+        val dp = pendingLookPitch
+        val playerForRender = if (s.mode == GameScreenMode.PLAYING && (dy != 0f || dp != 0f)) {
+            s.player.copy(
+                yaw = s.player.yaw + dy,
+                pitch = (s.player.pitch + dp).coerceIn(-0.78f, 0.78f)
+            )
+        } else {
+            s.player
+        }
         val held = s.selectedItem ?: s.inventory.lastOrNull { it != ItemId.FLASHLIGHT && !it.isConsumableBattery }
         return RenderSceneSnapshot(
             mode = s.mode,
-            player = s.player,
+            player = playerForRender,
             doors = s.doors,
             items = s.worldItems,
             furniture = s.furniture,
@@ -331,13 +403,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addLookDelta(deltaYaw: Float, deltaPitch: Float) {
-        _uiState.update { s ->
-            if (s.mode != GameScreenMode.PLAYING) return@update s
-            val p = s.player
-            val newYaw = p.yaw + deltaYaw
-            val newPitch = (p.pitch + deltaPitch).coerceIn(-0.78f, 0.78f)
-            s.copy(player = p.copy(yaw = newYaw, pitch = newPitch))
-        }
+        if (_uiState.value.mode != GameScreenMode.PLAYING) return
+        // Accumulate lock-free for instant 60-120 FPS OpenGL response with zero Compose recomposition!
+        pendingLookYaw += deltaYaw
+        pendingLookPitch = (pendingLookPitch + deltaPitch).coerceIn(-1.5f, 1.5f)
     }
 
     fun toggleCrouch() {
@@ -1193,29 +1262,58 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        var player = s.player
+        val lookDy = pendingLookYaw
+        val lookDp = pendingLookPitch
+        pendingLookYaw = 0f
+        pendingLookPitch = 0f
+        var player = if (lookDy != 0f || lookDp != 0f) {
+            s.player.copy(
+                yaw = s.player.yaw + lookDy,
+                pitch = (s.player.pitch + lookDp).coerceIn(-0.78f, 0.78f)
+            )
+        } else {
+            s.player
+        }
         var doors = s.doors
 
-        // Animate door swings smoothly
-        doors = doors.map { door ->
-            val target = if (door.isOpen) 1f else 0f
-            val next = if (door.openProgress < target) {
-                (door.openProgress + dt * 2.4f).coerceAtMost(1f)
-            } else if (door.openProgress > target) {
-                (door.openProgress - dt * 2.4f).coerceAtLeast(0f)
-            } else door.openProgress
-            door.copy(openProgress = next)
+        // Animate door swings smoothly (only copy when actually moving)
+        var anyDoorMoving = false
+        for (i in doors.indices) {
+            val d = doors[i]
+            val target = if (d.isOpen) 1f else 0f
+            if (d.openProgress != target) { anyDoorMoving = true; break }
+        }
+        if (anyDoorMoving) {
+            doors = doors.map { door ->
+                val target = if (door.isOpen) 1f else 0f
+                val next = if (door.openProgress < target) {
+                    (door.openProgress + dt * 2.4f).coerceAtMost(1f)
+                } else if (door.openProgress > target) {
+                    (door.openProgress - dt * 2.4f).coerceAtLeast(0f)
+                } else door.openProgress
+                if (next == door.openProgress) door else door.copy(openProgress = next)
+            }
         }
 
-        // Animate furniture openings (cabinets, drawers, chests)
-        val furniture = s.furniture.map { furn ->
-            val target = if (furn.isOpen) 1f else 0f
-            val next = if (furn.openProgress < target) {
-                (furn.openProgress + dt * 2.8f).coerceAtMost(1f)
-            } else if (furn.openProgress > target) {
-                (furn.openProgress - dt * 2.8f).coerceAtLeast(0f)
-            } else furn.openProgress
-            furn.copy(openProgress = next)
+        // Animate furniture openings (only allocate when a drawer/cabinet/chest is actively moving!)
+        var anyFurnMoving = false
+        for (i in s.furniture.indices) {
+            val f = s.furniture[i]
+            val target = if (f.isOpen) 1f else 0f
+            if (f.openProgress != target) { anyFurnMoving = true; break }
+        }
+        val furniture = if (anyFurnMoving) {
+            s.furniture.map { furn ->
+                val target = if (furn.isOpen) 1f else 0f
+                val next = if (furn.openProgress < target) {
+                    (furn.openProgress + dt * 2.8f).coerceAtMost(1f)
+                } else if (furn.openProgress > target) {
+                    (furn.openProgress - dt * 2.8f).coerceAtLeast(0f)
+                } else furn.openProgress
+                if (next == furn.openProgress) furn else furn.copy(openProgress = next)
+            }
+        } else {
+            s.furniture
         }
 
         // Animate wardrobe doors opening slightly as player approaches to enter
@@ -1227,7 +1325,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             } else if (spot.doorOpenProgress > target) {
                 (spot.doorOpenProgress - dt * 3.0f).coerceAtLeast(0f)
             } else spot.doorOpenProgress
-            spot.copy(doorOpenProgress = next)
+            if (next == spot.doorOpenProgress) spot else spot.copy(doorOpenProgress = next)
         }
 
         // Rebalanced Stamina & Resistance (`المقاومة`)
@@ -1336,8 +1434,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Keep every uncollected contained item strictly seated inside its drawer tray, cabinet shelf, or chest floor!
-        var updatedWorldItems = syncContainedItemsWithFurniture(s.worldItems, furniture)
+        // Synchronize contained items with their parent drawers/cabinets whenever any furniture is sliding/opening!
+        var updatedWorldItems = if (anyFurnMoving) {
+            syncContainedItemsWithFurniture(s.worldItems, furniture)
+        } else {
+            s.worldItems
+        }
 
         // Realistic 3D gravity + wall rebound + floor bounce physics for thrown tools (settles flat with zero bobbing/spinning!)
         val activeProjectiles = mutableListOf<ThrownProjectile>()

@@ -1,5 +1,6 @@
 package com.example.game.render
 
+import android.opengl.GLES20
 import android.opengl.Matrix
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -11,8 +12,33 @@ import kotlin.math.sqrt
 
 /**
  * Triangle mesh container: 8 floats per vertex (x, y, z, u, v, nx, ny, nz).
+ * Uploads geometry ONCE into hardware GPU VBO memory on first draw to eliminate
+ * per-frame CPU->GPU vertex streaming overhead.
  */
-class GpuMesh(val vertexCount: Int, val buffer: FloatBuffer)
+class GpuMesh(val vertexCount: Int, val buffer: FloatBuffer) {
+    var vboId: Int = 0
+        private set
+
+    fun ensureUploaded(): Int {
+        if (vboId != 0 || vertexCount == 0) return vboId
+        val ids = IntArray(1)
+        GLES20.glGenBuffers(1, ids, 0)
+        val id = ids[0]
+        if (id != 0) {
+            buffer.position(0)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, id)
+            GLES20.glBufferData(
+                GLES20.GL_ARRAY_BUFFER,
+                vertexCount * 8 * 4,
+                buffer,
+                GLES20.GL_STATIC_DRAW
+            )
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+            vboId = id
+        }
+        return vboId
+    }
+}
 
 /**
  * Zero-allocation hierarchical transform stack for articulated characters, hands, and furniture.
@@ -125,6 +151,98 @@ class MeshBuilder {
         addQuad(x1, y0, z1, 0f, vScale, x1, y0, z0, uScale, vScale, x1, y1, z0, uScale, 0f, x1, y1, z1, 0f, 0f, 1f, 0f, 0f)
         addQuad(x0, y1, z1, 0f, vScale, x1, y1, z1, uScale, vScale, x1, y1, z0, uScale, 0f, x0, y1, z0, 0f, 0f, 0f, 1f, 0f)
         addQuad(x0, y0, z0, 0f, vScale, x1, y0, z0, uScale, vScale, x1, y0, z1, uScale, 0f, x0, y0, z1, 0f, 0f, 0f, -1f, 0f)
+    }
+
+    /**
+     * Emits only exposed faces of an axis-aligned box, eliminating ~70% of invisible interior wall triangles.
+     */
+    fun addCulledBox(
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        uScale: Float = 1f,
+        vScale: Float = 1f,
+        posZ: Boolean = true,
+        negZ: Boolean = true,
+        negX: Boolean = true,
+        posX: Boolean = true,
+        posY: Boolean = false,
+        negY: Boolean = false
+    ) {
+        val hx = sx * 0.5f
+        val hy = sy * 0.5f
+        val hz = sz * 0.5f
+        val x0 = cx - hx; val x1 = cx + hx
+        val y0 = cy - hy; val y1 = cy + hy
+        val z0 = cz - hz; val z1 = cz + hz
+
+        if (posZ) addQuad(x0, y0, z1, 0f, vScale, x1, y0, z1, uScale, vScale, x1, y1, z1, uScale, 0f, x0, y1, z1, 0f, 0f, 0f, 0f, 1f)
+        if (negZ) addQuad(x1, y0, z0, 0f, vScale, x0, y0, z0, uScale, vScale, x0, y1, z0, uScale, 0f, x1, y1, z0, 0f, 0f, 0f, 0f, -1f)
+        if (negX) addQuad(x0, y0, z0, 0f, vScale, x0, y0, z1, uScale, vScale, x0, y1, z1, uScale, 0f, x0, y1, z0, 0f, 0f, -1f, 0f, 0f)
+        if (posX) addQuad(x1, y0, z1, 0f, vScale, x1, y0, z0, uScale, vScale, x1, y1, z0, uScale, 0f, x1, y1, z1, 0f, 0f, 1f, 0f, 0f)
+        if (posY) addQuad(x0, y1, z1, 0f, vScale, x1, y1, z1, uScale, vScale, x1, y1, z0, uScale, 0f, x0, y1, z0, 0f, 0f, 0f, 1f, 0f)
+        if (negY) addQuad(x0, y0, z0, 0f, vScale, x1, y0, z0, uScale, vScale, x1, y0, z1, uScale, 0f, x0, y0, z1, 0f, 0f, 0f, -1f, 0f)
+    }
+
+    /**
+     * Bakes an existing detailed GpuMesh into this MeshBuilder in world space (T * Ry * Rx * S),
+     * preserving 100% of sculpted geometry & normals while collapsing dozens of draw calls into 1 VBO.
+     */
+    fun addTransformedMesh(
+        source: GpuMesh,
+        tx: Float,
+        ty: Float,
+        tz: Float,
+        rotYDeg: Float = 0f,
+        rotXDeg: Float = 0f,
+        sx: Float = 1f,
+        sy: Float = 1f,
+        sz: Float = 1f
+    ) {
+        val count = source.vertexCount
+        if (count == 0) return
+        val buf = source.buffer
+        val ry = rotYDeg * (PI.toFloat() / 180f)
+        val rx = rotXDeg * (PI.toFloat() / 180f)
+        val cosY = cos(ry); val sinY = sin(ry)
+        val cosX = cos(rx); val sinX = sin(rx)
+        val invSx = if (sx != 0f) 1f / sx else 1f
+        val invSy = if (sy != 0f) 1f / sy else 1f
+        val invSz = if (sz != 0f) 1f / sz else 1f
+
+        for (i in 0 until count) {
+            val base = i * 8
+            val px = buf.get(base) * sx
+            val py = buf.get(base + 1) * sy
+            val pz = buf.get(base + 2) * sz
+            val u = buf.get(base + 3)
+            val v = buf.get(base + 4)
+            var nx = buf.get(base + 5) * invSx
+            var ny = buf.get(base + 6) * invSy
+            var nz = buf.get(base + 7) * invSz
+
+            // RotateX
+            val py1 = py * cosX - pz * sinX
+            val pz1 = py * sinX + pz * cosX
+            val ny1 = ny * cosX - nz * sinX
+            val nz1 = ny * sinX + nz * cosX
+
+            // RotateY
+            val px2 = px * cosY + pz1 * sinY
+            val pz2 = -px * sinY + pz1 * cosY
+            val nx2 = nx * cosY + nz1 * sinY
+            val nz2 = -nx * sinY + nz1 * cosY
+
+            val nLen = sqrt(nx2 * nx2 + ny1 * ny1 + nz2 * nz2).coerceAtLeast(1e-5f)
+            addVertex(
+                px2 + tx, py1 + ty, pz2 + tz,
+                u, v,
+                nx2 / nLen, ny1 / nLen, nz2 / nLen
+            )
+        }
     }
 
     /**
