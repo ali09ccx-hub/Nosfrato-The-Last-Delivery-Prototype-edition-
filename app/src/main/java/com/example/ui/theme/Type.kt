@@ -8,6 +8,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+val GothicTitleFont = FontFamily(
+    Font(R.font.cinzel_decorative, FontWeight.Normal),
+    Font(R.font.cinzel_decorative, FontWeight.Bold)
+)
+
 val GothicDisplayFont = FontFamily(
     Font(R.font.cinzel, FontWeight.Normal),
     Font(R.font.cinzel, FontWeight.Bold)
@@ -25,11 +30,11 @@ val RetroMonoFont = FontFamily(
 
 val Typography = Typography(
     displayLarge = TextStyle(
-        fontFamily = GothicDisplayFont,
+        fontFamily = GothicTitleFont,
         fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
-        letterSpacing = 2.sp
+        fontSize = 38.sp,
+        lineHeight = 44.sp,
+        letterSpacing = 3.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = ArabicBodyFont,

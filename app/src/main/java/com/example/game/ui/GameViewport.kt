@@ -19,6 +19,7 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.game.model.GraphicsQuality
 import com.example.game.render.ManorGlRenderer
@@ -39,7 +40,8 @@ fun GameViewport(
     captureProgress: Float? = null,
     modifier: Modifier = Modifier
 ) {
-    val renderer = remember { ManorGlRenderer(snapshotProvider) }
+    val appContext = LocalContext.current.applicationContext
+    val renderer = remember { ManorGlRenderer(appContext, snapshotProvider) }
     val latestSensitivity by rememberUpdatedState(lookSensitivity)
     val latestOnLookDrag by rememberUpdatedState(onLookDrag)
     var surfaceW by remember { mutableIntStateOf(0) }

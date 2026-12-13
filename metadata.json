@@ -1,6 +1,6 @@
 {
   "name": "Nosferatu: Last Delivery",
-  "description": "PS1-style 3D first-person survival horror prototype set in Nosferatu Manor.",
+  "description": "NOSFERATO: LAST DELIVERY — Alpha 1: PS1-style 3D multi-floor first-person survival horror with 3 playable floors, 9 distinct enemies, stealth sound mechanics, and two independent endings.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

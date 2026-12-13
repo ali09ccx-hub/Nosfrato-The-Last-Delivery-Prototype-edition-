@@ -15,6 +15,8 @@ import kotlin.math.sqrt
  * Uploads geometry ONCE into hardware GPU VBO memory on first draw to eliminate
  * per-frame CPU->GPU vertex streaming overhead.
  */
+typealias Mesh = GpuMesh
+
 class GpuMesh(val vertexCount: Int, val buffer: FloatBuffer) {
     var vboId: Int = 0
         private set
@@ -107,6 +109,45 @@ class MeshBuilder {
         addVertex(x0, y0, z0, u0, v0, nx, ny, nz)
         addVertex(x2, y2, z2, u2, v2, nx, ny, nz)
         addVertex(x3, y3, z3, u3, v3, nx, ny, nz)
+    }
+
+    fun addSimpleQuad(
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float,
+        x2: Float, y2: Float, z2: Float,
+        x3: Float, y3: Float, z3: Float,
+        nx: Float, ny: Float, nz: Float,
+        uScale: Float = 1f, vScale: Float = 1f
+    ) {
+        addQuad(
+            x0, y0, z0, 0f, vScale,
+            x1, y1, z1, uScale, vScale,
+            x2, y2, z2, uScale, 0f,
+            x3, y3, z3, 0f, 0f,
+            nx, ny, nz
+        )
+    }
+
+    fun addFloorQuad(cx: Float, y: Float, cz: Float, sx: Float, sz: Float, uScale: Float = 1f, vScale: Float = 1f) {
+        val hx = sx * 0.5f; val hz = sz * 0.5f
+        addQuad(
+            cx - hx, y, cz + hz, 0f, vScale,
+            cx + hx, y, cz + hz, uScale, vScale,
+            cx + hx, y, cz - hz, uScale, 0f,
+            cx - hx, y, cz - hz, 0f, 0f,
+            0f, 1f, 0f
+        )
+    }
+
+    fun addCeilingQuad(cx: Float, y: Float, cz: Float, sx: Float, sz: Float, uScale: Float = 1f, vScale: Float = 1f) {
+        val hx = sx * 0.5f; val hz = sz * 0.5f
+        addQuad(
+            cx - hx, y, cz - hz, 0f, vScale,
+            cx + hx, y, cz - hz, uScale, vScale,
+            cx + hx, y, cz + hz, uScale, 0f,
+            cx - hx, y, cz + hz, 0f, 0f,
+            0f, -1f, 0f
+        )
     }
 
     /**

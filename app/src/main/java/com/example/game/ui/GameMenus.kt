@@ -1,6 +1,5 @@
 package com.example.game.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,833 +8,1067 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ElectricBolt
-import androidx.compose.material.icons.filled.FlashlightOn
-import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
+import com.example.game.i18n.GameStrings
+import com.example.game.i18n.GameWorldLocalization
 import com.example.game.model.DifficultyLevel
+import com.example.game.model.GameLanguage
 import com.example.game.model.GameSettings
 import com.example.game.model.GraphicsQuality
-import com.example.game.model.ItemId
-import com.example.game.model.MAX_INVENTORY_SIZE
 import com.example.game.state.GameUiState
-import com.example.ui.theme.AbyssBlack
-import com.example.ui.theme.AshFog
-import com.example.ui.theme.BloodPulse
-import com.example.ui.theme.CryptSlate
-import com.example.ui.theme.DriedCrimson
-import com.example.ui.theme.ManorStone
-import com.example.ui.theme.OxidizedCopper
-import com.example.ui.theme.PaleBone
-import com.example.ui.theme.SicklyAmber
-import com.example.ui.theme.SpectralCyan
-import com.example.ui.theme.TarnishedSilver
+import com.example.game.world.EscapeEndingKind
+import com.example.ui.theme.ArabicBodyFont
+import com.example.ui.theme.GothicDisplayFont
+import com.example.ui.theme.GothicTitleFont
 
+private val CrimsonAccent = Color(0xFFA81D27)
+private val CrimsonBright = Color(0xFFD62B38)
+private val AntiqueGold = Color(0xFFE8C882)
+private val PanelDark = Color(0xD80D0B12)
+private val PanelTranslucent = Color(0xB80A0810)
+private val BoneText = Color(0xFFF3EEE6)
+
+/**
+ * AAA Cinematic Title Menu:
+ * - Unobstructed live 3D palace camera tour slowly gliding through real rooms & moonlit garden.
+ * - Strictly English Gothic game title ("NOSFERATO: LAST DELIVERY") in Cinzel Decorative font.
+ * - Clean two primary buttons: "Play" (enters Pre-Game Character Lobby) & "Get out".
+ * - Top-right "The Language" pill button for instant 16-language switching.
+ */
 @Composable
-fun TitleScreen(
-    hasContinue: Boolean,
-    isMuted: Boolean,
-    difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
-    onSelectDifficulty: (DifficultyLevel) -> Unit = {},
-    onNewGame: () -> Unit,
-    onContinue: () -> Unit,
-    onToggleMute: () -> Unit,
-    onOpenSettings: () -> Unit = {}
+fun TitleMenuOverlay(
+    state: GameUiState,
+    onPlay: () -> Unit,
+    onExit: () -> Unit,
+    onOpenLanguage: () -> Unit
 ) {
+    val lang = state.settings.language
+    val s = GameStrings.of(lang)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AbyssBlack)
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color(0x66050408),
+                    0.35f to Color.Transparent,
+                    0.68f to Color(0x4408060B),
+                    1.0f to Color(0xCC060409)
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_manor_title_1796981845055),
-            contentDescription = "قصر نوسفراتو في الليل",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(
+        // Top-right Language Switcher pill
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            AbyssBlack.copy(alpha = 0.55f),
-                            AbyssBlack.copy(alpha = 0.88f)
+                .align(Alignment.TopEnd)
+                .testTag("title_language_button")
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xBB110D16))
+                .border(1.dp, AntiqueGold.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+                .clickable(onClick = onOpenLanguage)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Language,
+                contentDescription = s.theLanguage,
+                tint = AntiqueGold,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = "${s.theLanguage}: ${lang.nativeName}",
+                color = BoneText,
+                fontFamily = ArabicBodyFont,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Bottom Cinematic Title + Play / Get Out Buttons
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            // Left: Strictly English Gothic Game Title
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "ALPHA 1",
+                    color = Color(0xFFFF6D63),
+                    fontFamily = GothicDisplayFont,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 4.sp
+                )
+                Text(
+                    text = "NOSFERATO",
+                    style = TextStyle(
+                        color = BoneText,
+                        fontFamily = GothicTitleFont,
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.5.sp,
+                        shadow = Shadow(
+                            color = Color(0xEE000000),
+                            offset = Offset(2f, 4f),
+                            blurRadius = 10f
                         )
                     )
                 )
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Left Landscape Column: Gothic Title & Atmosphere
-            Column(
-                modifier = Modifier
-                    .weight(1.1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "VER 0.1 • OFFLINE PS1 HORROR",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TarnishedSilver
-                    )
-                    IconButton(
-                        onClick = onToggleMute,
-                        modifier = Modifier.testTag("title_mute_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "تبديل الصوت",
-                            tint = PaleBone
-                        )
-                    }
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.testTag("title_settings_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "الإعدادات والخدمات",
-                            tint = SicklyAmber
-                        )
-                    }
-                }
-
-                Column {
-                    Text(
-                        text = "NOSFERATU",
-                        style = MaterialTheme.typography.displayLarge,
-                        fontSize = 40.sp,
-                        color = BloodPulse
-                    )
-                    Text(
-                        text = "THE LAST DELIVERY",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = PaleBone,
-                        letterSpacing = 4.sp
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "أوصلت طرداً إلى قصرٍ معزول ليلاً... افتح الخزائن والأدراج، قاوم الموتى، واهرب عبر البوابة أو القطار.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TarnishedSilver
-                    )
-                }
-
                 Text(
-                    text = "التحكم: عصا الحركة يساراً • اسحب يميناً للنظر • افتح الخزائن واختبئ",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 11.sp,
-                    color = SicklyAmber
+                    text = "LAST DELIVERY",
+                    style = TextStyle(
+                        color = AntiqueGold,
+                        fontFamily = GothicTitleFont,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 5.sp,
+                        shadow = Shadow(
+                            color = Color(0xEE000000),
+                            offset = Offset(1f, 3f),
+                            blurRadius = 8f
+                        )
+                    )
                 )
             }
 
-            Spacer(modifier = Modifier.width(24.dp))
-
-            // Right Landscape Column: Difficulty Picker + Action Menu Card
-            Column(
-                modifier = Modifier
-                    .weight(0.92f)
-                    .widthIn(max = 360.dp)
-                    .background(CryptSlate.copy(alpha = 0.88f), RoundedCornerShape(12.dp))
-                    .border(1.dp, AshFog, RoundedCornerShape(12.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+            // Right: Play & Get Out primary buttons
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             ) {
-                Text(
-                    text = "مستوى الصعوبة",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = SicklyAmber
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Column(
+                    modifier = Modifier.width(210.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.End
                 ) {
-                    DifficultyLevel.entries.forEach { level ->
-                        val selected = level == difficulty
-                        val bg = if (selected) DriedCrimson else ManorStone.copy(alpha = 0.85f)
-                        val brd = if (selected) SicklyAmber else AshFog
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .background(bg, RoundedCornerShape(8.dp))
-                                .border(1.dp, brd, RoundedCornerShape(8.dp))
-                                .clickable { onSelectDifficulty(level) }
-                                .testTag("difficulty_${level.name}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = level.titleAr,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = PaleBone,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = difficulty.subtitleAr,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 10.sp,
-                    color = TarnishedSilver,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Button(
-                    onClick = onNewGame,
-                    colors = ButtonDefaults.buttonColors(containerColor = DriedCrimson, contentColor = PaleBone),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("new_game_button")
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("لعبة جديدة — New Game", style = MaterialTheme.typography.titleMedium)
-                }
-
-                if (hasContinue) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = onContinue,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PaleBone),
-                        shape = RoundedCornerShape(8.dp),
+                    Button(
+                        onClick = onPlay,
+                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(44.dp)
-                            .testTag("continue_game_button")
+                            .height(52.dp)
+                            .border(1.5.dp, AntiqueGold.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                            .testTag("play_menu_button")
                     ) {
-                        Text("متابعة — Continue", style = MaterialTheme.typography.titleMedium)
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = s.play,
+                            tint = BoneText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = s.play,
+                            color = BoneText,
+                            fontFamily = if (lang == GameLanguage.EN) GothicDisplayFont else ArabicBodyFont,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onExit,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .background(Color(0x99100C15), RoundedCornerShape(12.dp))
+                            .testTag("exit_game_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PowerSettingsNew,
+                            contentDescription = s.getOut,
+                            tint = Color(0xFFE0B4B4),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = s.getOut,
+                            color = BoneText.copy(alpha = 0.92f),
+                            fontFamily = if (lang == GameLanguage.EN) GothicDisplayFont else ArabicBodyFont,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Pre-Game Character Lobby & Setup Overlay:
+ * - Upper/center viewport remains open so Nosferatu & the palace cast stand live looking left & right!
+ * - Top bar: Back button, Unlocked Endings badges, and prominent "The Language" button (16 languages).
+ * - Compact translucent bottom dock:
+ *   - Left: Difficulty levels + localized description + Continue (if saved) + Play / Start button.
+ *   - Right: Direct Settings controls (Volume, Mute, Camera Sensitivity, Brightness, Shaders, FPS, Graphics).
+ */
+@Composable
+fun LobbySetupOverlay(
+    state: GameUiState,
+    onStartNew: () -> Unit,
+    onContinue: () -> Unit,
+    onSelectDifficulty: (DifficultyLevel) -> Unit,
+    onUpdateSettings: ((GameSettings) -> GameSettings) -> Unit,
+    onOpenLanguage: () -> Unit,
+    onBack: () -> Unit
+) {
+    val lang = state.settings.language
+    val s = GameStrings.of(lang)
+    val settings = state.settings
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color(0x7006050A),
+                    0.42f to Color.Transparent,
+                    0.62f to Color(0x5508060C),
+                    1.0f to Color(0xD806050B)
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        // --- TOP BAR: BACK | ENDINGS | THE LANGUAGE ---
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Back to Title
+            Row(
+                modifier = Modifier
+                    .testTag("lobby_back_button")
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xCC110D16))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+                    .clickable(onClick = onBack)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = s.back,
+                    tint = BoneText,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = s.back,
+                    color = BoneText,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Unlocked Endings Badges
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EndingBadge(
+                    title = GameWorldLocalization.escapeEndingTitle(lang, EscapeEndingKind.MOUNTAIN),
+                    unlocked = EscapeEndingKind.MOUNTAIN in state.completedEndings
+                )
+                EndingBadge(
+                    title = GameWorldLocalization.escapeEndingTitle(lang, EscapeEndingKind.MINE),
+                    unlocked = EscapeEndingKind.MINE in state.completedEndings
+                )
+            }
+
+            // Prominent "The Language" button at top!
+            Row(
+                modifier = Modifier
+                    .testTag("language_button")
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xDD27191E))
+                    .border(1.4.dp, AntiqueGold.copy(alpha = 0.75f), RoundedCornerShape(20.dp))
+                    .clickable(onClick = onOpenLanguage)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Language,
+                    contentDescription = s.theLanguage,
+                    tint = AntiqueGold,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "${s.theLanguage} • ${lang.nativeName}",
+                    color = AntiqueGold,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        // --- BOTTOM TRANSLUCENT DOCK: LEFT (LEVELS + START) | RIGHT (DIRECT SETTINGS: AUDIO/SENS/SHADERS/FPS) ---
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .heightIn(max = 178.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                // LEFT PANEL: Difficulty Levels & Start / Continue
+                Column(
+                    modifier = Modifier
+                        .weight(0.47f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(PanelTranslucent)
+                        .border(1.dp, AntiqueGold.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text(
+                        text = s.difficultyLabel,
+                        color = AntiqueGold,
+                        fontFamily = ArabicBodyFont,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        DifficultyLevel.entries.forEach { level ->
+                            val active = state.difficulty == level
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("difficulty_${level.name.lowercase()}")
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) Color(0xFF5A1B24) else Color(0xCC171420))
+                                    .border(
+                                        1.dp,
+                                        if (active) AntiqueGold else Color.White.copy(alpha = 0.18f),
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { onSelectDifficulty(level) }
+                                    .padding(vertical = 7.dp, horizontal = 2.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = GameWorldLocalization.difficultyName(lang, level),
+                                    color = if (active) AntiqueGold else BoneText.copy(alpha = 0.85f),
+                                    fontFamily = ArabicBodyFont,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = GameWorldLocalization.difficultySubtitle(lang, state.difficulty),
+                        color = BoneText.copy(alpha = 0.82f),
+                        fontFamily = ArabicBodyFont,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (state.hasSavedGame) {
+                            Button(
+                                onClick = onContinue,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF285943)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(0.46f)
+                                    .height(48.dp)
+                                    .testTag("continue_game_button")
+                            ) {
+                                Text(
+                                    text = s.continueSaved,
+                                    fontFamily = ArabicBodyFont,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = onStartNew,
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(if (state.hasSavedGame) 0.54f else 1f)
+                                .height(48.dp)
+                                .border(1.2.dp, AntiqueGold.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                .testTag("start_game_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = s.startPlaying,
+                                tint = BoneText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = s.startPlaying,
+                                fontFamily = ArabicBodyFont,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // RIGHT PANEL: Direct Settings (Volume, Sensitivity, Shaders, Frames FPS, Graphics)
+                Column(
+                    modifier = Modifier
+                        .weight(0.53f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(PanelTranslucent)
+                        .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    // Header + Mute button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = s.settingsTitle,
+                            color = AntiqueGold,
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Row(
+                            modifier = Modifier
+                                .testTag("lobby_mute_button")
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (settings.isMuted) Color(0xFF521E24) else Color(0xFF1E2D24))
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                .clickable { onUpdateSettings { it.copy(isMuted = !it.isMuted) } }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (settings.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = s.volume,
+                                tint = if (settings.isMuted) Color(0xFFFF8888) else Color(0xFF88F2B0),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (settings.isMuted) s.muted else s.soundOn,
+                                color = BoneText,
+                                fontFamily = ArabicBodyFont,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    // Volume + Camera Sensitivity compact sliders
+                    CompactSliderRow(
+                        label = "${s.volume}: ${(settings.masterVolume * 100).toInt()}%",
+                        value = settings.masterVolume,
+                        range = 0f..1f,
+                        onValueChange = { v -> onUpdateSettings { it.copy(masterVolume = v, isMuted = false) } }
+                    )
+                    CompactSliderRow(
+                        label = "${s.sensitivity}: ${(settings.lookSensitivity * 100).toInt()}%",
+                        value = settings.lookSensitivity,
+                        range = 0.4f..2.0f,
+                        onValueChange = { v -> onUpdateSettings { it.copy(lookSensitivity = v) } }
+                    )
+                    CompactSliderRow(
+                        label = "${s.brightness}: ${(settings.brightness * 100).toInt()}%",
+                        value = settings.brightness,
+                        range = 0.1f..1.0f,
+                        onValueChange = { v -> onUpdateSettings { it.copy(brightness = v) } }
+                    )
+
+                    // Shaders level + Frames (FPS) target side by side
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Shaders 0 / 1 / 2
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(s.shaders, color = BoneText.copy(alpha = 0.85f), fontFamily = ArabicBodyFont, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf(0 to s.shaderLow, 1 to s.shaderMed, 2 to s.shaderHigh).forEach { (lvl, lbl) ->
+                                    val active = settings.shaderQuality == lvl
+                                    CompactOptionChip(
+                                        text = lbl,
+                                        active = active,
+                                        testTag = "shader_chip_$lvl",
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { onUpdateSettings { it.copy(shaderQuality = lvl) } }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Target FPS 30 / 45 / 60
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(s.framesFps, color = BoneText.copy(alpha = 0.85f), fontFamily = ArabicBodyFont, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf(30, 45, 60).forEach { fps ->
+                                    val active = settings.targetFps == fps
+                                    CompactOptionChip(
+                                        text = "$fps",
+                                        active = active,
+                                        testTag = "fps_chip_$fps",
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { onUpdateSettings { it.copy(targetFps = fps) } }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Graphics quality row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${s.graphics}:",
+                            color = BoneText.copy(alpha = 0.85f),
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        GraphicsQuality.entries.forEach { q ->
+                            CompactOptionChip(
+                                text = GameWorldLocalization.graphicsName(lang, q),
+                                active = settings.graphicsQuality == q,
+                                testTag = "gfx_chip_${q.name.lowercase()}",
+                                modifier = Modifier.weight(1f),
+                                onClick = { onUpdateSettings { it.copy(graphicsQuality = q) } }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactSliderRow(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = label,
+            color = BoneText,
+            fontFamily = ArabicBodyFont,
+            fontSize = 10.sp,
+            modifier = Modifier.width(126.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = range,
+            modifier = Modifier
+                .weight(1f)
+                .height(24.dp),
+            colors = SliderDefaults.colors(
+                thumbColor = AntiqueGold,
+                activeTrackColor = CrimsonAccent,
+                inactiveTrackColor = Color.White.copy(alpha = 0.18f)
+            )
+        )
+    }
+}
+
+@Composable
+private fun CompactOptionChip(
+    text: String,
+    active: Boolean,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .testTag(testTag)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (active) Color(0xFF561B24) else Color(0xFF1A1723))
+            .border(1.dp, if (active) AntiqueGold else Color.White.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 5.dp, horizontal = 3.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = if (active) AntiqueGold else BoneText.copy(alpha = 0.85f),
+            fontFamily = ArabicBodyFont,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Pure-Black Gothic Loading Screen shown when launching into the palace.
+ */
+@Composable
+fun LoadingScreenOverlay(
+    lang: GameLanguage,
+    progress: Float
+) {
+    val s = GameStrings.of(lang)
+    val clamped = progress.coerceIn(0f, 1f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(28.dp)
+            .testTag("loading_screen")
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .widthIn(max = 460.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "NOSFERATO: LAST DELIVERY",
+                color = AntiqueGold.copy(alpha = 0.55f),
+                fontFamily = GothicDisplayFont,
+                fontSize = 13.sp,
+                letterSpacing = 4.sp,
+                textAlign = TextAlign.Center
+            )
+
+            Text(
+                text = s.loading,
+                color = BoneText,
+                fontFamily = if (lang == GameLanguage.EN) GothicTitleFont else ArabicBodyFont,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = if (lang == GameLanguage.EN) 3.sp else 0.5.sp,
+                textAlign = TextAlign.Center
+            )
+
+            // Gothic Crimson-Gold Progress Bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFF1A161E))
+                    .border(1.dp, AntiqueGold.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(clamped.coerceAtLeast(0.03f))
+                        .fillMaxHeight()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(CrimsonAccent, CrimsonBright, AntiqueGold)
+                            )
+                        )
+                )
+            }
+
+            Text(
+                text = "${(clamped * 100).toInt()}%",
+                color = AntiqueGold,
+                fontFamily = GothicDisplayFont,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Bottom Localized Survival Tip
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            Text(
+                text = s.loadingTip,
+                color = BoneText.copy(alpha = 0.68f),
+                fontFamily = ArabicBodyFont,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .widthIn(max = 560.dp)
+                    .padding(bottom = 8.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Full 16-Language Picker Modal accessible from Title Screen, Lobby Top Bar, and Settings.
+ */
+@Composable
+fun LanguagePickerModal(
+    currentLanguage: GameLanguage,
+    onSelect: (GameLanguage) -> Unit,
+    onClose: () -> Unit
+) {
+    val s = GameStrings.of(currentLanguage)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (currentLanguage.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xDD050409))
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(18.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(PanelDark)
+                    .border(1.5.dp, AntiqueGold.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Language,
+                            contentDescription = s.chooseLanguage,
+                            tint = AntiqueGold,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = s.chooseLanguage,
+                            color = AntiqueGold,
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Text(
+                        text = "${GameLanguage.entries.size}",
+                        color = BoneText.copy(alpha = 0.55f),
+                        fontFamily = GothicDisplayFont,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // 2-Column Scrollable Grid of all 16 Languages
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val pairs = GameLanguage.entries.chunked(2)
+                    pairs.forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { item ->
+                                val active = item == currentLanguage
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("lang_option_${item.code}")
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (active) Color(0xFF4E1B24) else Color(0xFF171420))
+                                        .border(
+                                            width = if (active) 1.6.dp else 1.dp,
+                                            color = if (active) AntiqueGold else Color.White.copy(alpha = 0.16f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable {
+                                            onSelect(item)
+                                            onClose()
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.nativeName,
+                                            color = if (active) AntiqueGold else BoneText,
+                                            fontFamily = ArabicBodyFont,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = item.englishName,
+                                            color = BoneText.copy(alpha = 0.58f),
+                                            fontFamily = ArabicBodyFont,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (active) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = AntiqueGold,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = onClose,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("close_language_button")
+                ) {
+                    Text(s.close, fontFamily = ArabicBodyFont, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EndingBadge(title: String, unlocked: Boolean) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (unlocked) Color(0xCC214A34) else Color(0xBB16131E))
+            .border(1.dp, if (unlocked) Color(0xFF7BE8A6) else Color.White.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 9.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = if (unlocked) "✓ $title" else "🔒 $title",
+            color = if (unlocked) Color(0xFFA7FFCA) else Color.White.copy(alpha = 0.65f),
+            fontFamily = ArabicBodyFont,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
 @Composable
 fun IntroOverlay(
-    state: GameUiState,
-    onInteractKnock: () -> Unit,
-    onSkipIntro: () -> Unit
+    lang: GameLanguage,
+    subtitle: String,
+    onSkip: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(16.dp)
-    ) {
-        if (state.intro.fadeBlack > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = state.intro.fadeBlack))
-            )
-        }
-
-        OutlinedButton(
-            onClick = onSkipIntro,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .testTag("skip_intro_button")
-        ) {
-            Text("تخطي المقدمة", color = PaleBone)
-        }
-
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .widthIn(max = 620.dp)
-                .fillMaxWidth()
-                .background(AbyssBlack.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
-                .border(1.dp, DriedCrimson, RoundedCornerShape(10.dp))
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "التوصيلة الأخيرة — قصر نوسفراتو",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = SicklyAmber
-                )
-                Text(
-                    text = state.intro.promptAr,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = PaleBone
-                )
-            }
-            if (state.intro.stage == 0) {
-                Spacer(modifier = Modifier.width(12.dp))
-                Button(
-                    onClick = onInteractKnock,
-                    colors = ButtonDefaults.buttonColors(containerColor = DriedCrimson),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("intro_knock_button")
-                ) {
-                    Text("طرق الباب الكبير", color = PaleBone)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun DayTransitionOverlay(day: Int, caughtBy: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AbyssBlack),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .padding(24.dp)
-                .testTag("day_transition_screen")
-        ) {
-            if (caughtBy.isNotBlank() && day > 1) {
-                Text(
-                    text = "أمسك بك: $caughtBy",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = BloodPulse
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-            }
-            Text(
-                text = "DAY $day",
-                style = MaterialTheme.typography.displayLarge,
-                color = PaleBone
-            )
-            Text(
-                text = "اليوم $day من 5",
-                style = MaterialTheme.typography.headlineMedium,
-                color = SicklyAmber
-            )
-        }
-    }
-}
-
-@Composable
-fun InventoryModal(
-    state: GameUiState,
-    onSelectItem: (ItemId) -> Unit,
-    onDropItem: (ItemId) -> Unit = {},
-    onClose: () -> Unit
-) {
-    val activeHeld = state.selectedItem ?: state.inventory.lastOrNull { it != ItemId.FLASHLIGHT && !it.isConsumableBattery }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AbyssBlack.copy(alpha = 0.88f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            color = CryptSlate,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 820.dp)
-                .border(1.dp, AshFog, RoundedCornerShape(12.dp))
-                .testTag("inventory_modal")
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "الحقيبة (${state.inventory.size}/$MAX_INVENTORY_SIZE) • البوابة ${state.puzzle.backGateStepsCount}/7 • القطار ${state.puzzle.trainStepsCount}/6",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = PaleBone
-                    )
-                    IconButton(onClick = onClose, modifier = Modifier.testTag("close_inventory_button")) {
-                        Icon(Icons.Default.Close, contentDescription = "إغلاق", tint = PaleBone)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Left Pane: Both Ending Checklists
-                    val gateSteps = listOf(
-                        "فتح باب الزنزانة" to state.puzzle.cellUnlocked,
-                        "فتح غرفة التخزين" to state.puzzle.storageUnlocked,
-                        "فك غطاء لوحة الكهرباء" to state.puzzle.panelCoverRemoved,
-                        "تركيب المصهر الكهربائي" to state.puzzle.powerRestored,
-                        "قطع أسلاك البوابة" to state.puzzle.wiresCut,
-                        "تركيب الذراع المعدني" to state.puzzle.leverInstalled,
-                        "فتح بوابة الهروب الخلفية" to state.puzzle.backGateUnlocked
-                    )
-                    val trainSteps = listOf(
-                        "فتح بوابة نفق القطار" to state.puzzle.tunnelUnlocked,
-                        "تشغيل الكهرباء بالمصهر" to state.puzzle.powerRestored,
-                        "تشغيل القطار بمفتاح القطار" to state.puzzle.trainActivated
-                    )
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(0.46f)
-                            .fillMaxHeight()
-                            .background(ManorStone.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        item {
-                            Text("النهاية ١: البوابة الخلفية", style = MaterialTheme.typography.labelMedium, color = SicklyAmber)
-                        }
-                        items(gateSteps) { (title, done) ->
-                            ChecklistRow(title, done)
-                        }
-                        item {
-                            Spacer(Modifier.height(6.dp))
-                            Text("النهاية ٢: القطار تحت الأرض", style = MaterialTheme.typography.labelMedium, color = SpectralCyan)
-                        }
-                        items(trainSteps) { (title, done) ->
-                            ChecklistRow(title, done)
-                        }
-                    }
-
-                    // Right Pane: Collected Tools (Tap to equip in right hand!)
-                    if (state.inventory.isEmpty()) {
-                        Box(
-                            modifier = Modifier.weight(0.54f).fillMaxHeight(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "الحقيبة فارغة — افتح الخزائن والأدراج وابحث في الغرف لجمع الأدوات والمفاتيح.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = TarnishedSilver,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(0.54f).fillMaxHeight()
-                        ) {
-                            items(state.inventory) { item ->
-                                val isHeld = activeHeld == item
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            if (isHeld) DriedCrimson.copy(alpha = 0.35f) else ManorStone,
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (isHeld) SicklyAmber else AshFog,
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .clickable { onSelectItem(item) }
-                                        .padding(10.dp)
-                                        .testTag("inventory_item_${item.name}"),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = when (item) {
-                                            ItemId.CELL_KEY, ItemId.GUARD_KEY, ItemId.CRYPT_KEY, ItemId.LIBRARY_KEY, ItemId.STORAGE_KEY, ItemId.GATE_KEY, ItemId.TUNNEL_KEY, ItemId.TRAIN_KEY -> Icons.Default.Key
-                                            ItemId.FLASHLIGHT -> Icons.Default.FlashlightOn
-                                            ItemId.BATTERY, ItemId.SPARE_BATTERY, ItemId.ELECTRICAL_FUSE -> Icons.Default.ElectricBolt
-                                            else -> Icons.Default.Build
-                                        },
-                                        contentDescription = item.titleAr,
-                                        tint = SicklyAmber,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(
-                                                text = item.titleAr,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = PaleBone
-                                            )
-                                            if (isHeld) {
-                                                Text(
-                                                    text = "(في اليد)",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontSize = 10.sp,
-                                                    color = SicklyAmber
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = item.descriptionAr,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontSize = 11.sp,
-                                            color = TarnishedSilver
-                                        )
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                    OutlinedButton(
-                                        onClick = { onDropItem(item) },
-                                        modifier = Modifier.height(48.dp).testTag("drop_item_${item.name}")
-                                    ) {
-                                        Text("إلقاء", color = PaleBone, fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChecklistRow(title: String, done: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(
-            imageVector = if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (done) OxidizedCopper else TarnishedSilver,
-            modifier = Modifier.size(15.dp)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium,
-            fontSize = 11.sp,
-            color = if (done) PaleBone else TarnishedSilver
-        )
-    }
-}
-
-@Composable
-fun PauseModal(
-    isMuted: Boolean,
-    difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
-    onResume: () -> Unit,
-    onToggleMute: () -> Unit,
-    onOpenSettings: () -> Unit = {},
-    onRestart: () -> Unit,
-    onMainMenu: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AbyssBlack.copy(alpha = 0.86f))
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            color = CryptSlate,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .widthIn(max = 440.dp)
-                .fillMaxWidth()
-                .padding(16.dp)
-                .border(1.dp, AshFog, RoundedCornerShape(12.dp))
-                .testTag("pause_modal")
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("إيقاف مؤقت — PAUSED", style = MaterialTheme.typography.titleLarge, color = PaleBone)
-                Text("الصعوبة: ${difficulty.titleAr}", style = MaterialTheme.typography.labelMedium, color = SicklyAmber)
-
-                Button(
-                    onClick = onResume,
-                    colors = ButtonDefaults.buttonColors(containerColor = DriedCrimson),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("resume_button")
-                ) {
-                    Text("استئناف اللعب", color = PaleBone)
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = onToggleMute,
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text(if (isMuted) "تشغيل الصوت" else "كتم الصوت", color = PaleBone, maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("pause_settings_button")
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = null, tint = SicklyAmber, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("الإعدادات", color = PaleBone, maxLines = 1)
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = onRestart,
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text("إعادة البدء", color = PaleBone, maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = onMainMenu,
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text("القائمة الرئيسية", color = TarnishedSilver, maxLines = 1)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun CapturedOverlay(captorNameAr: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(18.dp)
-            .testTag("captured_cutscene_overlay")
+    val s = GameStrings.of(lang)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .widthIn(max = 440.dp)
-                .background(AbyssBlack.copy(alpha = 0.84f), RoundedCornerShape(10.dp))
-                .border(1.5.dp, BloodPulse, RoundedCornerShape(10.dp))
-                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(20.dp)
         ) {
-            Text(
-                text = "أمسك بك $captorNameAr!",
-                style = MaterialTheme.typography.titleLarge,
-                color = BloodPulse,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .widthIn(max = 580.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xD80A0910))
+                    .border(1.dp, AntiqueGold.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = subtitle,
+                    color = BoneText,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            OutlinedButton(
+                onClick = onSkip,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .height(48.dp)
+                    .testTag("skip_intro_button")
+            ) {
+                Text(s.skipIntro, color = AntiqueGold, fontFamily = ArabicBodyFont, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
 
 @Composable
-fun SettingsServicesModal(
-    settings: GameSettings,
-    onUpdateSettings: (GameSettings) -> Unit,
-    onClose: () -> Unit
+fun PauseMenuOverlay(
+    lang: GameLanguage,
+    onResume: () -> Unit,
+    onSettings: () -> Unit,
+    onReturnTitle: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AbyssBlack.copy(alpha = 0.90f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(14.dp),
-        contentAlignment = Alignment.Center
+    val s = GameStrings.of(lang)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
-        Surface(
-            color = CryptSlate,
-            shape = RoundedCornerShape(12.dp),
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 840.dp)
-                .border(1.dp, AshFog, RoundedCornerShape(12.dp))
-                .testTag("settings_services_modal")
+                .background(Color(0xBA06060A)),
+            contentAlignment = Alignment.Center
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(PanelDark)
+                    .border(1.5.dp, AntiqueGold.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = s.pauseTitle,
+                    color = AntiqueGold,
+                    fontFamily = if (lang == GameLanguage.EN) GothicTitleFont else ArabicBodyFont,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Button(
+                    onClick = onResume,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("resume_button")
                 ) {
-                    Text(
-                        text = "الإعدادات وخدمات اللاعب",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = SicklyAmber
-                    )
-                    IconButton(onClick = onClose, modifier = Modifier.testTag("close_settings_button")) {
-                        Icon(Icons.Default.Close, contentDescription = "إغلاق الإعدادات", tint = PaleBone)
-                    }
+                    Text(s.resume, fontFamily = ArabicBodyFont, fontWeight = FontWeight.Bold)
                 }
-
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                OutlinedButton(
+                    onClick = onSettings,
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("pause_settings_button")
                 ) {
-                    // Left: Settings Sliders & Quality Toggles
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(0.52f)
-                            .fillMaxHeight()
-                            .background(ManorStone.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        item {
-                            Text(
-                                text = "حساسية النظر (${(settings.lookSensitivity * 100).toInt()}%)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = PaleBone
-                            )
-                            Slider(
-                                value = settings.lookSensitivity,
-                                onValueChange = { onUpdateSettings(settings.copy(lookSensitivity = it)) },
-                                valueRange = 0.45f..2.0f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = SicklyAmber,
-                                    activeTrackColor = DriedCrimson
-                                )
-                            )
-                        }
-                        item {
-                            Text(
-                                text = "مستوى الصوت الرئيسي (${(settings.masterVolume * 100).toInt()}%)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = PaleBone
-                            )
-                            Slider(
-                                value = settings.masterVolume,
-                                onValueChange = { onUpdateSettings(settings.copy(masterVolume = it)) },
-                                valueRange = 0f..1f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = SpectralCyan,
-                                    activeTrackColor = OxidizedCopper
-                                )
-                            )
-                        }
-                        item {
-                            Text("جودة الرسومات والإضاءة", style = MaterialTheme.typography.labelMedium, color = PaleBone)
-                            Spacer(Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                GraphicsQuality.entries.forEach { q ->
-                                    val selected = settings.graphicsQuality == q
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(40.dp)
-                                            .background(if (selected) DriedCrimson else AbyssBlack.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                                            .border(1.dp, if (selected) SicklyAmber else AshFog, RoundedCornerShape(8.dp))
-                                            .clickable { onUpdateSettings(settings.copy(graphicsQuality = q)) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(q.titleAr, color = PaleBone, style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-                            }
-                        }
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("إظهار تلميحات الأهداف", style = MaterialTheme.typography.bodyMedium, color = PaleBone)
-                                Switch(
-                                    checked = settings.showObjectiveHint,
-                                    onCheckedChange = { onUpdateSettings(settings.copy(showObjectiveHint = it)) },
-                                    colors = SwitchDefaults.colors(checkedThumbColor = SicklyAmber, checkedTrackColor = DriedCrimson)
-                                )
-                            }
-                        }
-                    }
-
-                    // Right: Player Survival Services & Guide
-                    val guides = listOf(
-                        "خانات الحقيبة" to "تظهر الأدوات التي تحملها في ٥ خانات أعلى الشاشة. المس أي خانة لإمساك الأداة بيدك، وكل أداة أو مفتاح تستعمله يختفي للأبد.",
-                        "التخفي والمشي" to "المشي والجري آمنان ولا يجذبان الأعداء، لكن انحنِ فوق الزجاج المكسور والألواح المتهالكة.",
-                        "الدفع السريع" to "عندما يحاول العجوز أو الهيكل العظمي إمساكك سيظهر زر «ادفع الآن!» — اضغط عليه بسرعة لدفعه أرضاً والهرب.",
-                        "تشتيت الأعداء" to "استخدم زر «رمي» أسفل الشاشة لرمي أي أداة وإصدار صوت يجذب الأعداء بعيداً، أو شغّل الحاكي.",
-                        "طرق الهروب" to "اهرب عبر البوابة الخلفية أو القطار تحت الأرض بعد استكشاف القاعات والمخازن وإعادة الكهرباء."
-                    )
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(0.48f)
-                            .fillMaxHeight()
-                            .background(ManorStone.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        item {
-                            Text("دليل البقاء والتحكم", style = MaterialTheme.typography.titleMedium, color = SicklyAmber)
-                        }
-                        items(guides) { (title, desc) ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(AbyssBlack.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                                    .padding(8.dp)
-                            ) {
-                                Text(title, style = MaterialTheme.typography.labelMedium, color = SpectralCyan)
-                                Text(desc, style = MaterialTheme.typography.bodyMedium, fontSize = 11.sp, color = TarnishedSilver)
-                            }
-                        }
-                    }
+                    Text(s.settingsTitle, color = AntiqueGold, fontFamily = ArabicBodyFont, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onReturnTitle,
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("return_title_button")
+                ) {
+                    Text(s.returnTitle, color = BoneText, fontFamily = ArabicBodyFont)
                 }
             }
         }
@@ -843,74 +1076,442 @@ fun SettingsServicesModal(
 }
 
 @Composable
-fun EndingScreen(
-    escaped: Boolean,
-    escapeEndingTitleAr: String = "البوابة الخلفية",
-    daysUsed: Int,
-    caughtBy: String,
-    elapsedSeconds: Float,
-    onPlayAgain: () -> Unit,
-    onMainMenu: () -> Unit
+fun InventoryAndRoutesModal(
+    state: GameUiState,
+    onClose: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(AbyssBlack)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(20.dp),
-        contentAlignment = Alignment.Center
+    val lang = state.settings.language
+    val s = GameStrings.of(lang)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .widthIn(max = 520.dp)
-                .background(CryptSlate, RoundedCornerShape(12.dp))
-                .border(1.5.dp, if (escaped) OxidizedCopper else DriedCrimson, RoundedCornerShape(12.dp))
-                .padding(20.dp)
-                .testTag(if (escaped) "escaped_screen" else "gameover_screen"),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxSize()
+                .background(Color(0xCC06060B))
+                .padding(18.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = if (escaped) "YOU ESCAPED" else "GAME OVER",
-                style = MaterialTheme.typography.displayLarge,
-                color = if (escaped) SpectralCyan else BloodPulse,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = if (escaped) {
-                    "نجحت في الهروب من قصر نوسفراتو عبر: $escapeEndingTitleAr!"
-                } else {
-                    "انتهت الأيام الخمسة... أمسك بك $caughtBy داخل القصر."
-                },
-                style = MaterialTheme.typography.titleMedium,
-                color = PaleBone,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(10.dp))
-            val mins = (elapsedSeconds / 60f).toInt()
-            val secs = (elapsedSeconds % 60f).toInt()
-            Text(
-                text = "الأيام المستغرقة: $daysUsed / 5  •  الوقت: ${mins}:${secs.toString().padStart(2, '0')}",
-                style = MaterialTheme.typography.labelMedium,
-                color = TarnishedSilver
-            )
-            Spacer(Modifier.height(16.dp))
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .verticalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(PanelDark)
+                    .border(1.5.dp, AntiqueGold.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = s.inventoryTitle,
+                    color = AntiqueGold,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = if (state.inventory.isEmpty()) {
+                        s.emptyBag
+                    } else {
+                        "${s.bagItemsHeader}: " + state.inventory.joinToString(" • ") {
+                            GameWorldLocalization.itemName(lang, it)
+                        }
+                    },
+                    color = BoneText,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 13.sp
+                )
+
+                Text(
+                    text = s.escapeRoutesHeader,
+                    color = AntiqueGold.copy(alpha = 0.85f),
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                listOf(EscapeEndingKind.MOUNTAIN, EscapeEndingKind.MINE).forEach { kind ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF17141F))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = GameWorldLocalization.escapeEndingTitle(lang, kind),
+                            color = AntiqueGold,
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        GameWorldLocalization.escapeRouteMilestones(lang, kind, state.puzzle).forEach { (label, done) ->
+                            Text(
+                                text = (if (done) "✓ " else "○ ") + label,
+                                color = if (done) Color(0xFF83F2B0) else BoneText.copy(alpha = 0.78f),
+                                fontFamily = ArabicBodyFont,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
                 Button(
-                    onClick = onPlayAgain,
-                    colors = ButtonDefaults.buttonColors(containerColor = DriedCrimson),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("play_again_button")
+                    onClick = onClose,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("close_inventory_button")
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("العب مجدداً", color = PaleBone)
+                    Text(s.close, fontFamily = ArabicBodyFont, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NoteReaderModal(
+    lang: GameLanguage,
+    title: String,
+    body: String,
+    onClose: () -> Unit
+) {
+    val s = GameStrings.of(lang)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xCC06060A))
+                .padding(20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 500.dp)
+                    .verticalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xF2221B14))
+                    .border(2.dp, AntiqueGold, RoundedCornerShape(16.dp))
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(title, color = AntiqueGold, fontFamily = ArabicBodyFont, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                Text(body, color = Color(0xFFF6EAD3), fontFamily = ArabicBodyFont, fontSize = 14.sp, lineHeight = 22.sp)
+                Button(
+                    onClick = onClose,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("close_note_button")
+                ) {
+                    Text(s.close, fontFamily = ArabicBodyFont, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsModal(
+    settings: GameSettings,
+    onUpdate: ((GameSettings) -> GameSettings) -> Unit,
+    onOpenLanguage: () -> Unit,
+    onClose: () -> Unit
+) {
+    val lang = settings.language
+    val s = GameStrings.of(lang)
+
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xD006060B))
+                .padding(18.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState())
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(PanelDark)
+                    .border(1.5.dp, AntiqueGold.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = s.settingsTitle,
+                        color = AntiqueGold,
+                        fontFamily = ArabicBodyFont,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Row(
+                        modifier = Modifier
+                            .testTag("settings_language_button")
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF28191E))
+                            .border(1.dp, AntiqueGold.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                            .clickable(onClick = onOpenLanguage)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Language,
+                            contentDescription = s.theLanguage,
+                            tint = AntiqueGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "${s.theLanguage}: ${lang.nativeName}",
+                            color = AntiqueGold,
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Graphics Quality
+                Text(s.graphics, color = BoneText, fontFamily = ArabicBodyFont, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GraphicsQuality.entries.forEach { q ->
+                        CompactOptionChip(
+                            text = GameWorldLocalization.graphicsName(lang, q),
+                            active = settings.graphicsQuality == q,
+                            testTag = "modal_gfx_${q.name.lowercase()}",
+                            modifier = Modifier.weight(1f),
+                            onClick = { onUpdate { it.copy(graphicsQuality = q) } }
+                        )
+                    }
+                }
+
+                // Shaders + Frames (FPS)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(s.shaders, color = BoneText, fontFamily = ArabicBodyFont, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(0 to s.shaderLow, 1 to s.shaderMed, 2 to s.shaderHigh).forEach { (lvl, lbl) ->
+                                CompactOptionChip(
+                                    text = lbl,
+                                    active = settings.shaderQuality == lvl,
+                                    testTag = "modal_shader_$lvl",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onUpdate { it.copy(shaderQuality = lvl) } }
+                                )
+                            }
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(s.framesFps, color = BoneText, fontFamily = ArabicBodyFont, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(30, 45, 60).forEach { fps ->
+                                CompactOptionChip(
+                                    text = "$fps",
+                                    active = settings.targetFps == fps,
+                                    testTag = "modal_fps_$fps",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onUpdate { it.copy(targetFps = fps) } }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text("${s.brightness}: ${(settings.brightness * 100).toInt()}%", color = BoneText, fontFamily = ArabicBodyFont, fontSize = 13.sp)
+                Slider(
+                    value = settings.brightness,
+                    onValueChange = { v -> onUpdate { it.copy(brightness = v) } },
+                    valueRange = 0.1f..1.0f,
+                    colors = SliderDefaults.colors(thumbColor = AntiqueGold, activeTrackColor = CrimsonAccent)
+                )
+
+                Text("${s.sensitivity}: ${(settings.lookSensitivity * 100).toInt()}%", color = BoneText, fontFamily = ArabicBodyFont, fontSize = 13.sp)
+                Slider(
+                    value = settings.lookSensitivity,
+                    onValueChange = { v -> onUpdate { it.copy(lookSensitivity = v) } },
+                    valueRange = 0.4f..2.0f,
+                    colors = SliderDefaults.colors(thumbColor = AntiqueGold, activeTrackColor = CrimsonAccent)
+                )
+
+                Text("${s.volume}: ${(settings.masterVolume * 100).toInt()}%", color = BoneText, fontFamily = ArabicBodyFont, fontSize = 13.sp)
+                Slider(
+                    value = settings.masterVolume,
+                    onValueChange = { v -> onUpdate { it.copy(masterVolume = v) } },
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(thumbColor = AntiqueGold, activeTrackColor = CrimsonAccent)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (settings.isMuted) s.muted else s.soundOn, color = BoneText, fontFamily = ArabicBodyFont, fontSize = 14.sp)
+                    Switch(
+                        checked = settings.isMuted,
+                        onCheckedChange = { m -> onUpdate { it.copy(isMuted = m) } }
+                    )
+                }
+
+                Button(
+                    onClick = onClose,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("close_settings_button")
+                ) {
+                    Text(s.close, fontFamily = ArabicBodyFont, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun GameOverOverlay(
+    lang: GameLanguage,
+    caughtByName: String,
+    onRetry: () -> Unit,
+    onTitle: () -> Unit
+) {
+    val s = GameStrings.of(lang)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xE8160407)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(PanelDark)
+                    .border(2.dp, CrimsonAccent, RoundedCornerShape(16.dp))
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = s.gameOverTitle,
+                    color = Color(0xFFFF4D58),
+                    fontFamily = if (lang == GameLanguage.EN) GothicTitleFont else ArabicBodyFont,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "${s.caughtByPrefix} $caughtByName",
+                    color = BoneText,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center
+                )
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("retry_button")
+                ) {
+                    Text(s.tryAgain, fontFamily = ArabicBodyFont, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
-                    onClick = onMainMenu,
-                    modifier = Modifier.weight(1f).height(48.dp)
+                    onClick = onTitle,
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
                 ) {
-                    Text("القائمة الرئيسية", color = PaleBone)
+                    Text(s.returnTitle, color = AntiqueGold, fontFamily = ArabicBodyFont)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EndingVictoryOverlay(
+    lang: GameLanguage,
+    ending: EscapeEndingKind,
+    completedEndings: Set<EscapeEndingKind>,
+    onPlayAgain: () -> Unit,
+    onTitle: () -> Unit
+) {
+    val s = GameStrings.of(lang)
+    val isMountain = ending == EscapeEndingKind.MOUNTAIN
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xE8080D14)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 480.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(PanelDark)
+                    .border(2.dp, AntiqueGold, RoundedCornerShape(18.dp))
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "${GameWorldLocalization.escapeEndingTitle(lang, ending)} — ${s.victoryTitle}",
+                    color = Color(0xFF83F2B0),
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = if (isMountain) s.mountainEscapeDesc else s.mineEscapeDesc,
+                    color = BoneText,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "${s.endingsUnlocked}: ${completedEndings.size}/2",
+                    color = AntiqueGold,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Button(
+                    onClick = onPlayAgain,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF285943)),
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("replay_other_ending_button")
+                ) {
+                    Text(
+                        text = s.playAgain,
+                        fontFamily = ArabicBodyFont,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                OutlinedButton(
+                    onClick = onTitle,
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text(s.returnTitle, color = AntiqueGold, fontFamily = ArabicBodyFont)
                 }
             }
         }

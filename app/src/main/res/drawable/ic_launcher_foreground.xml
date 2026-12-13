@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/nosferatu_icon_fg_1796981844051"
+        android:drawable="@drawable/nosferatu_ps1_black_icon_1797166725646"
         android:gravity="center" />
 </layer-list>

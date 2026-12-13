@@ -1,9 +1,15 @@
 package com.example.game.render
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.opengl.GLES20
 import android.opengl.GLUtils
+import com.example.R
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -53,24 +59,61 @@ enum class TextureKind {
     STAINED_GLASS_WINDOW,
     MOONLIGHT_BEAM,
     BARREL_WOOD,
-    MOUNTAIN_ROCK
+    MOUNTAIN_ROCK,
+    LAB_TILE,
+    MINE_ROCK,
+    SAFE_METAL,
+    ALPHA2_SIGN_TEX,
+    COOK_APRON,
+    SCIENTIST_COAT,
+    GIANT_SKIN,
+    PRISON_WALL,
+    PALACE_WALLPAPER,
+    ROYAL_WALL,
+    KITCHEN_WALL,
+    LIBRARY_WALL
 }
 
 object Ps1Textures {
-    fun loadAllTextures(): Map<TextureKind, Int> {
+    fun loadAllTextures(context: Context? = null): Map<TextureKind, Int> {
         val map = mutableMapOf<TextureKind, Int>()
         TextureKind.entries.forEach { kind ->
-            val bmp = generateBitmap(kind)
+            val bmp = loadOrGenerateBitmap(context, kind)
             val isAlphaTex = kind == TextureKind.IRON_BARS ||
                 kind == TextureKind.SKY_CLOUDS ||
                 kind == TextureKind.MOONLIGHT_BEAM ||
                 kind == TextureKind.TORCH_FLAME
-            val clampEdges = kind == TextureKind.MOONLIGHT_BEAM || kind == TextureKind.STAINED_GLASS_WINDOW
+            val clampEdges = kind == TextureKind.MOONLIGHT_BEAM ||
+                kind == TextureKind.STAINED_GLASS_WINDOW ||
+                kind == TextureKind.SKYBOX_NIGHT
             val texId = uploadTexture(bmp, cutoutAlpha = isAlphaTex, clampToEdge = clampEdges)
             bmp.recycle()
             map[kind] = texId
         }
         return map
+    }
+
+    private fun loadOrGenerateBitmap(context: Context?, kind: TextureKind): Bitmap {
+        if (kind == TextureKind.SKYBOX_NIGHT && context != null) {
+            try {
+                val opts = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val decoded = BitmapFactory.decodeResource(
+                    context.resources,
+                    R.drawable.img_skybox_night_1797168480533,
+                    opts
+                )
+                if (decoded != null) {
+                    val scaled = Bitmap.createScaledBitmap(decoded, 1024, 512, true)
+                    if (scaled !== decoded) decoded.recycle()
+                    return scaled
+                }
+            } catch (_: Throwable) {
+                // Fall back to procedural starry night skybox if resource decode fails
+            }
+        }
+        return generateBitmap(kind)
     }
 
     private fun uploadTexture(bitmap: Bitmap, cutoutAlpha: Boolean, clampToEdge: Boolean): Int {
@@ -558,9 +601,197 @@ object Ps1Textures {
                             rgb(rBase - 4, rBase, rBase + 16)
                         }
                     }
+                    TextureKind.LAB_TILE -> {
+                        // Clinical aged Victorian asylum/mad-scientist greenish-slate laboratory tiles
+                        val gx = x % 48; val gy = y % 48
+                        val grout = gx < 3 || gy < 3
+                        val stain = (sin(x * 0.05 + y * 0.09) * 12 + cos(x * 0.13) * 6).toInt()
+                        if (grout) rgb(34, 42, 38)
+                        else rgb(78 + stain + n / 2, 102 + stain + n / 2, 90 + stain + n / 2)
+                    }
+                    TextureKind.MINE_ROCK -> {
+                        // Jagged dark iron-veined cavern rock for the Mine Tunnel & Stone Sealing Wall
+                        val strata = (sin(y * 0.14 + sin(x * 0.05) * 3.0) * 16).toInt()
+                        val crack = ((x * 7 + y * 13) % 89 < 2) || ((x * 11 - y * 5 + 512) % 97 < 2)
+                        val oreGlint = ((x * 17 + y * 29) % 211 == 0)
+                        when {
+                            oreGlint -> rgb(148, 134, 96)
+                            crack -> rgb(26, 23, 24)
+                            else -> rgb(66 + strata + n, 60 + strata + n, 56 + strata + n)
+                        }
+                    }
+                    TextureKind.SAFE_METAL -> {
+                        // Heavy brushed steel safe door with brass combination dial & riveted frame
+                        val border = x < 18 || x > 238 || y < 18 || y > 238
+                        val rivet = border && (x % 28 in 8..13) && (y % 28 in 8..13)
+                        val dx = x - 128f; val dy = y - 124f
+                        val dist = sqrt(dx * dx + dy * dy)
+                        val dialRing = dist in 24f..34f
+                        val dialCore = dist < 16f
+                        val brush = (sin(y * 0.35) * 6).toInt()
+                        when {
+                            rivet -> rgb(142, 146, 152)
+                            dialRing -> rgb(192, 162, 74)
+                            dialCore -> rgb(44, 46, 52)
+                            border -> rgb(48 + brush, 52 + brush, 58 + brush)
+                            else -> rgb(74 + brush + n / 2, 80 + brush + n / 2, 88 + brush + n / 2)
+                        }
+                    }
+                    TextureKind.ALPHA2_SIGN_TEX -> {
+                        // Dark weathered gothic oak signboard base (text drawn cleanly via Canvas below!)
+                        val border = x < 14 || x > 242 || y < 14 || y > 242
+                        val stripe = ((x + y) / 20) % 2 == 0
+                        val grain = (sin(y * 0.20 + sin(x * 0.04) * 2.0) * 8).toInt()
+                        when {
+                            border && stripe -> rgb(196, 146, 36)
+                            border -> rgb(34, 24, 20)
+                            else -> rgb(56 + grain + n / 2, 36 + grain / 2, 26 + grain / 3)
+                        }
+                    }
+                    TextureKind.COOK_APRON -> {
+                        // Stained ivory butcher/chef linen apron with faint dark crimson smudges
+                        val weave = ((x / 4 + y / 4) % 2) * 5
+                        val smudge = (sin(x * 0.06 + y * 0.07) * cos(x * 0.04 - y * 0.09))
+                        if (smudge > 0.62) rgb(128 + n, 48 + n / 2, 46 + n / 2)
+                        else rgb(214 - weave + n / 2, 204 - weave + n / 2, 188 - weave + n / 2)
+                    }
+                    TextureKind.SCIENTIST_COAT -> {
+                        // Aged pale-sage Victorian laboratory coat with buttoned lapel seam
+                        val seam = x in 124..132
+                        val weave = (sin(y * 0.25) * 4).toInt()
+                        if (seam) rgb(92, 102, 94)
+                        else rgb(186 + weave + n / 2, 198 + weave + n / 2, 184 + weave + n / 2)
+                    }
+                    TextureKind.GIANT_SKIN -> {
+                        // Pale rocky subterranean flesh with dark bandage strips & scarred veins
+                        val band = y in 62..82 || y in 164..186
+                        val bump = (sin(x * 0.10 + y * 0.12) * 14 + cos(x * 0.19 - y * 0.08) * 8).toInt()
+                        if (band) rgb(126 + n, 118 + n, 102 + n)
+                        else rgb(118 + bump + n, 114 + bump + n, 108 + bump + n)
+                    }
+                    TextureKind.PRISON_WALL -> {
+                        // Cold damp basement dungeon blocks with deep soot mortar & iron rust drips
+                        val row = y / 42
+                        val off = if (row % 2 == 0) 0 else 56
+                        val bx = (x + off) % 112
+                        val by = y % 42
+                        val mortar = bx < 5 || by < 5
+                        val topEdge = by in 5..8 && !mortar
+                        val botShadow = by >= 38 && !mortar
+                        val damp = (sin(x * 0.06 + y * 0.04) * 12 + cos(x * 0.11 - y * 0.09) * 8).toInt()
+                        val rustStreak = (x % 73 in 12..15) && y > 90 && (sin(y * 0.05) > -0.3)
+                        when {
+                            mortar -> rgb(24 + n / 2, 26 + n / 2, 30 + n / 2)
+                            rustStreak -> rgb(66 + n, 46 + n / 2, 38 + n / 2)
+                            topEdge -> rgb(84 + damp + n, 88 + damp + n, 94 + damp + n)
+                            botShadow -> rgb(42 + damp / 2, 45 + damp / 2, 50 + damp / 2)
+                            else -> rgb(62 + damp + n, 66 + damp + n, 72 + damp + n)
+                        }
+                    }
+                    TextureKind.PALACE_WALLPAPER -> {
+                        // Main Floor Gothic Victorian: dark carved wood wainscoting below + burgundy damask wallpaper above
+                        when {
+                            y < 14 -> {
+                                // Crown cornice dark oak molding
+                                val bevel = if (y in 4..7) 16 else 0
+                                rgb(48 + bevel + n / 2, 32 + bevel / 2 + n / 2, 24 + n / 2)
+                            }
+                            y in 156..166 -> {
+                                // Carved chair rail with antique brass trim line
+                                if (y in 160..162) rgb(146 + n, 116 + n, 58 + n)
+                                else rgb(52 + n / 2, 34 + n / 2, 24 + n / 2)
+                            }
+                            y > 166 -> {
+                                // Lower dark oak wainscoting panels
+                                val px = x % 64
+                                val py = y - 166
+                                val frame = px in 6..9 || px in 54..57 || py in 8..11 || py in 76..79
+                                val grain = (sin(x * 0.16 + y * 0.03) * 6).toInt()
+                                if (frame) rgb(34 + n / 2, 22 + n / 2, 16 + n / 2)
+                                else rgb(58 + grain + n / 2, 38 + grain / 2 + n / 2, 27 + grain / 3 + n / 2)
+                            }
+                            else -> {
+                                // Upper burgundy-obsidian gothic damask brocade wallpaper
+                                val stripe = ((x / 16) % 2) * 10
+                                val dx = ((x % 32) - 16)
+                                val dy = ((y % 32) - 16)
+                                val motif = (abs(dx) + abs(dy) in 7..10) || (dx * dx + dy * dy < 14)
+                                val age = (sin(x * 0.05 + y * 0.07) * 8).toInt()
+                                if (motif) rgb(88 + stripe + age + n / 2, 30 + age / 2, 36 + age / 2)
+                                else rgb(58 + stripe + age + n / 2, 22 + age / 3, 28 + age / 3)
+                            }
+                        }
+                    }
+                    TextureKind.ROYAL_WALL -> {
+                        // Kings' Floor opulent ebony-crimson paneled walls with ornate gold-leaf moldings
+                        val px = x % 85
+                        val goldTrim = y in 12..16 || y in 168..172 || y in 236..240 ||
+                            (y in 24..160 && (px in 8..10 || px in 74..76))
+                        val archCenter = abs(px - 42)
+                        val gothicArch = y in 28..74 && abs((archCenter * archCenter) / 14 + (y - 28) - 44) < 3
+                        val velvet = (sin(x * 0.08) * 6 + cos(y * 0.09) * 6).toInt()
+                        when {
+                            goldTrim || gothicArch -> rgb(182 + n, 146 + n, 68 + n)
+                            y > 172 -> {
+                                // Dark veined marble royal dado baseboard
+                                val vein = if ((x * 3 + y * 5) % 41 < 2) 22 else 0
+                                rgb(38 + vein + n / 2, 34 + vein + n / 2, 42 + vein + n / 2)
+                            }
+                            px in 11..73 && y in 24..160 -> rgb(74 + velvet + n / 2, 22 + velvet / 3, 28 + velvet / 3)
+                            else -> rgb(36 + n / 2, 24 + n / 2, 28 + n / 2)
+                        }
+                    }
+                    TextureKind.KITCHEN_WALL -> {
+                        // Vintage glazed ceramic kitchen & bathroom subway tiles with aged grout & warm dado
+                        if (y > 192) {
+                            val grain = (sin(y * 0.14) * 5).toInt()
+                            rgb(62 + grain + n / 2, 56 + grain + n / 2, 50 + grain + n / 2)
+                        } else {
+                            val row = y / 24
+                            val tx = (x + (row % 2) * 24) % 48
+                            val ty = y % 24
+                            val grout = tx < 3 || ty < 3
+                            val gloss = if (ty in 4..7 && !grout) 14 else 0
+                            val patina = (sin(x * 0.04 + y * 0.05) * 9).toInt()
+                            if (grout) rgb(52 + n / 2, 50 + n / 2, 46 + n / 2)
+                            else rgb(148 + gloss + patina + n / 2, 142 + gloss + patina + n / 2, 128 + gloss + patina + n / 2)
+                        }
+                    }
+                    TextureKind.LIBRARY_WALL -> {
+                        // Mahogany recessed library study wall with dark carved pilasters & antique green felt inlay
+                        val px = x % 64
+                        val pilaster = px < 10 || px > 54
+                        val molding = y < 16 || y > 224 || y in 176..184
+                        val goldLine = y == 16 || y == 178 || y == 224
+                        val grain = (sin(y * 0.12 + x * 0.04) * 7).toInt()
+                        when {
+                            goldLine -> rgb(164 + n, 132 + n, 62 + n)
+                            pilaster || molding -> rgb(56 + grain + n / 2, 34 + grain / 2, 22 + grain / 3)
+                            y > 184 -> rgb(44 + grain + n / 2, 28 + grain / 2, 18 + grain / 3)
+                            else -> rgb(32 + grain / 2 + n / 2, 54 + grain / 2 + n / 2, 42 + grain / 2 + n / 2)
+                        }
+                    }
                 }
                 bmp.setPixel(x, y, color)
             }
+        }
+
+        if (kind == TextureKind.ALPHA2_SIGN_TEX) {
+            val canvas = Canvas(bmp)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(245, 212, 128)
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.SERIF
+            }
+            paint.textSize = 26f
+            canvas.drawText("COMING SOON", 128f, 96f, paint)
+            paint.textSize = 44f
+            paint.typeface = Typeface.DEFAULT_BOLD
+            paint.color = Color.rgb(255, 112, 92)
+            canvas.drawText("ALPHA 2", 128f, 158f, paint)
+            paint.textSize = 22f
+            paint.color = Color.rgb(218, 206, 186)
+            canvas.drawText("SEALED", 128f, 208f, paint)
         }
         return bmp
     }

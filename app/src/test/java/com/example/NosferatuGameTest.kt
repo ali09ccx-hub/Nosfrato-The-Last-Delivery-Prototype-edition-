@@ -2,475 +2,664 @@ package com.example
 
 import com.example.game.ai.EnemyAiEngine
 import com.example.game.ai.GridPathfinder
+import com.example.game.i18n.GameStrings
+import com.example.game.i18n.GameWorldLocalization
+import com.example.game.i18n.ToastKey
 import com.example.game.model.DifficultyLevel
 import com.example.game.model.DoorId
 import com.example.game.model.EnemyAiState
 import com.example.game.model.EnemyType
+import com.example.game.model.FloorLevel
+import com.example.game.model.FloorWaypoint
 import com.example.game.model.FurnitureKind
+import com.example.game.model.GameLanguage
+import com.example.game.model.GraphicsQuality
 import com.example.game.model.ItemId
-import com.example.game.model.MAX_INVENTORY_SIZE
 import com.example.game.model.NoiseEvent
 import com.example.game.model.PlayerState
 import com.example.game.model.PuzzleProgress
-import com.example.game.world.EscapeRouteRegistry
-import com.example.game.world.EscapeRouteType
+import com.example.game.world.EscapeEndingKind
 import com.example.game.world.ManorMap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.ArrayDeque
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 class NosferatuGameTest {
 
     @Test
-    fun `map grid dimensions are exact and consistent`() {
-        assertEquals(ManorMap.MAP_HEIGHT, ManorMap.GRID.size)
-        ManorMap.GRID.forEachIndexed { idx, row ->
-            assertEquals("Row $idx length mismatch", ManorMap.MAP_WIDTH, row.length)
+    fun allThreeFloorsDoorsMatchGridMarkersExactly() {
+        val doors = ManorMap.initialDoors()
+        for (door in doors) {
+            val ch = ManorMap.tileAt(door.floor, door.gridX, door.gridZ)
+            assertTrue(
+                "Door ${door.id} at (${door.floor}, ${door.gridX}, ${door.gridZ}) must sit on 'D' or 'G', found '$ch'",
+                ch == 'D' || ch == 'G'
+            )
         }
-        assertEquals(3, ManorMap.DINING_ROOMS.size)
-        assertTrue(ManorMap.CHANDELIERS.size >= 14)
-        assertTrue(ManorMap.BARRELS.size >= 20)
-        assertTrue(ManorMap.PALACE_WINDOWS.size >= 15)
-        assertTrue(ManorMap.TORCH_LIGHTS.size >= 15)
-    }
-
-    @Test
-    fun `all rooms items furniture and both escape exits are reachable from starting cell`() {
-        val doorsUnlocked = ManorMap.initialDoors().map { it.copy(isLocked = false, isOpen = true, openProgress = 1f) }
-        val visited = mutableSetOf<Pair<Int, Int>>()
-        val queue = ArrayDeque<Pair<Int, Int>>()
-        val start = ManorMap.PLAYER_SPAWN_TILE
-        queue.add(start)
-        visited.add(start)
-
-        val dirs = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
-        while (queue.isNotEmpty()) {
-            val (tx, tz) = queue.removeFirst()
-            for ((dx, dz) in dirs) {
-                val nx = tx + dx
-                val nz = tz + dz
-                if (nx in 0 until ManorMap.MAP_WIDTH && nz in 0 until ManorMap.MAP_HEIGHT && (nx to nz) !in visited) {
-                    val ch = ManorMap.tileAt(nx, nz)
-                    if (!ManorMap.isSolidStaticTile(ch)) {
-                        visited.add(nx to nz)
-                        queue.add(nx to nz)
+        val doorCoords = doors.map { Triple(it.floor, it.gridX, it.gridZ) }.toSet()
+        for (f in 0 until ManorMap.FLOOR_COUNT) {
+            for (z in 0 until ManorMap.MAP_HEIGHT) {
+                for (x in 0 until ManorMap.MAP_WIDTH) {
+                    val ch = ManorMap.tileAt(f, x, z)
+                    if (ch == 'D' || ch == 'G') {
+                        assertTrue(
+                            "Grid marker '$ch' at ($f, $x, $z) has no DoorState entry",
+                            Triple(f, x, z) in doorCoords
+                        )
                     }
                 }
             }
         }
+    }
 
-        for (item in ManorMap.initialWorldItems()) {
-            val tile = ManorMap.worldToTile(item.worldX, item.worldZ)
-            assertTrue("Item ${item.uid} at $tile must be reachable", tile in visited)
+    @Test
+    fun blockedAlpha2StaircaseIsStrictlyImpassable() {
+        val doors = ManorMap.initialDoors()
+        val (bx, bz) = ManorMap.tileCenter(14, 13)
+        assertFalse(
+            "Blocked Alpha 2 staircase tile ('X') must never be walkable",
+            ManorMap.isWalkable(2, bx, bz, 0.25f, doors)
+        )
+        assertFalse(
+            "Pathfinder must never allow routing onto Alpha 2 ('X') tiles",
+            GridPathfinder.isTilePassable(2, 14, 13, doors, PuzzleProgress(), canOpenUnlockedDoors = true, mineZoneOnly = false)
+        )
+    }
+
+    @Test
+    fun bothIndependentEndingsAreCompletelyReachableFromCell1() {
+        var doors = ManorMap.initialDoors()
+        var puzzle = PuzzleProgress()
+        val items = ManorMap.initialWorldItems()
+        val furniture = ManorMap.initialFurniture()
+        val ownedItems = mutableSetOf<ItemId>()
+
+        fun reachableTiles(): Set<FloorWaypoint> {
+            val start = FloorWaypoint(ManorMap.PLAYER_SPAWN_FLOOR, ManorMap.PLAYER_SPAWN_TILE.first, ManorMap.PLAYER_SPAWN_TILE.second)
+            val visited = HashSet<FloorWaypoint>()
+            val queue = ArrayDeque<FloorWaypoint>()
+            visited.add(start)
+            queue.add(start)
+
+            val cardinals = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+            while (queue.isNotEmpty()) {
+                val cur = queue.removeFirst()
+                for ((dx, dz) in cardinals) {
+                    val nx = cur.tx + dx
+                    val nz = cur.tz + dz
+                    if (GridPathfinder.isTilePassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors = true, mineZoneOnly = false)) {
+                        val next = FloorWaypoint(cur.floor, nx, nz)
+                        if (visited.add(next)) queue.add(next)
+                    }
+                }
+                // Walkable Staircase A & B transitions
+                if (cur.tx in 14..15) {
+                    val stairLinks = listOfNotNull(
+                        if (cur.floor == 0 && cur.tz == 13) FloorWaypoint(1, cur.tx, 12) else null,
+                        if (cur.floor == 1 && cur.tz == 15) FloorWaypoint(0, cur.tx, 16) else null,
+                        if (cur.floor == 1 && cur.tz == 20) FloorWaypoint(2, cur.tx, 21) else null,
+                        if (cur.floor == 2 && cur.tz == 18) FloorWaypoint(1, cur.tx, 17) else null
+                    )
+                    for (link in stairLinks) {
+                        if (visited.add(link)) queue.add(link)
+                    }
+                }
+            }
+            return visited
         }
-        for (enemy in ManorMap.initialEnemies()) {
-            assertTrue("${enemy.id} spawn must be walkable", ManorMap.isWalkable(enemy.x, enemy.z, 0.34f, doorsUnlocked))
-            for (wp in enemy.waypoints) {
-                val tile = ManorMap.worldToTile(wp.first, wp.second)
-                assertTrue("${enemy.id} waypoint $tile must be reachable", tile in visited)
-                assertTrue("${enemy.id} waypoint $tile must be walkable", ManorMap.isWalkable(wp.first, wp.second, 0.34f, doorsUnlocked))
+
+        // Fixed-point progression simulation: collect every reachable item/safe & unlock every reachable door/mechanism!
+        var progressed = true
+        while (progressed) {
+            progressed = false
+            val reach = reachableTiles()
+
+            // Collect free items and items inside reachable containers (if unlocked or key owned)
+            for (item in items) {
+                if (item.itemId in ownedItems) continue
+                val (itx, itz) = ManorMap.worldToTile(item.worldX, item.worldZ)
+                val furn = item.containerFurnitureId?.let { cid -> furniture.firstOrNull { it.id == cid } }
+                val canOpenFurn = furn == null || furn.requiredItem == null || furn.requiredItem in ownedItems
+                if (canOpenFurn && FloorWaypoint(item.floor, itx, itz) in reach) {
+                    ownedItems += item.itemId
+                    if (furn?.id == "safe_manager_office") puzzle = puzzle.copy(safeOpened = true)
+                    progressed = true
+                }
+            }
+
+            // Unlock any door adjacent to a reachable tile if we hold its required key/tool
+            val updatedDoors = doors.map { d ->
+                val adjReachable = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (dx, dz) ->
+                    FloorWaypoint(d.floor, d.gridX + dx, d.gridZ + dz) in reach
+                }
+                if (!adjReachable) return@map d
+                if (d.isMountainGate && d.isLocked) {
+                    if (ItemId.MECHANICAL_HANDLE in ownedItems && ItemId.ROAD_KEY in ownedItems && ItemId.MOUNTAIN_GATE_KEY in ownedItems) {
+                        puzzle = puzzle.copy(mountainHandleInstalled = true, mountainRoadUnlocked = true, mountainGateUnlocked = true)
+                        progressed = true
+                        d.copy(isLocked = false, isOpen = true)
+                    } else d
+                } else if ((d.isLocked || d.isMetalBarred) && (d.requiredKey == null || d.requiredKey in ownedItems)) {
+                    progressed = true
+                    d.copy(isLocked = false, isMetalBarred = false, isOpen = true)
+                } else d
+            }
+            doors = updatedDoors
+
+            // Minecart & Stone Wall progression inside Mine Tunnel
+            val cartAdj = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (dx, dz) ->
+                FloorWaypoint(0, ManorMap.MINECART_TILE.first + dx, ManorMap.MINECART_TILE.second + dz) in reach
+            }
+            if (!puzzle.minecartMoved && cartAdj && ItemId.MINECART_HANDLE in ownedItems) {
+                puzzle = puzzle.copy(minecartMoved = true)
+                progressed = true
+            }
+            val wallAdj = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (dx, dz) ->
+                FloorWaypoint(0, ManorMap.MINE_WALL_TILE.first + dx, ManorMap.MINE_WALL_TILE.second + dz) in reach
+            }
+            if (!puzzle.mineWallBreached && wallAdj && ItemId.BLAST_CHARGE in ownedItems && ItemId.DETONATOR_TRIGGER in ownedItems) {
+                puzzle = puzzle.copy(blastChargePlaced = true, mineWallBreached = true)
+                progressed = true
             }
         }
-        assertTrue("Back escape exit ${ManorMap.BACK_GATE_EXIT_TILE} must be reachable", ManorMap.BACK_GATE_EXIT_TILE in visited)
-        val trainTile = ManorMap.worldToTile(ManorMap.TRAIN_CONSOLE_POS.first, ManorMap.TRAIN_CONSOLE_POS.second)
-        assertTrue("Underground train console at $trainTile must be reachable", trainTile in visited)
+
+        val finalReach = reachableTiles()
+
+        // Verify ALL 3 floors + Ending 1 (Mountain Gate) + Ending 2 (Mine Canyon Exit) are reached!
+        assertTrue("Ending 1 (Mountain Exit Gate at Floor 1, 14, 0) must be reachable", FloorWaypoint(1, 14, 0) in finalReach)
+        assertTrue("Ending 2 (Mine Canyon Exit at Floor 0, 2, 0) must be reachable", FloorWaypoint(0, 2, 0) in finalReach)
+        assertTrue("Kings' Floor (Floor 2) must be reachable via Staircase B", FloorWaypoint(2, 14, 10) in finalReach)
+        assertTrue("Mad Scientist Lab (Floor 0) must be reachable", FloorWaypoint(0, 25, 4) in finalReach)
     }
 
     @Test
-    fun `line of sight is blocked by closed cell door and walls`() {
-        val doors = ManorMap.initialDoors()
-        val (inCellX, inCellZ) = ManorMap.tileCenter(3, 25)
-        val (corridorX, corridorZ) = ManorMap.tileCenter(8, 25)
-        assertFalse(ManorMap.hasLineOfSight(corridorX, corridorZ, inCellX, inCellZ, doors))
+    fun fatCookHasWeakHearingAndIgnoresQuietWalkingNoise() {
+        val cook = ManorMap.initialEnemies().first { it.type == EnemyType.FAT_COOK }
+        val (px, pz) = ManorMap.tileCenter(15, 10) // Out of sight
+        val player = PlayerState(floor = 2, x = px, z = pz)
+        val quietWalkNoise = NoiseEvent(floor = 2, x = cook.x + 2.0f, z = cook.z, radius = 9.0f, loudness = 0.30f)
 
-        val openDoors = doors.map {
-            if (it.id == DoorId.CELL_DOOR) it.copy(isLocked = false, isOpen = true, openProgress = 1f) else it
-        }
-        assertTrue(ManorMap.hasLineOfSight(corridorX, corridorZ, inCellX, inCellZ, openDoors))
-    }
-
-    @Test
-    fun `skeleton decoy distraction and 2-shove 7-second knockdown limit work accurately`() {
-        val doors = ManorMap.initialDoors()
-        val enemies = ManorMap.initialEnemies()
-        val bats = ManorMap.initialBatSwarms()
-        val (px, pz) = ManorMap.tileCenter(12, 20)
-        val player = PlayerState(x = px, y = 1.62f, z = pz, yaw = 0f, pitch = 0f, stamina = 80f, shovesRemaining = 2)
-
-        val sk = enemies.first { it.type == EnemyType.SKELETON }
-        val decoy = NoiseEvent(sk.x + 2.0f, sk.z, radius = 12f, isDecoy = true)
-
-        val res = EnemyAiEngine.stepEnemies(
+        val res = EnemyAiEngine.update(
             dt = 0.05f,
-            enemies = enemies,
-            bats = bats,
-            player = player,
-            doors = doors,
-            noises = listOf(decoy),
-            hidingSpots = ManorMap.initialHidingSpots()
-        )
-        val updatedSk = res.enemies.first { it.id == sk.id }
-        assertEquals(EnemyAiState.INVESTIGATE, updatedSk.aiState)
-        assertTrue(updatedSk.distractedTimer > 0f)
-
-        // Close contact with shovesRemaining = 2 -> opens quick-time shove opportunity instead of instant catch or auto-shove
-        val closePlayer = player.copy(x = sk.x + 0.3f, z = sk.z, shovesRemaining = 2)
-        val shoveRes = EnemyAiEngine.stepEnemies(
-            dt = 0.05f,
-            enemies = listOf(sk),
-            bats = emptyList(),
-            player = closePlayer,
-            doors = doors,
-            noises = emptyList(),
-            hidingSpots = ManorMap.initialHidingSpots()
-        )
-        assertNull(shoveRes.caughtBy)
-        assertNotNull(shoveRes.shoveOpportunityEnemy)
-        assertEquals(sk.id, shoveRes.shoveOpportunityEnemy?.id)
-
-        // Pressing the quick-time shove button knocks the enemy down for 7 seconds
-        val stunnedSk = EnemyAiEngine.executeShoveKnockdown(shoveRes.shoveOpportunityEnemy!!, closePlayer, doors)
-        assertEquals(EnemyAiState.STUNNED, stunnedSk.aiState)
-        assertEquals(EnemyAiEngine.SHOVE_KNOCKDOWN_SECONDS, stunnedSk.stunTimer, 0.01f)
-
-        // Close contact with shovesRemaining = 0 -> immediate capture
-        val exhaustedPlayer = closePlayer.copy(shovesRemaining = 0)
-        val caughtRes = EnemyAiEngine.stepEnemies(
-            dt = 0.05f,
-            enemies = listOf(sk),
-            bats = emptyList(),
-            player = exhaustedPlayer,
-            doors = doors,
-            noises = emptyList(),
-            hidingSpots = ManorMap.initialHidingSpots()
-        )
-        assertNotNull(caughtRes.caughtBy)
-        assertNull(caughtRes.shoveOpportunityEnemy)
-    }
-
-    @Test
-    fun `enemy witnessing player enter wardrobe marches to it and forces capture`() {
-        val doors = ManorMap.initialDoors()
-        val spot = ManorMap.initialHidingSpots().first { it.id == "hide_basement" }
-        val nos = ManorMap.initialEnemies().first { it.type == EnemyType.NOSFERATU }.copy(
-            x = spot.exitX + 0.4f,
-            z = spot.exitZ,
-            investigatingHideSpotId = spot.id
-        )
-        val hidingPlayer = PlayerState(
-            x = spot.worldX,
-            y = 1.62f,
-            z = spot.worldZ,
-            yaw = spot.lookYaw,
-            pitch = 0f,
-            isHiding = true,
-            hidingSpotId = spot.id,
-            spawnGraceTimer = 0f
-        )
-
-        val res = EnemyAiEngine.stepEnemies(
-            dt = 0.05f,
-            enemies = listOf(nos),
-            bats = emptyList(),
-            player = hidingPlayer,
-            doors = doors,
-            noises = emptyList(),
-            hidingSpots = ManorMap.initialHidingSpots()
-        )
-        assertEquals(spot.id, res.forcedOpenHideSpotId)
-        assertNotNull(res.caughtBy)
-    }
-
-    @Test
-    fun `both escape endings back gate and underground train are completable`() {
-        val backGate = EscapeRouteRegistry.activeEscapeRoute()
-        assertEquals(EscapeRouteType.BACK_GATE, backGate.routeType)
-        assertFalse(backGate.isReadyToEscape(PuzzleProgress()))
-
-        val completeBackGate = PuzzleProgress(
-            cellUnlocked = true,
-            storageUnlocked = true,
-            panelCoverRemoved = true,
-            powerRestored = true,
-            wiresCut = true,
-            leverInstalled = true,
-            backGateUnlocked = true
-        )
-        assertTrue(backGate.isReadyToEscape(completeBackGate))
-
-        val trainRoute = EscapeRouteRegistry.trainEscapeRoute()
-        assertTrue(trainRoute.routeType.isImplementedInCurrentVersion)
-        assertFalse(trainRoute.isReadyToEscape(completeBackGate))
-
-        val completeTrain = PuzzleProgress(
-            cellUnlocked = true,
-            storageUnlocked = true,
-            panelCoverRemoved = true,
-            powerRestored = true,
-            tunnelUnlocked = true,
-            trainActivated = true
-        )
-        assertTrue(trainRoute.isReadyToEscape(completeTrain))
-    }
-
-    @Test
-    fun `grid pathfinder routes through unlocked doorway between rooms`() {
-        val doors = ManorMap.initialDoors()
-        val (fromX, fromZ) = ManorMap.tileCenter(16, 12)
-        val (toX, toZ) = ManorMap.tileCenter(16, 15)
-        val (nextX, nextZ) = GridPathfinder.nextWaypointToward(
-            fromX, fromZ, toX, toZ, doors, canOpenUnlockedDoors = true
-        )
-        assertTrue(ManorMap.isWalkable(nextX, nextZ, 0.34f, doors, allowClosedDoors = true))
-    }
-
-    @Test
-    fun `only 2 skeletons exist enemies spawn far from cell and chase speed matches player`() {
-        val (cellX, cellZ) = ManorMap.tileCenter(ManorMap.PLAYER_SPAWN_TILE.first, ManorMap.PLAYER_SPAWN_TILE.second)
-        val enemies = ManorMap.initialEnemies()
-        val skeletonCount = enemies.count { it.type == EnemyType.SKELETON }
-        assertEquals(2, skeletonCount)
-
-        for (enemy in enemies) {
-            val dist = kotlin.math.hypot(enemy.x - cellX, enemy.z - cellZ)
-            assertTrue("${enemy.id} must spawn >= 40m from starting cell (was $dist)", dist >= 40f)
-            assertTrue("${enemy.id} chase speed (${enemy.speedChase}) must not exceed player walk (3.45f)", enemy.speedChase <= 3.45f)
-        }
-
-        val nos = enemies.first { it.type == EnemyType.NOSFERATU }
-        val gracePlayer = PlayerState(
-            x = nos.x,
-            y = 1.62f,
-            z = nos.z - 1.0f,
-            yaw = 0f,
-            pitch = 0f,
-            spawnGraceTimer = 5.0f
-        )
-        val res = EnemyAiEngine.stepEnemies(
-            dt = 0.05f,
-            enemies = listOf(nos),
-            bats = emptyList(),
-            player = gracePlayer,
-            doors = ManorMap.initialDoors(),
-            noises = listOf(NoiseEvent(gracePlayer.x, gracePlayer.z, 12f)),
-            hidingSpots = ManorMap.initialHidingSpots(),
-            cellUnlocked = false,
-            difficulty = DifficultyLevel.NORMAL
-        )
-        assertNull(res.caughtBy)
-        assertEquals(EnemyAiState.PATROL, res.enemies.first().aiState)
-    }
-
-    @Test
-    fun `floor traps are placed on walkable floors and decoy noise attracts nosferatu`() {
-        val doors = ManorMap.initialDoors().map { it.copy(isLocked = false, isOpen = true, openProgress = 1f) }
-        val traps = ManorMap.initialFloorTraps()
-        assertTrue(traps.size >= 10)
-        for (trap in traps) {
-            assertTrue("Trap ${trap.id} must be walkable", ManorMap.isWalkable(trap.x, trap.z, 0.3f, doors))
-        }
-
-        val nos = ManorMap.initialEnemies().first { it.type == EnemyType.NOSFERATU }
-        val (cellX, cellZ) = ManorMap.tileCenter(3, 25)
-        val player = PlayerState(x = cellX, y = 1.62f, z = cellZ, yaw = 0f, pitch = 0f)
-        val decoy = NoiseEvent(nos.x - 4.0f, nos.z, radius = 24f, isDecoy = true)
-
-        val res = EnemyAiEngine.stepEnemies(
-            dt = 0.05f,
-            enemies = listOf(nos),
-            bats = emptyList(),
+            enemies = listOf(cook),
+            batSwarms = emptyList(),
             player = player,
             doors = ManorMap.initialDoors(),
-            noises = listOf(decoy),
-            hidingSpots = ManorMap.initialHidingSpots(),
-            cellUnlocked = true,
-            difficulty = DifficultyLevel.EASY
+            puzzle = PuzzleProgress(),
+            noises = listOf(quietWalkNoise),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
         )
-        val updated = res.enemies.first()
-        assertEquals(EnemyAiState.HEARD_SOUND, updated.aiState)
-        assertEquals(decoy.x, updated.targetX, 0.01f)
+        assertEquals(
+            "Fat Cook must ignore quiet walking sound (loudness 0.30 < threshold 0.68)",
+            EnemyAiState.PATROL,
+            res.enemies.first().aiState
+        )
     }
 
     @Test
-    fun `enemy detection turns head toward player sets alertLevel and reports detectedByType`() {
-        val doors = ManorMap.initialDoors()
-        val nos = ManorMap.initialEnemies().first { it.type == EnemyType.NOSFERATU }
-        val (nx, nz) = ManorMap.tileCenter(16, 2)
-        val (px, pz) = ManorMap.tileCenter(15, 4)
-        val alignedNos = nos.copy(x = nx, z = nz, yaw = kotlin.math.PI.toFloat())
-        val player = PlayerState(
-            x = px,
-            y = 1.62f,
-            z = pz,
-            yaw = 0f,
-            pitch = 0f,
-            spawnGraceTimer = 0f
-        )
+    fun madScientistStaysPassiveUntilProvoked() {
+        val scientist = ManorMap.initialEnemies().first { it.type == EnemyType.MAD_SCIENTIST }
+        // Player standing quietly in Basement corridor outside Lab -> Scientist remains PASSIVE_WORK!
+        val (outX, outZ) = ManorMap.tileCenter(18, 7)
+        val playerOutside = PlayerState(floor = 0, x = outX, z = outZ)
 
-        val res = EnemyAiEngine.stepEnemies(
-            dt = 0.08f,
-            enemies = listOf(alignedNos),
-            bats = emptyList(),
-            player = player,
-            doors = doors,
+        val passiveRes = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = listOf(scientist),
+            batSwarms = emptyList(),
+            player = playerOutside,
+            doors = ManorMap.initialDoors(),
+            puzzle = PuzzleProgress(),
             noises = emptyList(),
-            hidingSpots = ManorMap.initialHidingSpots(),
-            cellUnlocked = true,
-            difficulty = DifficultyLevel.NORMAL
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
+        )
+        assertFalse("Mad Scientist must not be provoked by passive passerby", passiveRes.enemies.first().isProvoked)
+        assertEquals(EnemyAiState.PASSIVE_WORK, passiveRes.enemies.first().aiState)
+
+        // Now player disturbs his lab apparatus (provokeScientistSignal = true) -> immediately attacks!
+        val provokedRes = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = passiveRes.enemies,
+            batSwarms = emptyList(),
+            player = playerOutside,
+            doors = ManorMap.initialDoors(),
+            puzzle = PuzzleProgress(),
+            noises = emptyList(),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = true
+        )
+        assertTrue("Mad Scientist must become provoked when lab is disturbed", provokedRes.enemies.first().isProvoked)
+        assertEquals(EnemyAiState.CHASE, provokedRes.enemies.first().aiState)
+    }
+
+    @Test
+    fun mineGiantIs100PercentBlindAndReactsStrictlyToSoundSource() {
+        val giant = ManorMap.initialEnemies().first { it.type == EnemyType.MINE_GIANT }
+            .copy(yaw = 0f)
+        // Crouched silent player standing 1.8m directly in front of Mine Giant (+Z) with ZERO noise!
+        val silentPlayer = PlayerState(
+            floor = 0,
+            x = giant.x,
+            z = giant.z + 1.8f,
+            isCrouching = true,
+            flashlightOn = true
         )
 
-        assertEquals(EnemyType.NOSFERATU, res.detectedByType)
-        assertTrue(res.chaseAlertTriggered)
-        val updated = res.enemies.first()
-        assertEquals(EnemyAiState.DETECTED, updated.aiState)
-        assertTrue("Alert level should rise on detection", updated.alertLevel > 0.1f)
-        assertTrue("Head yaw should turn toward off-axis player", kotlin.math.abs(updated.headYaw) > 0.02f)
-    }
-
-    @Test
-    fun `settings and capture cutscene models have valid defaults`() {
-        val settings = com.example.game.model.GameSettings()
-        assertEquals(1.0f, settings.lookSensitivity, 0.001f)
-        assertEquals(0.85f, settings.masterVolume, 0.001f)
-        assertEquals(com.example.game.model.GraphicsQuality.HIGH, settings.graphicsQuality)
-        assertTrue(settings.showObjectiveHint)
-
-        val cutscene = com.example.game.model.CaptureCutsceneState(
-            captorId = "nosferatu",
-            captorType = EnemyType.NOSFERATU,
-            captorNameAr = EnemyType.NOSFERATU.nameAr
+        val blindCheck = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = listOf(giant),
+            batSwarms = emptyList(),
+            player = silentPlayer,
+            doors = ManorMap.initialDoors(),
+            puzzle = PuzzleProgress(),
+            noises = emptyList(),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
         )
-        assertEquals(0f, cutscene.timer, 0.001f)
-        assertTrue(cutscene.duration >= 1.5f)
+        assertEquals(
+            "Mine Giant is 100% blind — must NEVER see a crouched silent player even with flashlight on!",
+            EnemyAiState.PATROL,
+            blindCheck.enemies.first().aiState
+        )
+
+        // Now emit a distraction sound at a DIFFERENT tile in the Mine (tile 8, 2)
+        val (noiseX, noiseZ) = ManorMap.tileCenter(8, 2)
+        val mineNoise = NoiseEvent(floor = 0, x = noiseX, z = noiseZ, radius = 19.0f, loudness = 0.85f)
+        val hearCheck = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = blindCheck.enemies,
+            batSwarms = emptyList(),
+            player = silentPlayer,
+            doors = ManorMap.initialDoors(),
+            puzzle = PuzzleProgress(),
+            noises = listOf(mineNoise),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
+        )
+        val updatedGiant = hearCheck.enemies.first()
+        assertEquals("Mine Giant must immediately investigate mine sound", EnemyAiState.INVESTIGATE, updatedGiant.aiState)
+        assertTrue("Mine Giant must target exact sound X origin, not player", abs(updatedGiant.targetX - noiseX) < 0.01f)
+        assertTrue("Mine Giant must target exact sound Z origin, not player", abs(updatedGiant.targetZ - noiseZ) < 0.01f)
+        assertNotEquals("Target must not cheat to silent player position", silentPlayer.z, updatedGiant.targetZ, 0.5f)
     }
 
     @Test
-    fun `sculpted head anchored limb and barrel meshes generate valid triangle buffers`() {
-        val builder = com.example.game.render.MeshBuilder()
-        builder.addSculptedHeadMesh(0.24f, 0.30f, 0.25f, pointedEars = true)
-        builder.addAnchoredLimb(0.42f, 0.06f, 0.045f, sides = 10)
-        builder.addGramophoneHorn(sides = 10)
-        builder.addBarrel(0f, 0f, 0.36f, 0.92f, sides = 12)
-        val mesh = builder.build()
+    fun batSwarmAmbushEmitsNoiseAlertingNearbyEnemy() {
+        val swarm = ManorMap.initialBatSwarms().first { it.id == "bats_kings_hall" }
+        val playerAtSwarm = PlayerState(floor = swarm.floor, x = swarm.homeX + 0.5f, z = swarm.homeZ)
+        val nearbySkel = ManorMap.initialEnemies().first { it.type == EnemyType.SKELETON_SECOND }
+            .copy(x = swarm.homeX - 4.0f, z = swarm.homeZ, yaw = PI.toFloat()) // Facing away so only hears bats!
 
-        assertTrue("Mesh must contain substantial sculpted vertices", mesh.vertexCount > 450)
-        assertEquals("Mesh vertices must form complete triangles", 0, mesh.vertexCount % 3)
+        val res = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = listOf(nearbySkel),
+            batSwarms = listOf(swarm),
+            player = playerAtSwarm,
+            doors = ManorMap.initialDoors(),
+            puzzle = PuzzleProgress(),
+            noises = emptyList(),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
+        )
+        assertTrue("Bat swarm must trigger ambush when player enters dark trigger zone", res.batAmbushTriggered)
+        assertTrue("Bat swarm must emit loud NoiseEvent", res.emittedBatNoises.isNotEmpty())
+        assertEquals(
+            "Nearby enemy must hear bat screech and investigate",
+            EnemyAiState.INVESTIGATE,
+            res.enemies.first().aiState
+        )
     }
 
     @Test
-    fun `expanded palace has 5-slot bag limit new tools wide enemy patrols and smart easy AI`() {
-        assertEquals(5, MAX_INVENTORY_SIZE)
-        val itemIds = ManorMap.initialWorldItems().map { it.itemId }.toSet()
-        assertTrue(ItemId.CROWBAR in itemIds)
-        assertTrue(ItemId.GUARD_KEY in itemIds)
-        assertTrue(ItemId.CRYPT_KEY in itemIds)
-        assertTrue(ItemId.LIBRARY_KEY in itemIds)
-        assertTrue(ManorMap.initialFurniture().any { it.kind == FurnitureKind.SEALED_CRATE })
+    fun nosferatuCanPathfindAcrossAllThreeFloorsViaStaircases() {
+        val doors = ManorMap.initialDoors().map { d ->
+            if (d.id == DoorId.CELL_1_DOOR) d.copy(isLocked = false, isOpen = true) else d
+        }
+        val path = GridPathfinder.findPath(
+            startFloor = 2, startX = 25, startZ = 14,
+            goalFloor = 0, goalX = 14, goalZ = 16,
+            doors = doors,
+            puzzle = PuzzleProgress(),
+            canChangeFloors = true,
+            canOpenUnlockedDoors = true
+        )
+        assertTrue("Nosferatu must find valid 3-floor path from Floor 2 down to Floor 0", path.isNotEmpty())
+        assertTrue("Path must pass through Floor 1", path.any { it.floor == 1 })
+        assertEquals("Path must arrive on Floor 0", 0, path.last().floor)
+    }
 
+    @Test
+    fun defenseRoomRedSafeAndWoodenTranquilizerGunAreConfiguredAndReachable() {
+        val doors = ManorMap.initialDoors()
+        assertTrue("Defense Room door must exist on Floor 2", doors.any { it.id == DoorId.DEFENSE_ROOM_DOOR && it.floor == 2 })
+
+        val redSafe = ManorMap.initialFurniture().firstOrNull { it.id == "safe_defense_red" }
+        assertTrue("Red Safe must exist on Floor 2 Defense Room", redSafe != null && redSafe.floor == 2)
+        assertEquals("Red Safe must require DEFENSE_KEY", ItemId.DEFENSE_KEY, redSafe?.requiredItem)
+
+        val gun = ManorMap.initialWorldItems().firstOrNull { it.itemId == ItemId.WOODEN_TRANQ_GUN }
+        assertTrue("Wooden Tranquilizer Gun must reside inside Red Safe", gun != null && gun.containerFurnitureId == "safe_defense_red")
+
+        val darts = ManorMap.initialWorldItems().filter { it.itemId == ItemId.WOODEN_DART }
+        assertTrue("Wooden tranquilizer darts must be abundantly placed (>= 12)", darts.size >= 12)
+    }
+
+    @Test
+    fun tranquilizerKnockoutTimersMatchAllFourDifficultiesExactly() {
+        assertEquals(120f, DifficultyLevel.EASY.tranquilizeDurationSec, 0.01f)
+        assertEquals(90f, DifficultyLevel.NORMAL.tranquilizeDurationSec, 0.01f)
+        assertEquals(45f, DifficultyLevel.HARD.tranquilizeDurationSec, 0.01f)
+        assertEquals(20f, DifficultyLevel.IMPOSSIBLE.tranquilizeDurationSec, 0.01f)
+
+        val nosf = ManorMap.initialEnemies().first { it.type == EnemyType.NOSFERATU }
+            .copy(aiState = EnemyAiState.TRANQUILIZED, tranquilizedTimer = 10f)
+        val adjacentPlayer = PlayerState(floor = nosf.floor, x = nosf.x + 0.4f, z = nosf.z, spawnGraceTimer = 0f)
+        val res = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = listOf(nosf),
+            batSwarms = emptyList(),
+            player = adjacentPlayer,
+            doors = ManorMap.initialDoors(),
+            puzzle = PuzzleProgress(),
+            noises = emptyList(),
+            difficulty = DifficultyLevel.HARD,
+            provokeScientistSignal = false
+        )
+        assertEquals("Tranquilized enemy must stay knocked out", EnemyAiState.TRANQUILIZED, res.enemies.first().aiState)
+        assertEquals("Tranquilized enemy must never catch player", null, res.caughtByEnemy)
+    }
+
+    @Test
+    fun enemySpeedsStrictlyObeyAllDifficultyBalanceRules() {
+        val playerWalk = 2.85f
+        val playerSprint = 4.35f
+
+        // 1. EASY: Player is faster than ALL characters
+        for (type in EnemyType.entries) {
+            val (_, chase) = EnemyAiEngine.resolveEnemySpeeds(type, DifficultyLevel.EASY)
+            assertTrue("In EASY, player ($playerWalk) must be faster than $type ($chase)", chase < playerWalk)
+        }
+
+        // 2. Main threats scale: EASY < NORMAL (~player) < HARD (>sprint) < IMPOSSIBLE (fastest)
+        for (type in listOf(EnemyType.NOSFERATU, EnemyType.MINE_GIANT, EnemyType.MAD_SCIENTIST)) {
+            val (_, easyC) = EnemyAiEngine.resolveEnemySpeeds(type, DifficultyLevel.EASY)
+            val (_, normC) = EnemyAiEngine.resolveEnemySpeeds(type, DifficultyLevel.NORMAL)
+            val (_, hardC) = EnemyAiEngine.resolveEnemySpeeds(type, DifficultyLevel.HARD)
+            val (_, impC) = EnemyAiEngine.resolveEnemySpeeds(type, DifficultyLevel.IMPOSSIBLE)
+            assertTrue("$type NORMAL ($normC) must exceed EASY ($easyC)", normC > easyC)
+            assertTrue("$type HARD ($hardC) must be slightly faster than player sprint ($playerSprint)", hardC > playerSprint)
+            assertTrue("$type IMPOSSIBLE ($impC) must be fastest of all modes", impC > hardC)
+        }
+
+        // 3. All 3 Skeletons are ALWAYS slower than player walk speed across ALL 4 difficulties
+        val skeletons = listOf(EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN)
+        for (diff in DifficultyLevel.entries) {
+            for (sk in skeletons) {
+                val (_, chase) = EnemyAiEngine.resolveEnemySpeeds(sk, diff)
+                assertTrue("$sk in $diff ($chase) must be slower than player ($playerWalk)", chase < playerWalk)
+            }
+        }
+
+        // 4. Old Assistant & Fat Cook share identical speeds in every mode, and IMPOSSIBLE == HARD
+        for (diff in DifficultyLevel.entries) {
+            assertEquals(
+                "Old Assistant & Fat Cook must have identical speed in $diff",
+                EnemyAiEngine.resolveEnemySpeeds(EnemyType.OLD_ASSISTANT, diff),
+                EnemyAiEngine.resolveEnemySpeeds(EnemyType.FAT_COOK, diff)
+            )
+        }
+        val (_, cookEasy) = EnemyAiEngine.resolveEnemySpeeds(EnemyType.FAT_COOK, DifficultyLevel.EASY)
+        val (_, cookNorm) = EnemyAiEngine.resolveEnemySpeeds(EnemyType.FAT_COOK, DifficultyLevel.NORMAL)
+        val (_, cookHard) = EnemyAiEngine.resolveEnemySpeeds(EnemyType.FAT_COOK, DifficultyLevel.HARD)
+        val (_, cookImp) = EnemyAiEngine.resolveEnemySpeeds(EnemyType.FAT_COOK, DifficultyLevel.IMPOSSIBLE)
+        assertTrue("Cook/Assistant NORMAL > EASY", cookNorm > cookEasy)
+        assertTrue("Cook/Assistant HARD > NORMAL", cookHard > cookNorm)
+        assertEquals("Cook/Assistant IMPOSSIBLE speed must remain unchanged from HARD", cookHard, cookImp, 0.001f)
+    }
+
+    @Test
+    fun fatCookStrictlyStaysInsideKitchenAndThreeDiningRooms() {
+        val cook = ManorMap.initialEnemies().first { it.type == EnemyType.FAT_COOK }
+        for (wp in cook.waypoints) {
+            assertTrue(
+                "Fat Cook waypoint (${wp.floor}, ${wp.tx}, ${wp.tz}) must stay inside Kitchen & 3 Dining Rooms",
+                ManorMap.isInCookZone(wp.floor, wp.tx, wp.tz)
+            )
+        }
+        // Pathfinding to Nosferatu's bedroom (outside cook zone) must be rejected when cookZoneOnly=true!
+        val illegalPath = GridPathfinder.findPath(
+            startFloor = 2, startX = 4, startZ = 14,
+            goalFloor = 2, goalX = 25, goalZ = 14,
+            doors = ManorMap.initialDoors(),
+            puzzle = PuzzleProgress(),
+            canChangeFloors = false,
+            canOpenUnlockedDoors = true,
+            cookZoneOnly = true
+        )
+        assertTrue("Fat Cook must never pathfind outside Kitchen & 3 Dining Rooms", illegalPath.isEmpty())
+    }
+
+    @Test
+    fun enemiesDoNotStartNearPlayerAndItemDistributionIsBalanced() {
+        val (px, pz) = ManorMap.tileCenter(ManorMap.PLAYER_SPAWN_TILE.first, ManorMap.PLAYER_SPAWN_TILE.second)
         for (enemy in ManorMap.initialEnemies()) {
-            val minX = enemy.waypoints.minOf { it.first }
-            val maxX = enemy.waypoints.maxOf { it.first }
-            val minZ = enemy.waypoints.minOf { it.second }
-            val maxZ = enemy.waypoints.maxOf { it.second }
-            val span = kotlin.math.hypot(maxX - minX, maxZ - minZ)
-            assertTrue("${enemy.id} patrol span ($span m) should cover wide palace areas", span >= 24f)
+            if (enemy.floor == ManorMap.PLAYER_SPAWN_FLOOR) {
+                val dist = kotlin.math.hypot(enemy.x - px, enemy.z - pz)
+                assertTrue("Enemy ${enemy.type} spawns too close to player ($dist m)", dist > 12f)
+            }
         }
-
-        val doors = ManorMap.initialDoors()
-        val nos = ManorMap.initialEnemies().first { it.type == EnemyType.NOSFERATU }
-        val (nx, nz) = ManorMap.tileCenter(14, 9)
-        val (px, pz) = ManorMap.tileCenter(14, 11)
-        val player = PlayerState(x = px, y = 1.62f, z = pz, yaw = 0f, pitch = 0f, flashlightOn = true, spawnGraceTimer = 0f)
-        val res = EnemyAiEngine.stepEnemies(
-            dt = 0.08f,
-            enemies = listOf(nos.copy(x = nx, z = nz, yaw = kotlin.math.PI.toFloat())),
-            bats = emptyList(),
-            player = player,
-            doors = doors,
-            noises = emptyList(),
-            hidingSpots = ManorMap.initialHidingSpots(),
-            cellUnlocked = true,
-            difficulty = DifficultyLevel.EASY
-        )
-        val updated = res.enemies.first()
-        assertEquals(EnemyAiState.DETECTED, updated.aiState)
-        assertTrue("Easy AI should still establish chase memory timer", updated.chaseMemoryTimer > 1.5f)
+        val itemsByRoom = ManorMap.initialWorldItems().groupBy { it.floor to it.roomNameAr }
+        for ((roomKey, roomItems) in itemsByRoom) {
+            assertTrue(
+                "Room $roomKey has too many items (${roomItems.size}); must have 1-2 items max",
+                roomItems.size <= 2
+            )
+        }
     }
 
     @Test
-    fun `abundant drawers cabinets bind contained items strictly and enemies open unlocked doors smoothly`() {
+    fun allSixteenLanguagesAreCompleteAndEnglishHasZeroArabicCharacters() {
+        assertEquals("Must support 16 global languages", 16, GameLanguage.entries.size)
+        val arabicRegex = Regex("[\u0600-\u06FF]")
+        val allRoomKeys = listOf(
+            "mine_tunnel", "mine_control", "scientist_lab", "cell_1", "cell_2",
+            "workers_room", "secondary_quarters", "iron_storage", "stairs_main", "basement_hall",
+            "garden", "west_library", "east_library", "lounge", "guest_east", "main_storage",
+            "guest_west", "bathroom", "east_office", "manager_office", "stairs_kings", "main_hall",
+            "dining_west", "dining_center", "dining_east", "royal_kitchen", "nosferatu_room",
+            "assistant_room", "defense_room", "kings_gallery", "alpha2_stairs", "kings_hall"
+        )
+        val allNoteIds = listOf(
+            "sign_alpha2_blocked", "lab_apparatus_1", "safe_manager_office",
+            "safe_defense_red", "note_nosferatu_room", "note_main_hall"
+        )
+
+        for (lang in GameLanguage.entries) {
+            val ui = GameStrings.of(lang)
+            val uiFields = listOf(
+                ui.play, ui.getOut, ui.startPlaying, ui.continueSaved, ui.theLanguage,
+                ui.chooseLanguage, ui.difficultyLabel, ui.settingsTitle, ui.volume,
+                ui.sensitivity, ui.brightness, ui.shaders, ui.framesFps, ui.graphics,
+                ui.loading, ui.loadingTip, ui.back, ui.close, ui.resume, ui.returnTitle,
+                ui.pauseTitle, ui.gameOverTitle, ui.tryAgain, ui.victoryTitle, ui.playAgain,
+                ui.inventoryTitle, ui.emptyBag, ui.skipIntro, ui.stamina, ui.light, ui.sound,
+                ui.silent, ui.sprint, ui.crouch, ui.fire, ui.reload, ui.bag, ui.pause,
+                ui.flashlight, ui.exitWardrobe, ui.alpha2Prompt, ui.installHandlePrompt,
+                ui.unlockRoadPrompt, ui.moveMinecartPrompt, ui.placeChargePrompt, ui.activateDetonatorPrompt
+            )
+            for (txt in uiFields) {
+                assertTrue("Blank UI string in $lang", txt.isNotBlank())
+                if (lang == GameLanguage.EN) {
+                    assertFalse("Arabic leaked into EN UI: $txt", arabicRegex.containsMatchIn(txt))
+                }
+            }
+            for (d in DifficultyLevel.entries) {
+                val n = GameWorldLocalization.difficultyName(lang, d)
+                val sub = GameWorldLocalization.difficultySubtitle(lang, d)
+                assertTrue(n.isNotBlank() && sub.isNotBlank())
+                if (lang == GameLanguage.EN) {
+                    assertFalse("Arabic leaked into EN difficulty: $n / $sub", arabicRegex.containsMatchIn("$n $sub"))
+                }
+            }
+            for (f in FloorLevel.entries) {
+                val fn = GameWorldLocalization.floorName(lang, f)
+                assertTrue(fn.isNotBlank())
+                if (lang == GameLanguage.EN) assertFalse(arabicRegex.containsMatchIn(fn))
+            }
+            for (q in GraphicsQuality.entries) {
+                val gn = GameWorldLocalization.graphicsName(lang, q)
+                assertTrue(gn.isNotBlank())
+                if (lang == GameLanguage.EN) assertFalse(arabicRegex.containsMatchIn(gn))
+            }
+            for (e in EnemyType.entries) {
+                val en = GameWorldLocalization.enemyName(lang, e)
+                assertTrue(en.isNotBlank())
+                if (lang == GameLanguage.EN) assertFalse(arabicRegex.containsMatchIn(en))
+            }
+            for (it in ItemId.entries) {
+                val n = GameWorldLocalization.itemName(lang, it)
+                val sh = GameWorldLocalization.itemShortLabel(lang, it)
+                assertTrue(n.isNotBlank() && sh.isNotBlank())
+                if (lang == GameLanguage.EN) assertFalse("Arabic leaked into EN item $it", arabicRegex.containsMatchIn("$n $sh"))
+            }
+            for (door in DoorId.entries) {
+                val dn = GameWorldLocalization.doorName(lang, door)
+                assertTrue(dn.isNotBlank())
+                if (lang == GameLanguage.EN) assertFalse(arabicRegex.containsMatchIn(dn))
+            }
+            for (fk in FurnitureKind.entries) {
+                val fn = GameWorldLocalization.furnitureKindName(lang, fk)
+                assertTrue(fn.isNotBlank())
+                if (lang == GameLanguage.EN) assertFalse(arabicRegex.containsMatchIn(fn))
+            }
+            for (rk in allRoomKeys) {
+                val rn = GameWorldLocalization.roomName(lang, rk)
+                assertTrue(rn.isNotBlank())
+                if (lang == GameLanguage.EN) assertFalse("Arabic leaked into EN room $rk: $rn", arabicRegex.containsMatchIn(rn))
+            }
+            for (nid in allNoteIds) {
+                val (t, b) = GameWorldLocalization.noteContent(lang, nid)
+                assertTrue(t.isNotBlank() && b.isNotBlank())
+                if (lang == GameLanguage.EN) assertFalse("Arabic leaked into EN note $nid", arabicRegex.containsMatchIn("$t $b"))
+            }
+            for (tk in ToastKey.entries) {
+                val msg = GameWorldLocalization.toast(lang, tk, "TestA", "TestB")
+                assertTrue(msg.isNotBlank())
+                if (lang == GameLanguage.EN) assertFalse("Arabic leaked into EN toast $tk: $msg", arabicRegex.containsMatchIn(msg))
+            }
+            for (ek in EscapeEndingKind.entries) {
+                val title = GameWorldLocalization.escapeEndingTitle(lang, ek)
+                val milestones = GameWorldLocalization.escapeRouteMilestones(lang, ek, PuzzleProgress())
+                assertTrue(title.isNotBlank() && milestones.isNotEmpty())
+                if (lang == GameLanguage.EN) {
+                    assertFalse(arabicRegex.containsMatchIn(title))
+                    for ((m, _) in milestones) assertFalse(arabicRegex.containsMatchIn(m))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun allFurnitureAndDecorPropsHaveZeroOverlapsAndProperInteriorFacing() {
         val furniture = ManorMap.initialFurniture()
-        val items = ManorMap.initialWorldItems()
-        val drawersAndCabinets = furniture.filter {
-            it.kind == FurnitureKind.DRAWER || it.kind == FurnitureKind.CABINET || it.kind == FurnitureKind.CHEST
-        }
-        assertTrue("Palace should contain abundant drawers/cabinets/chests", drawersAndCabinets.size >= 24)
+        val hidingSpots = ManorMap.initialHidingSpots()
+        val decor = ManorMap.DECOR_PROPS
 
-        val itemByUid = items.associateBy { it.uid }
-        for (furn in furniture) {
-            val uid = furn.containedItemUid ?: continue
-            val contained = itemByUid[uid]
-            assertNotNull("Missing world item $uid for furniture ${furn.id}", contained)
-            assertEquals("Contained item $uid must bind to ${furn.id}", furn.id, contained!!.containerFurnitureId)
+        assertTrue("Palace must be richly furnished with >= 45 decorative props", decor.size >= 45)
+        assertTrue("Palace must have >= 24 interactive containers/notes", furniture.size >= 24)
+
+        // Verify all decorative props sit on valid non-wall tiles and no two SOLID floor props overlap each other
+        for (i in decor.indices) {
+            val a = decor[i]
+            val (ax, az) = ManorMap.worldToTile(a.x, a.z)
+            val ch = ManorMap.tileAt(a.floor, ax, az)
+            assertTrue(
+                "DecorProp ${a.id} at (${a.floor}, $ax, $az) sits inside solid wall '$ch'",
+                ch != '#' && ch != 'W' && ch != 'R' && ch != 'X'
+            )
+            if (a.colliderRadius <= 0f) continue
+            for (j in i + 1 until decor.size) {
+                val b = decor[j]
+                if (b.colliderRadius <= 0f || a.floor != b.floor) continue
+                val dist = kotlin.math.hypot(a.x - b.x, a.z - b.z)
+                assertTrue(
+                    "Solid DecorProps ${a.id} and ${b.id} overlap on floor ${a.floor} (dist=$dist)",
+                    dist >= 0.65f
+                )
+            }
         }
 
-        // Verify uncontained floor items sit grounded (never floating mid-air)
-        for (item in items.filter { it.containerFurnitureId == null }) {
-            assertTrue("Floor item ${item.uid} should sit grounded on floor", item.worldY <= 0.10f)
+        // Verify no interactive furniture overlaps hiding spots, solid decor props, or other furniture
+        for (i in furniture.indices) {
+            val a = furniture[i]
+            val (ax, az) = ManorMap.worldToTile(a.worldX, a.worldZ)
+            val ch = ManorMap.tileAt(a.floor, ax, az)
+            assertTrue("Furniture ${a.id} sits inside wall '$ch'", ch != '#' && ch != 'W' && ch != 'R')
+
+            // Every drawer/cabinet/safe/red_safe front (+sin(yaw), +cos(yaw)) must open into open room space (NEVER into a wall!)
+            if (a.kind == FurnitureKind.DRAWER || a.kind == FurnitureKind.CABINET ||
+                a.kind == FurnitureKind.SAFE || a.kind == FurnitureKind.RED_SAFE
+            ) {
+                val frontX = a.worldX + sin(a.facingYaw) * 0.85f
+                val frontZ = a.worldZ + cos(a.facingYaw) * 0.85f
+                val (ftx, ftz) = ManorMap.worldToTile(frontX, frontZ)
+                val frontCh = ManorMap.tileAt(a.floor, ftx, ftz)
+                assertTrue(
+                    "Furniture ${a.id} appears REVERSED — front opens into wall '$frontCh' at ($ftx,$ftz)",
+                    frontCh != '#' && frontCh != 'W' && frontCh != 'R' && frontCh != 'X'
+                )
+            }
+
+            for (j in i + 1 until furniture.size) {
+                val b = furniture[j]
+                if (a.floor != b.floor) continue
+                val dist = kotlin.math.hypot(a.worldX - b.worldX, a.worldZ - b.worldZ)
+                assertTrue("Furniture ${a.id} and ${b.id} overlap on floor ${a.floor} (dist=$dist)", dist >= 0.65f)
+            }
+            for (d in decor) {
+                if (d.colliderRadius <= 0f || a.floor != d.floor) continue
+                val dist = kotlin.math.hypot(a.worldX - d.x, a.worldZ - d.z)
+                assertTrue("Furniture ${a.id} overlaps solid DecorProp ${d.id} on floor ${a.floor} (dist=$dist)", dist >= 0.65f)
+            }
+            for (h in hidingSpots) {
+                if (a.floor != h.floor) continue
+                val dist = kotlin.math.hypot(a.worldX - h.worldX, a.worldZ - h.worldZ)
+                assertTrue("Furniture ${a.id} overlaps HidingSpot ${h.id} on floor ${a.floor} (dist=$dist)", dist >= 0.65f)
+            }
         }
 
-        // Verify enemy approaches an unlocked closed door, opens it, and emits audible creak volume
-        val doors = ManorMap.initialDoors()
-        val kitchenDoor = doors.first { it.id == DoorId.KITCHEN_DOOR }
-        assertTrue("Kitchen side door should start closed and unlocked", !kitchenDoor.isLocked && !kitchenDoor.isOpen)
-        val (dx, dz) = ManorMap.tileCenter(kitchenDoor.gridX, kitchenDoor.gridZ)
-        val servant = ManorMap.initialEnemies().first { it.type == EnemyType.OLD_SERVANT }.copy(
-            x = dx + 0.9f,
-            z = dz,
-            aiState = EnemyAiState.PATROL,
-            targetX = dx - 2.4f,
-            targetZ = dz
-        )
-        val nearbyPlayer = PlayerState(x = dx + 4.0f, y = 1.62f, z = dz + 4.0f, yaw = 0f, pitch = 0f, spawnGraceTimer = 10f)
-        val step = EnemyAiEngine.stepEnemies(
-            dt = 0.05f,
-            enemies = listOf(servant),
-            bats = emptyList(),
-            player = nearbyPlayer,
-            doors = doors,
-            noises = emptyList(),
-            hidingSpots = ManorMap.initialHidingSpots(),
-            cellUnlocked = true,
-            difficulty = DifficultyLevel.NORMAL
-        )
-        val updatedDoor = step.updatedDoors.first { it.id == DoorId.KITCHEN_DOOR }
-        assertTrue("Enemy should open closed unlocked door ahead", updatedDoor.isOpen)
-        assertTrue("Opening door near player should emit creak volume", step.enemyOpenedDoorVolume > 0.1f)
+        for (h in hidingSpots) {
+            val frontX = h.worldX + sin(h.lookYaw) * 0.85f
+            val frontZ = h.worldZ + cos(h.lookYaw) * 0.85f
+            val (ftx, ftz) = ManorMap.worldToTile(frontX, frontZ)
+            val frontCh = ManorMap.tileAt(h.floor, ftx, ftz)
+            assertTrue(
+                "HidingSpot ${h.id} appears REVERSED — front faces wall '$frontCh'",
+                frontCh != '#' && frontCh != 'W' && frontCh != 'R' && frontCh != 'X'
+            )
+        }
     }
 
     @Test
-    fun `mesh culling reduces hidden faces and transform baking preserves exact vertex count`() {
-        val fullBox = com.example.game.render.MeshBuilder().apply {
-            addBox(0f, 0f, 0f, 2f, 3f, 2f)
-        }.build()
-        val culledWall = com.example.game.render.MeshBuilder().apply {
-            addCulledBox(0f, 0f, 0f, 2f, 3f, 2f, posZ = true, negZ = false, negX = false, posX = false)
-        }.build()
-        assertEquals("Full box has 36 vertices", 36, fullBox.vertexCount)
-        assertEquals("Single exposed wall face emits only 6 vertices (83% reduction)", 6, culledWall.vertexCount)
-
-        val bakedBatch = com.example.game.render.MeshBuilder().apply {
-            addTransformedMesh(fullBox, tx = 4f, ty = 1f, tz = -2f, rotYDeg = 90f)
-            addTransformedMesh(fullBox, tx = 8f, ty = 1f, tz = 3f, rotYDeg = 180f)
-        }.build()
-        assertEquals("Lossless baking preserves 100% of source geometry", fullBox.vertexCount * 2, bakedBatch.vertexCount)
-
-        assertEquals(3, com.example.game.model.GraphicsQuality.entries.size)
-        assertTrue(com.example.game.model.GraphicsQuality.PERFORMANCE.renderScale < com.example.game.model.GraphicsQuality.STANDARD.renderScale)
-        assertTrue(com.example.game.model.GraphicsQuality.STANDARD.renderScale < com.example.game.model.GraphicsQuality.HIGH.renderScale)
+    fun soundFloorTrapsSpanAllThreeFloorsAndArePlacedOnWalkableTiles() {
+        val traps = ManorMap.initialFloorTraps()
+        assertTrue("Must have >= 12 sound floor traps across palace", traps.size >= 12)
+        val floorsCovered = traps.map { it.floor }.toSet()
+        assertEquals("Sound floor traps must exist on all 3 floors", setOf(0, 1, 2), floorsCovered)
+        for (t in traps) {
+            val (tx, tz) = ManorMap.worldToTile(t.x, t.z)
+            val ch = ManorMap.tileAt(t.floor, tx, tz)
+            assertTrue("Trap ${t.id} at (${t.floor}, $tx, $tz) must sit on walkable tile, found '$ch'", ch != '#' && ch != 'W' && ch != 'R' && ch != 'X')
+        }
     }
 }
+
+

@@ -2,34 +2,71 @@ package com.example.game.state
 
 import android.content.Context
 import com.example.game.model.DifficultyLevel
+import com.example.game.model.DoorId
 import com.example.game.model.GameSettings
 import com.example.game.model.GraphicsQuality
 import com.example.game.model.ItemId
 import com.example.game.model.PuzzleProgress
 
+import com.example.game.world.EscapeEndingKind
+
 data class SavedGameData(
-    val currentDay: Int,
+    val currentDay: Int = 1,
+    val playerFloor: Int = 0,
+    val playerX: Float = 6.0f,
+    val playerZ: Float = 49.2f,
+    val playerYaw: Float = -1.57f,
     val inventory: List<ItemId>,
     val collectedUids: Set<String>,
     val openedFurnitureIds: Set<String> = emptySet(),
+    val unlockedDoorIds: Set<DoorId> = emptySet(),
     val puzzle: PuzzleProgress,
-    val batteryLevel: Float,
-    val hasFlashlight: Boolean,
+    val batteryLevel: Float = 100f,
+    val hasFlashlight: Boolean = false,
+    val flashlightOn: Boolean = false,
     val difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
-    val shovesRemaining: Int = 2
+    val shovesRemaining: Int = 2,
+    val gunLoadedDarts: Int = 0,
+    val reserveWoodenDarts: Int = 0,
+    val elapsedTimeSec: Float = 0f,
+    val completedEndings: Set<String> = emptySet()
 )
 
 class GameSaveStore(context: Context) {
-    private val prefs = context.getSharedPreferences("nosferatu_save_v01", Context.MODE_PRIVATE)
-    private val settingsPrefs = context.getSharedPreferences("nosferatu_settings_v01", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("nosferato_alpha1_save_v1", Context.MODE_PRIVATE)
+    private val settingsPrefs = context.getSharedPreferences("nosferato_alpha1_settings_v1", Context.MODE_PRIVATE)
 
     fun hasSave(): Boolean = prefs.getBoolean("has_save", false)
+
+    fun loadCompletedEndings(): Set<String> {
+        val raw = settingsPrefs.getString("completed_endings", "").orEmpty()
+        return raw.split(",").filter { it.isNotBlank() }.toSet()
+    }
+
+    fun loadCompletedEndingKinds(): Set<EscapeEndingKind> {
+        val keys = loadCompletedEndings()
+        return EscapeEndingKind.entries.filter { it.key in keys }.toSet()
+    }
+
+    fun markEndingCompleted(endingKey: String) {
+        val updated = loadCompletedEndings() + endingKey
+        settingsPrefs.edit().putString("completed_endings", updated.joinToString(",")).apply()
+    }
+
+    fun recordCompletedEnding(kind: EscapeEndingKind) {
+        markEndingCompleted(kind.key)
+    }
 
     fun saveSettings(settings: GameSettings) {
         settingsPrefs.edit()
             .putFloat("look_sensitivity", settings.lookSensitivity)
             .putFloat("master_volume", settings.masterVolume)
+            .putFloat("brightness", settings.brightness)
+            .putBoolean("is_muted", settings.isMuted)
             .putString("graphics_quality", settings.graphicsQuality.name)
+            .putInt("shader_quality", settings.shaderQuality.coerceIn(0, 2))
+            .putInt("target_fps", settings.targetFps)
+            .putString("language", settings.language.name)
             .putBoolean("show_objective_hint", settings.showObjectiveHint)
             .apply()
     }
@@ -38,10 +75,19 @@ class GameSaveStore(context: Context) {
         val qualName = settingsPrefs.getString("graphics_quality", GraphicsQuality.HIGH.name)
         val qual = runCatching { GraphicsQuality.valueOf(qualName ?: GraphicsQuality.HIGH.name) }
             .getOrDefault(GraphicsQuality.HIGH)
+        val langName = settingsPrefs.getString("language", com.example.game.model.GameLanguage.AR.name)
+        val lang = runCatching { com.example.game.model.GameLanguage.valueOf(langName ?: "AR") }
+            .getOrDefault(com.example.game.model.GameLanguage.AR)
+        val fps = settingsPrefs.getInt("target_fps", 60).let { if (it in listOf(30, 45, 60)) it else 60 }
         return GameSettings(
             lookSensitivity = settingsPrefs.getFloat("look_sensitivity", 1.0f).coerceIn(0.45f, 2.0f),
             masterVolume = settingsPrefs.getFloat("master_volume", 0.85f).coerceIn(0f, 1f),
+            brightness = settingsPrefs.getFloat("brightness", 0.45f).coerceIn(0.1f, 1.0f),
+            isMuted = settingsPrefs.getBoolean("is_muted", false),
             graphicsQuality = qual,
+            shaderQuality = settingsPrefs.getInt("shader_quality", 2).coerceIn(0, 2),
+            targetFps = fps,
+            language = lang,
             showObjectiveHint = settingsPrefs.getBoolean("show_objective_hint", true)
         )
     }
@@ -50,65 +96,90 @@ class GameSaveStore(context: Context) {
         prefs.edit()
             .putBoolean("has_save", true)
             .putInt("day", data.currentDay)
+            .putInt("p_floor", data.playerFloor)
+            .putFloat("p_x", data.playerX)
+            .putFloat("p_z", data.playerZ)
+            .putFloat("p_yaw", data.playerYaw)
             .putString("inventory", data.inventory.joinToString(",") { it.name })
             .putString("collected_uids", data.collectedUids.joinToString(","))
             .putString("opened_furniture", data.openedFurnitureIds.joinToString(","))
+            .putString("unlocked_doors", data.unlockedDoorIds.joinToString(",") { it.name })
             .putBoolean("p_cell", data.puzzle.cellUnlocked)
-            .putBoolean("p_guard", data.puzzle.guardUnlocked)
-            .putBoolean("p_crypt", data.puzzle.cryptUnlocked)
-            .putBoolean("p_library", data.puzzle.libraryUnlocked)
-            .putBoolean("p_storage", data.puzzle.storageUnlocked)
-            .putBoolean("p_panel_cover", data.puzzle.panelCoverRemoved)
-            .putBoolean("p_power", data.puzzle.powerRestored)
-            .putBoolean("p_wires", data.puzzle.wiresCut)
-            .putBoolean("p_lever", data.puzzle.leverInstalled)
-            .putBoolean("p_gate", data.puzzle.backGateUnlocked)
-            .putBoolean("p_tunnel", data.puzzle.tunnelUnlocked)
-            .putBoolean("p_train", data.puzzle.trainActivated)
+            .putBoolean("p_iron_storage", data.puzzle.ironStorageUnlocked)
+            .putBoolean("p_manager", data.puzzle.managerOfficeUnlocked)
+            .putBoolean("p_safe", data.puzzle.safeOpened)
+            .putBoolean("p_garden_srv", data.puzzle.gardenServiceCleared)
+            .putBoolean("p_mtn_handle", data.puzzle.mountainHandleInstalled)
+            .putBoolean("p_mtn_road", data.puzzle.mountainRoadUnlocked)
+            .putBoolean("p_mtn_gate", data.puzzle.mountainGateUnlocked)
+            .putBoolean("p_mine_gate", data.puzzle.mineGateUnlocked)
+            .putBoolean("p_mine_ctrl", data.puzzle.mineControlUnlocked)
+            .putBoolean("p_minecart", data.puzzle.minecartMoved)
+            .putBoolean("p_charge", data.puzzle.blastChargePlaced)
+            .putBoolean("p_breached", data.puzzle.mineWallBreached)
+            .putBoolean("p_defense_safe", data.puzzle.defenseSafeOpened)
             .putFloat("battery", data.batteryLevel)
             .putBoolean("has_flashlight", data.hasFlashlight)
+            .putBoolean("flashlight_on", data.flashlightOn)
             .putString("difficulty", data.difficulty.name)
             .putInt("shoves_remaining", data.shovesRemaining.coerceIn(0, 2))
+            .putInt("gun_loaded_darts", data.gunLoadedDarts.coerceIn(0, 2))
+            .putInt("reserve_wooden_darts", data.reserveWoodenDarts.coerceAtLeast(0))
+            .putFloat("elapsed_sec", data.elapsedTimeSec)
             .apply()
     }
 
     fun loadProgress(): SavedGameData? {
         if (!hasSave()) return null
-        val invRaw = prefs.getString("inventory", "").orEmpty()
-        val inv = invRaw.split(",")
-            .filter { it.isNotBlank() }
+        val inv = prefs.getString("inventory", "").orEmpty()
+            .split(",").filter { it.isNotBlank() }
             .mapNotNull { runCatching { ItemId.valueOf(it) }.getOrNull() }
-        val uidsRaw = prefs.getString("collected_uids", "").orEmpty()
-        val uids = uidsRaw.split(",").filter { it.isNotBlank() }.toSet()
-        val furnRaw = prefs.getString("opened_furniture", "").orEmpty()
-        val furnIds = furnRaw.split(",").filter { it.isNotBlank() }.toSet()
+        val uids = prefs.getString("collected_uids", "").orEmpty()
+            .split(",").filter { it.isNotBlank() }.toSet()
+        val furnIds = prefs.getString("opened_furniture", "").orEmpty()
+            .split(",").filter { it.isNotBlank() }.toSet()
+        val doorIds = prefs.getString("unlocked_doors", "").orEmpty()
+            .split(",").filter { it.isNotBlank() }
+            .mapNotNull { runCatching { DoorId.valueOf(it) }.getOrNull() }.toSet()
         val diffRaw = prefs.getString("difficulty", DifficultyLevel.NORMAL.name)
         val diff = runCatching { DifficultyLevel.valueOf(diffRaw ?: DifficultyLevel.NORMAL.name) }
             .getOrDefault(DifficultyLevel.NORMAL)
 
         return SavedGameData(
             currentDay = prefs.getInt("day", 1).coerceIn(1, 5),
+            playerFloor = prefs.getInt("p_floor", 0),
+            playerX = prefs.getFloat("p_x", 6.0f),
+            playerZ = prefs.getFloat("p_z", 49.2f),
+            playerYaw = prefs.getFloat("p_yaw", -1.57f),
             inventory = inv,
             collectedUids = uids,
             openedFurnitureIds = furnIds,
+            unlockedDoorIds = doorIds,
             puzzle = PuzzleProgress(
                 cellUnlocked = prefs.getBoolean("p_cell", false),
-                guardUnlocked = prefs.getBoolean("p_guard", false),
-                cryptUnlocked = prefs.getBoolean("p_crypt", false),
-                libraryUnlocked = prefs.getBoolean("p_library", false),
-                storageUnlocked = prefs.getBoolean("p_storage", false),
-                panelCoverRemoved = prefs.getBoolean("p_panel_cover", false),
-                powerRestored = prefs.getBoolean("p_power", false),
-                wiresCut = prefs.getBoolean("p_wires", false),
-                leverInstalled = prefs.getBoolean("p_lever", false),
-                backGateUnlocked = prefs.getBoolean("p_gate", false),
-                tunnelUnlocked = prefs.getBoolean("p_tunnel", false),
-                trainActivated = prefs.getBoolean("p_train", false)
+                ironStorageUnlocked = prefs.getBoolean("p_iron_storage", false),
+                managerOfficeUnlocked = prefs.getBoolean("p_manager", false),
+                safeOpened = prefs.getBoolean("p_safe", false),
+                gardenServiceCleared = prefs.getBoolean("p_garden_srv", false),
+                mountainHandleInstalled = prefs.getBoolean("p_mtn_handle", false),
+                mountainRoadUnlocked = prefs.getBoolean("p_mtn_road", false),
+                mountainGateUnlocked = prefs.getBoolean("p_mtn_gate", false),
+                mineGateUnlocked = prefs.getBoolean("p_mine_gate", false),
+                mineControlUnlocked = prefs.getBoolean("p_mine_ctrl", false),
+                minecartMoved = prefs.getBoolean("p_minecart", false),
+                blastChargePlaced = prefs.getBoolean("p_charge", false),
+                mineWallBreached = prefs.getBoolean("p_breached", false),
+                defenseSafeOpened = prefs.getBoolean("p_defense_safe", false)
             ),
             batteryLevel = prefs.getFloat("battery", 100f),
             hasFlashlight = prefs.getBoolean("has_flashlight", false),
+            flashlightOn = prefs.getBoolean("flashlight_on", false),
             difficulty = diff,
-            shovesRemaining = prefs.getInt("shoves_remaining", 2).coerceIn(0, 2)
+            shovesRemaining = prefs.getInt("shoves_remaining", 2).coerceIn(0, 2),
+            gunLoadedDarts = prefs.getInt("gun_loaded_darts", 0).coerceIn(0, 2),
+            reserveWoodenDarts = prefs.getInt("reserve_wooden_darts", 0).coerceAtLeast(0),
+            elapsedTimeSec = prefs.getFloat("elapsed_sec", 0f),
+            completedEndings = loadCompletedEndings()
         )
     }
 
