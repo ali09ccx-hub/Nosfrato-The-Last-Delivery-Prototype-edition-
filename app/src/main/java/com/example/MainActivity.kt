@@ -102,12 +102,19 @@ private fun NosferatoAlpha1Root(
         val captureProgress = hudState.captureCutscene?.let {
             (it.timer / it.duration).coerceIn(0f, 1f)
         }
+        val overlayAnimTime = if (hudState.dangerIntensity > 0.05f || activeBatTimer > 0f) {
+            hudState.elapsedTimeSec
+        } else {
+            0f
+        }
+        val snapshotProvider = remember(viewModel) { { viewModel.latestRenderSnapshot() } }
+        val onLookDrag = remember(viewModel) { { dyaw: Float, dpitch: Float -> viewModel.addLookDelta(dyaw, dpitch) } }
         GameViewport(
-            snapshotProvider = { viewModel.latestRenderSnapshot() },
-            onLookDrag = { dyaw, dpitch -> viewModel.addLookDelta(dyaw, dpitch) },
+            snapshotProvider = snapshotProvider,
+            onLookDrag = onLookDrag,
             batDisruptionTimer = activeBatTimer,
             dangerLevel = hudState.dangerIntensity,
-            timeSec = hudState.elapsedTimeSec,
+            timeSec = overlayAnimTime,
             isHiding = hudState.player.isHiding,
             lookSensitivity = hudState.settings.lookSensitivity,
             graphicsQuality = hudState.settings.graphicsQuality,

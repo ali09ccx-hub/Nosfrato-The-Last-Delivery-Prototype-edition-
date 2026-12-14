@@ -50,22 +50,27 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.i18n.GameStrings
+import com.example.game.model.InteractionTargetKind
 import com.example.game.model.ItemId
 import com.example.game.state.GameUiState
 import kotlin.math.PI
@@ -124,7 +129,7 @@ fun GameHudOverlay(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // --- DEAD CENTER: TINY CRISP WHITE SQUARE AIM DOT (ZERO CROSS, ZERO TEXT) ---
+            // --- DEAD CENTER: TINY CRISP WHITE SQUARE AIM DOT (ZERO CROSS) ---
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -144,6 +149,46 @@ fun GameHudOverlay(
                         }
                     )
             )
+
+            // --- ONLY AIMED ITEM NAME OR LOCKED DOOR/SAFE REQUIRED-ITEM MESSAGE (ZERO OTHER TEXTS!) ---
+            val aim = state.aimTarget
+            val centerAimText = when {
+                state.lockFeedbackMessage.isNotEmpty() -> state.lockFeedbackMessage
+                aim != null && !state.player.isHiding && aim.requiredItemHint.isNotEmpty() -> aim.requiredItemHint
+                aim != null && !state.player.isHiding && aim.kind == InteractionTargetKind.ITEM && aim.displayName.isNotEmpty() -> aim.displayName
+                else -> ""
+            }
+            if (centerAimText.isNotEmpty()) {
+                val isLockHint = state.lockFeedbackMessage.isNotEmpty() ||
+                    (aim != null && !state.player.isHiding && aim.requiredItemHint.isNotEmpty())
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(top = 56.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x9E07070A))
+                            .border(
+                                width = 1.dp,
+                                color = if (isLockHint) Color(0xB8F0D2A2) else Color(0x88E8E8E8),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
+                            .testTag("aim_item_or_lock_label")
+                    ) {
+                        Text(
+                            text = centerAimText,
+                            color = if (isLockHint) Color(0xFFFBE7C6) else Color(0xFFF5F5F5),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Serif,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
 
             // --- TOP-LEFT OFFSET (~112dp from start): CHALK SETTINGS GEAR BUTTON ---
             ChalkSettingsGearButton(
@@ -274,6 +319,35 @@ fun GameHudOverlay(
 }
 
 /**
+ * Pre-bakes a complex chalk-hatched vector graphic ONCE into a GPU-friendly ImageBitmap
+ * so every HUD frame & joystick touch event only performs a single fast drawImage blit (60 FPS!).
+ */
+@Composable
+private fun rememberCachedChalkBitmap(
+    vararg keys: Any?,
+    widthPx: Int,
+    heightPx: Int,
+    drawBlock: DrawScope.() -> Unit
+): ImageBitmap {
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    return remember(*keys, widthPx, heightPx, density, layoutDirection) {
+        val w = widthPx.coerceAtLeast(1)
+        val h = heightPx.coerceAtLeast(1)
+        val bitmap = ImageBitmap(w, h)
+        val canvas = androidx.compose.ui.graphics.Canvas(bitmap)
+        CanvasDrawScope().draw(
+            density = density,
+            layoutDirection = layoutDirection,
+            canvas = canvas,
+            size = Size(w.toFloat(), h.toFloat()),
+            block = drawBlock
+        )
+        bitmap
+    }
+}
+
+/**
  * Draws crisp diagonal chalk/pencil hatching strokes inside the currently clipped path.
  */
 private fun DrawScope.drawChalkHatch(
@@ -342,6 +416,78 @@ private fun ChalkSettingsGearButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val sizePx = with(LocalDensity.current) { 56.dp.roundToPx() }
+    val cachedBitmap = rememberCachedChalkBitmap("chalk_gear", widthPx = sizePx, heightPx = sizePx) {
+        val inset = size.minDimension * 0.08f
+        val boxRect = Rect(inset, inset, size.width - inset, size.height - inset)
+        val corner = CornerRadius(size.minDimension * 0.14f)
+
+        drawRoundRect(
+            color = Color(0x8A08080B),
+            topLeft = boxRect.topLeft,
+            size = boxRect.size,
+            cornerRadius = corner
+        )
+
+        val framePath = Path().apply {
+            addRoundRect(RoundRect(boxRect, corner))
+        }
+        drawPath(
+            path = framePath,
+            color = Color(0xEEEAEAEA),
+            style = Stroke(width = 2.6f, join = StrokeJoin.Round)
+        )
+        drawRoundRect(
+            color = Color(0x80FFFFFF),
+            topLeft = Offset(inset + 2.5f, inset + 2.5f),
+            size = Size(boxRect.width - 5f, boxRect.height - 5f),
+            cornerRadius = CornerRadius(corner.x * 0.85f),
+            style = Stroke(width = 1.2f)
+        )
+
+        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+        val outerR = size.minDimension * 0.30f
+        val rootR = size.minDimension * 0.215f
+        val holeR = size.minDimension * 0.095f
+        val teeth = 8
+        val gearPath = Path()
+        for (i in 0 until teeth) {
+            val baseAngle = (i.toFloat() / teeth) * (2f * PI.toFloat()) - PI.toFloat() * 0.5f
+            val step = (2f * PI.toFloat()) / teeth
+            val a0 = baseAngle - step * 0.22f
+            val a1 = baseAngle - step * 0.14f
+            val a2 = baseAngle + step * 0.14f
+            val a3 = baseAngle + step * 0.22f
+            val nextA0 = baseAngle + step - step * 0.22f
+
+            val p0 = Offset(center.x + cos(a0) * rootR, center.y + sin(a0) * rootR)
+            val p1 = Offset(center.x + cos(a1) * outerR, center.y + sin(a1) * outerR)
+            val p2 = Offset(center.x + cos(a2) * outerR, center.y + sin(a2) * outerR)
+            val p3 = Offset(center.x + cos(a3) * rootR, center.y + sin(a3) * rootR)
+            val p4 = Offset(center.x + cos(nextA0) * rootR, center.y + sin(nextA0) * rootR)
+
+            if (i == 0) gearPath.moveTo(p0.x, p0.y) else gearPath.lineTo(p0.x, p0.y)
+            gearPath.lineTo(p1.x, p1.y)
+            gearPath.lineTo(p2.x, p2.y)
+            gearPath.lineTo(p3.x, p3.y)
+            gearPath.lineTo(p4.x, p4.y)
+        }
+        gearPath.close()
+
+        drawPath(path = gearPath, color = Color(0xF0EFEFEF))
+        clipPath(gearPath) {
+            drawChalkHatch(
+                bounds = Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR),
+                color = Color(0x55B8B8B8),
+                spacing = 4.2f,
+                strokeWidth = 1.1f,
+                crossShade = false
+            )
+        }
+        drawCircle(color = Color(0xFF0A0A0D), radius = holeR, center = center)
+        drawCircle(color = Color(0xFFE0E0E0), radius = holeR, center = center, style = Stroke(width = 1.4f))
+    }
+
     Box(
         modifier = modifier
             .size(56.dp)
@@ -350,87 +496,7 @@ private fun ChalkSettingsGearButton(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val inset = size.minDimension * 0.08f
-            val boxRect = Rect(inset, inset, size.width - inset, size.height - inset)
-            val corner = CornerRadius(size.minDimension * 0.14f)
-
-            // Dark translucent backing so chalk gear pops over bright or dark walls
-            drawRoundRect(
-                color = Color(0x8A08080B),
-                topLeft = boxRect.topLeft,
-                size = boxRect.size,
-                cornerRadius = corner
-            )
-
-            // Subtle chalk-hatched rim border (double hand-sketched outline)
-            val framePath = Path().apply {
-                addRoundRect(RoundRect(boxRect, corner))
-            }
-            drawPath(
-                path = framePath,
-                color = Color(0xEEEAEAEA),
-                style = Stroke(width = 2.6f, join = StrokeJoin.Round)
-            )
-            drawRoundRect(
-                color = Color(0x80FFFFFF),
-                topLeft = Offset(inset + 2.5f, inset + 2.5f),
-                size = Size(boxRect.width - 5f, boxRect.height - 5f),
-                cornerRadius = CornerRadius(corner.x * 0.85f),
-                style = Stroke(width = 1.2f)
-            )
-
-            // Crisp 8-tooth chalk Gear silhouette in center
-            val center = Offset(size.width * 0.5f, size.height * 0.5f)
-            val outerR = size.minDimension * 0.30f
-            val rootR = size.minDimension * 0.215f
-            val holeR = size.minDimension * 0.095f
-            val teeth = 8
-            val gearPath = Path()
-            for (i in 0 until teeth) {
-                val baseAngle = (i.toFloat() / teeth) * (2f * PI.toFloat()) - PI.toFloat() * 0.5f
-                val step = (2f * PI.toFloat()) / teeth
-                val a0 = baseAngle - step * 0.22f
-                val a1 = baseAngle - step * 0.14f
-                val a2 = baseAngle + step * 0.14f
-                val a3 = baseAngle + step * 0.22f
-                val nextA0 = baseAngle + step - step * 0.22f
-
-                val p0 = Offset(center.x + cos(a0) * rootR, center.y + sin(a0) * rootR)
-                val p1 = Offset(center.x + cos(a1) * outerR, center.y + sin(a1) * outerR)
-                val p2 = Offset(center.x + cos(a2) * outerR, center.y + sin(a2) * outerR)
-                val p3 = Offset(center.x + cos(a3) * rootR, center.y + sin(a3) * rootR)
-                val p4 = Offset(center.x + cos(nextA0) * rootR, center.y + sin(nextA0) * rootR)
-
-                if (i == 0) gearPath.moveTo(p0.x, p0.y) else gearPath.lineTo(p0.x, p0.y)
-                gearPath.lineTo(p1.x, p1.y)
-                gearPath.lineTo(p2.x, p2.y)
-                gearPath.lineTo(p3.x, p3.y)
-                gearPath.lineTo(p4.x, p4.y)
-            }
-            gearPath.close()
-
-            drawPath(path = gearPath, color = Color(0xF0EFEFEF))
-            clipPath(gearPath) {
-                drawChalkHatch(
-                    bounds = Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR),
-                    color = Color(0x55B8B8B8),
-                    spacing = 4.2f,
-                    strokeWidth = 1.1f,
-                    crossShade = false
-                )
-            }
-            // Inner center hole
-            drawCircle(
-                color = Color(0xFF0A0A0D),
-                radius = holeR,
-                center = center
-            )
-            drawCircle(
-                color = Color(0xFFE0E0E0),
-                radius = holeR,
-                center = center,
-                style = Stroke(width = 1.4f)
-            )
+            drawImage(cachedBitmap)
         }
     }
 }
@@ -445,6 +511,37 @@ private fun ChalkPostureToggle(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current
+    val wPx = with(density) { 62.dp.roundToPx() }
+    val hPx = with(density) { 96.dp.roundToPx() }
+    val cachedBitmap = rememberCachedChalkBitmap("chalk_posture", isCrouching, widthPx = wPx, heightPx = hPx) {
+        val w = size.width
+        val h = size.height
+        val figurePath = if (isCrouching) {
+            buildCrouchingSilhouettePath(w, h)
+        } else {
+            buildStandingSilhouettePath(w, h)
+        }
+        val bounds = Rect(0f, 0f, w, h)
+
+        drawPath(path = figurePath, color = Color(0x96141418))
+        clipPath(figurePath) {
+            drawChalkHatch(
+                bounds = bounds,
+                color = Color(0xDCE6E6E6),
+                spacing = 4.6f,
+                strokeWidth = 1.35f,
+                angleRad = -0.74f,
+                crossShade = true
+            )
+        }
+        drawPath(
+            path = figurePath,
+            color = Color(0xF0EDEDED),
+            style = Stroke(width = 2.0f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+
     Box(
         modifier = modifier
             .size(width = 62.dp, height = 96.dp)
@@ -456,36 +553,7 @@ private fun ChalkPostureToggle(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val figurePath = if (isCrouching) {
-                buildCrouchingSilhouettePath(w, h)
-            } else {
-                buildStandingSilhouettePath(w, h)
-            }
-            val bounds = Rect(0f, 0f, w, h)
-
-            // Soft dark silhouette base for readability over any scene brightness
-            drawPath(path = figurePath, color = Color(0x96141418))
-
-            // Chalk pencil hatching clipped strictly inside the human silhouette
-            clipPath(figurePath) {
-                drawChalkHatch(
-                    bounds = bounds,
-                    color = Color(0xDCE6E6E6),
-                    spacing = 4.6f,
-                    strokeWidth = 1.35f,
-                    angleRad = -0.74f,
-                    crossShade = true
-                )
-            }
-
-            // Crisp chalk outer silhouette contour
-            drawPath(
-                path = figurePath,
-                color = Color(0xF0EDEDED),
-                style = Stroke(width = 2.0f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
+            drawImage(cachedBitmap)
         }
     }
 }
@@ -576,6 +644,51 @@ private fun ChalkHandInteractButton(
     modifier: Modifier = Modifier,
     accentColor: Color = Color(0xFFEEEEEE)
 ) {
+    val sizePx = with(LocalDensity.current) { 84.dp.roundToPx() }
+    val cachedBitmap = rememberCachedChalkBitmap("chalk_hand", accentColor.value, widthPx = sizePx, heightPx = sizePx) {
+        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+        val outerR = size.minDimension * 0.46f
+        val innerR = size.minDimension * 0.39f
+
+        drawCircle(color = Color(0x8808080C), radius = outerR, center = center)
+
+        val ringPath = Path().apply {
+            addOval(Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR))
+            addOval(Rect(center.x - innerR, center.y - innerR, center.x + innerR, center.y + innerR))
+            fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+        }
+        clipPath(ringPath) {
+            drawChalkHatch(
+                bounds = Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR),
+                color = accentColor.copy(alpha = 0.88f),
+                spacing = 4.2f,
+                strokeWidth = 1.6f,
+                angleRad = -0.72f,
+                crossShade = true
+            )
+        }
+        drawCircle(color = accentColor, radius = outerR, center = center, style = Stroke(width = 2.0f))
+        drawCircle(color = accentColor.copy(alpha = 0.72f), radius = innerR, center = center, style = Stroke(width = 1.2f))
+
+        val handPath = buildChalkHandPath(size.width, size.height)
+        drawPath(path = handPath, color = Color(0x6616161B))
+        clipPath(handPath) {
+            drawChalkHatch(
+                bounds = Rect(center.x - innerR, center.y - innerR, center.x + innerR, center.y + innerR),
+                color = accentColor.copy(alpha = 0.86f),
+                spacing = 4.0f,
+                strokeWidth = 1.35f,
+                angleRad = -0.66f,
+                crossShade = true
+            )
+        }
+        drawPath(
+            path = handPath,
+            color = accentColor,
+            style = Stroke(width = 1.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+
     Box(
         modifier = modifier
             .size(84.dp)
@@ -584,64 +697,7 @@ private fun ChalkHandInteractButton(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width * 0.5f, size.height * 0.5f)
-            val outerR = size.minDimension * 0.46f
-            val innerR = size.minDimension * 0.39f
-
-            // Subtle dark interior disc for visibility
-            drawCircle(
-                color = Color(0x8808080C),
-                radius = outerR,
-                center = center
-            )
-
-            // Hatched outer ring band
-            val ringPath = Path().apply {
-                addOval(Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR))
-                addOval(Rect(center.x - innerR, center.y - innerR, center.x + innerR, center.y + innerR))
-                fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
-            }
-            clipPath(ringPath) {
-                drawChalkHatch(
-                    bounds = Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR),
-                    color = accentColor.copy(alpha = 0.88f),
-                    spacing = 4.2f,
-                    strokeWidth = 1.6f,
-                    angleRad = -0.72f,
-                    crossShade = true
-                )
-            }
-            drawCircle(
-                color = accentColor,
-                radius = outerR,
-                center = center,
-                style = Stroke(width = 2.0f)
-            )
-            drawCircle(
-                color = accentColor.copy(alpha = 0.72f),
-                radius = innerR,
-                center = center,
-                style = Stroke(width = 1.2f)
-            )
-
-            // Open 5-finger chalk hand silhouette inside the ring
-            val handPath = buildChalkHandPath(size.width, size.height)
-            drawPath(path = handPath, color = Color(0x6616161B))
-            clipPath(handPath) {
-                drawChalkHatch(
-                    bounds = Rect(center.x - innerR, center.y - innerR, center.x + innerR, center.y + innerR),
-                    color = accentColor.copy(alpha = 0.86f),
-                    spacing = 4.0f,
-                    strokeWidth = 1.35f,
-                    angleRad = -0.66f,
-                    crossShade = true
-                )
-            }
-            drawPath(
-                path = handPath,
-                color = accentColor,
-                style = Stroke(width = 1.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
+            drawImage(cachedBitmap)
         }
     }
 }
@@ -772,6 +828,53 @@ private fun ChalkVirtualJoystick(
         }
     }
 
+    val sizePx = with(LocalDensity.current) { 164.dp.roundToPx() }
+    val ringBitmap = rememberCachedChalkBitmap("chalk_joy_ring", widthPx = sizePx, heightPx = sizePx) {
+        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+        val outerR = size.minDimension * 0.46f
+        val innerRingR = outerR * 0.85f
+
+        drawCircle(color = Color(0x52060609), radius = outerR, center = center)
+        val ringPath = Path().apply {
+            addOval(Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR))
+            addOval(Rect(center.x - innerRingR, center.y - innerRingR, center.x + innerRingR, center.y + innerRingR))
+            fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+        }
+        clipPath(ringPath) {
+            drawChalkHatch(
+                bounds = Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR),
+                color = Color(0xFFE6E6E6),
+                spacing = 4.8f,
+                strokeWidth = 1.75f,
+                angleRad = -0.74f,
+                crossShade = true
+            )
+        }
+        drawCircle(color = Color(0xFFF0F0F0), radius = outerR, center = center, style = Stroke(width = 2.0f))
+        drawCircle(color = Color(0xFFDCDCDC), radius = innerRingR, center = center, style = Stroke(width = 1.4f))
+    }
+
+    val knobBitmapSizePx = (sizePx * 0.50f).toInt().coerceAtLeast(8)
+    val knobBitmap = rememberCachedChalkBitmap("chalk_joy_knob", widthPx = knobBitmapSizePx, heightPx = knobBitmapSizePx) {
+        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+        val knobR = size.minDimension * 0.46f
+        val knobRect = Rect(center.x - knobR, center.y - knobR, center.x + knobR, center.y + knobR)
+        val knobPath = Path().apply { addOval(knobRect) }
+
+        drawCircle(color = Color(0x8A121216), radius = knobR, center = center)
+        clipPath(knobPath) {
+            drawChalkHatch(
+                bounds = knobRect,
+                color = Color(0xFFDFDFDF),
+                spacing = 4.6f,
+                strokeWidth = 1.55f,
+                angleRad = -0.68f,
+                crossShade = true
+            )
+        }
+        drawCircle(color = Color(0xFFF2F2F2), radius = knobR, center = center, style = Stroke(width = 1.8f))
+    }
+
     Box(
         modifier = modifier
             .size(164.dp)
@@ -827,80 +930,13 @@ private fun ChalkVirtualJoystick(
                 }
             }
     ) {
+        // Only 2 cached GPU texture blits per touch frame (zero Path allocation or clipPath hatching!)
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width * 0.5f, size.height * 0.5f)
-            val outerR = size.minDimension * 0.46f
-            val innerRingR = outerR * 0.85f
-            val knobR = outerR * 0.50f
-            val chalkAlpha = if (isPressed) 0.95f else 0.80f
-
-            // Subtle dark interior backdrop so joystick reads cleanly in lit or dark rooms
-            drawCircle(
-                color = Color(0x52060609),
-                radius = outerR,
-                center = center
-            )
-
-            // Outer hatched chalk ring (matching thick sketched ring in Screenshots 1 & 2)
-            val ringPath = Path().apply {
-                addOval(Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR))
-                addOval(Rect(center.x - innerRingR, center.y - innerRingR, center.x + innerRingR, center.y + innerRingR))
-                fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
-            }
-            clipPath(ringPath) {
-                drawChalkHatch(
-                    bounds = Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR),
-                    color = Color(0xFFE6E6E6).copy(alpha = chalkAlpha),
-                    spacing = 4.8f,
-                    strokeWidth = 1.75f,
-                    angleRad = -0.74f,
-                    crossShade = true
-                )
-            }
-            drawCircle(
-                color = Color(0xFFF0F0F0).copy(alpha = chalkAlpha),
-                radius = outerR,
-                center = center,
-                style = Stroke(width = 2.0f)
-            )
-            drawCircle(
-                color = Color(0xFFDCDCDC).copy(alpha = chalkAlpha * 0.82f),
-                radius = innerRingR,
-                center = center,
-                style = Stroke(width = 1.4f)
-            )
-
-            // 1:1 Responsive Chalk-Hatched Thumbstick Puck
-            val knobCenter = center + knobOffset
-            val knobRect = Rect(
-                knobCenter.x - knobR,
-                knobCenter.y - knobR,
-                knobCenter.x + knobR,
-                knobCenter.y + knobR
-            )
-            val knobPath = Path().apply { addOval(knobRect) }
-
-            drawCircle(
-                color = Color(0x8A121216),
-                radius = knobR,
-                center = knobCenter
-            )
-            clipPath(knobPath) {
-                drawChalkHatch(
-                    bounds = knobRect,
-                    color = Color(0xFFDFDFDF).copy(alpha = if (isPressed) 0.94f else 0.78f),
-                    spacing = 4.6f,
-                    strokeWidth = 1.55f,
-                    angleRad = -0.68f,
-                    crossShade = true
-                )
-            }
-            drawCircle(
-                color = Color(0xFFF2F2F2).copy(alpha = if (isPressed) 0.98f else 0.82f),
-                radius = knobR,
-                center = knobCenter,
-                style = Stroke(width = 1.8f)
-            )
+            val alpha = if (isPressed) 0.96f else 0.80f
+            drawImage(ringBitmap, alpha = alpha)
+            val knobLeft = (size.width - knobBitmap.width) * 0.5f + knobOffset.x
+            val knobTop = (size.height - knobBitmap.height) * 0.5f + knobOffset.y
+            drawImage(knobBitmap, topLeft = Offset(knobLeft, knobTop), alpha = alpha)
         }
     }
 }
@@ -913,6 +949,37 @@ private fun ChalkDropButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current
+    val wPx = with(density) { 104.dp.roundToPx() }
+    val hPx = with(density) { 50.dp.roundToPx() }
+    val cachedBitmap = rememberCachedChalkBitmap("chalk_drop", widthPx = wPx, heightPx = hPx) {
+        val inset = 3.5f
+        val rect = Rect(inset, inset, size.width - inset, size.height - inset)
+        val corner = CornerRadius(12.dp.toPx())
+        val framePath = Path().apply {
+            addRoundRect(RoundRect(rect, corner))
+        }
+        drawRoundRect(color = Color(0x9008080C), topLeft = rect.topLeft, size = rect.size, cornerRadius = corner)
+        clipPath(framePath) {
+            drawChalkHatch(
+                bounds = rect,
+                color = Color(0x4ADCDCDC),
+                spacing = 5.2f,
+                strokeWidth = 1.25f,
+                angleRad = -0.70f,
+                crossShade = false
+            )
+        }
+        drawPath(path = framePath, color = Color(0xF0EDEDED), style = Stroke(width = 2.4f, join = StrokeJoin.Round))
+        drawRoundRect(
+            color = Color(0x78FFFFFF),
+            topLeft = Offset(inset + 2.6f, inset + 2.6f),
+            size = Size(rect.width - 5.2f, rect.height - 5.2f),
+            cornerRadius = CornerRadius((12.dp.toPx() - 2.4f).coerceAtLeast(4f)),
+            style = Stroke(width = 1.15f)
+        )
+    }
+
     Box(
         modifier = modifier
             .size(width = 104.dp, height = 50.dp)
@@ -921,43 +988,7 @@ private fun ChalkDropButton(
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val inset = 3.5f
-            val rect = Rect(inset, inset, size.width - inset, size.height - inset)
-            val corner = CornerRadius(12.dp.toPx())
-            val framePath = Path().apply {
-                addRoundRect(RoundRect(rect, corner))
-            }
-            // Dark translucent chalk slate fill
-            drawRoundRect(
-                color = Color(0x9008080C),
-                topLeft = rect.topLeft,
-                size = rect.size,
-                cornerRadius = corner
-            )
-            // Subtle diagonal chalk hatching inside the frame
-            clipPath(framePath) {
-                drawChalkHatch(
-                    bounds = rect,
-                    color = Color(0x4ADCDCDC),
-                    spacing = 5.2f,
-                    strokeWidth = 1.25f,
-                    angleRad = -0.70f,
-                    crossShade = false
-                )
-            }
-            // Double hand-sketched chalk outline border
-            drawPath(
-                path = framePath,
-                color = Color(0xF0EDEDED),
-                style = Stroke(width = 2.4f, join = StrokeJoin.Round)
-            )
-            drawRoundRect(
-                color = Color(0x78FFFFFF),
-                topLeft = Offset(inset + 2.6f, inset + 2.6f),
-                size = Size(rect.width - 5.2f, rect.height - 5.2f),
-                cornerRadius = CornerRadius((12.dp.toPx() - 2.4f).coerceAtLeast(4f)),
-                style = Stroke(width = 1.15f)
-            )
+            drawImage(cachedBitmap)
         }
         Text(
             text = "Drop",

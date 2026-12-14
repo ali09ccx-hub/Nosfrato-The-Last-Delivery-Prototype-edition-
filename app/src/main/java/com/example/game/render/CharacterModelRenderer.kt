@@ -54,19 +54,19 @@ class CharacterModelRenderer(
 
     fun buildMeshes() {
         val c = MeshBuilder(); c.addBox(0f, 0f, 0f, 1f, 1f, 1f); unitCube = c.build()
-        val sp = MeshBuilder(); sp.addSphere(0f, 0f, 0f, 0.5f, 0.5f, 0.5f, stacks = 8, slices = 12); unitSphere = sp.build()
-        val cy = MeshBuilder(); cy.addCylinder(0f, 0f, 0f, 0.5f, 0.5f, 1f, 12); unitCylinder = cy.build()
+        val sp = MeshBuilder(); sp.addSphere(0f, 0f, 0f, 0.5f, 0.5f, 0.5f, stacks = 6, slices = 8); unitSphere = sp.build()
+        val cy = MeshBuilder(); cy.addCylinder(0f, 0f, 0f, 0.5f, 0.5f, 1f, 8); unitCylinder = cy.build()
 
-        val lm = MeshBuilder(); lm.addAnchoredLimb(length = 1.0f, rTop = 0.088f, rBot = 0.068f, sides = 12); anchoredLimb = lm.build()
-        val sk = MeshBuilder(); sk.addCylinder(0f, 0f, 0f, radiusBottom = 0.36f, radiusTop = 0.22f, height = 0.90f, sides = 14); coatSkirtFlared = sk.build()
+        val lm = MeshBuilder(); lm.addAnchoredLimb(length = 1.0f, rTop = 0.088f, rBot = 0.068f, sides = 8); anchoredLimb = lm.build()
+        val sk = MeshBuilder(); sk.addCylinder(0f, 0f, 0f, radiusBottom = 0.36f, radiusTop = 0.22f, height = 0.90f, sides = 10); coatSkirtFlared = sk.build()
 
         // Smooth anatomically sculpted multi-ring torsos facing +Z with rounded shoulders & pectoral/dorsal relief
         val tt = MeshBuilder()
-        tt.addSculptedTorsoMesh(chestW = 0.50f, waistW = 0.35f, height = 0.68f, chestD = 0.29f, waistD = 0.24f, sides = 16)
+        tt.addSculptedTorsoMesh(chestW = 0.50f, waistW = 0.35f, height = 0.68f, chestD = 0.29f, waistD = 0.24f, sides = 12)
         taperedTorso = tt.build()
 
         val bt = MeshBuilder()
-        bt.addSculptedTorsoMesh(chestW = 0.72f, waistW = 0.76f, height = 0.74f, chestD = 0.48f, waistD = 0.54f, sides = 16)
+        bt.addSculptedTorsoMesh(chestW = 0.72f, waistW = 0.76f, height = 0.74f, chestD = 0.48f, waistD = 0.54f, sides = 12)
         broadTorso = bt.build()
 
         val boot = MeshBuilder(); boot.addSculptedBootMesh(); sculptedBoot = boot.build()
@@ -75,11 +75,11 @@ class CharacterModelRenderer(
 
         // Continuous multi-ring lofted organic heads built natively facing +Z (ZERO 180-deg flip or inversion!)
         val nh = MeshBuilder()
-        nh.addSculptedHeadMesh(width = 0.28f, height = 0.37f, depth = 0.30f, pointedEars = true)
+        nh.addSculptedHeadMesh(width = 0.28f, height = 0.37f, depth = 0.30f, pointedEars = true, sides = 14)
         nosferatuHeadMesh = nh.build()
 
         val hh = MeshBuilder()
-        hh.addSculptedHeadMesh(width = 0.27f, height = 0.33f, depth = 0.28f, pointedEars = false)
+        hh.addSculptedHeadMesh(width = 0.27f, height = 0.33f, depth = 0.28f, pointedEars = false, sides = 14)
         humanHeadMesh = hh.build()
 
         // High aristocratic standing gothic cloak collar + sculpted draped billowing vampire cape
@@ -89,13 +89,13 @@ class CharacterModelRenderer(
         col.addFrustumBox(0.16f, 0.095f, -0.015f, botW = 0.048f, botD = 0.18f, topW = 0.042f, topD = 0.16f, height = 0.21f)
         nosferatuCollar = col.build()
 
-        val cape = MeshBuilder(); cape.addSculptedCapeMesh(); sculptedCape = cape.build()
-        val toque = MeshBuilder(); toque.addSculptedToqueMesh(); sculptedToque = toque.build()
+        val cape = MeshBuilder(); cape.addSculptedCapeMesh(cols = 7, rows = 4); sculptedCape = cape.build()
+        val toque = MeshBuilder(); toque.addSculptedToqueMesh(sides = 12); sculptedToque = toque.build()
         val cleaver = MeshBuilder(); cleaver.addSculptedCleaverBladeMesh(); sculptedCleaverBlade = cleaver.build()
 
         // Unified sculpted Skeleton Ribcage + continuous lofted Gothic Skull (facing +Z)
-        val sRib = MeshBuilder(); sRib.addSkeletonRibcageMesh(sides = 16); skeletonRibcageMesh = sRib.build()
-        val sSku = MeshBuilder(); sSku.addSkeletonSkullMesh(sides = 18); skeletonSkullMesh = sSku.build()
+        val sRib = MeshBuilder(); sRib.addSkeletonRibcageMesh(sides = 12); skeletonRibcageMesh = sRib.build()
+        val sSku = MeshBuilder(); sSku.addSkeletonSkullMesh(sides = 14); skeletonSkullMesh = sSku.build()
 
         val bw = MeshBuilder()
         bw.addBox(0.12f, 0f, 0f, 0.24f, 0.018f, 0.14f)
@@ -106,9 +106,13 @@ class CharacterModelRenderer(
     }
 
     fun drawEnemy(enemy: EnemyEntity, timeSec: Float) {
+        drawEnemyShadow(enemy)
+        drawEnemyOpaque(enemy, timeSec)
+    }
+
+    fun drawEnemyOpaque(enemy: EnemyEntity, timeSec: Float) {
         val baseY = ManorMap.groundElevationAt(enemy.floor, enemy.x, enemy.z)
         val scale = characterScale(enemy.type)
-        drawCharacterContactShadow(enemy, baseY, scale)
         when (enemy.type) {
             EnemyType.NOSFERATU -> drawNosferatu(enemy, baseY, scale, timeSec)
             EnemyType.OLD_ASSISTANT -> drawOldAssistant(enemy, baseY, scale, timeSec)
@@ -119,6 +123,12 @@ class CharacterModelRenderer(
             EnemyType.MAD_SCIENTIST -> drawMadScientist(enemy, baseY, scale, timeSec)
             EnemyType.MINE_GIANT -> drawMineGiant(enemy, baseY, scale, timeSec)
         }
+    }
+
+    fun drawEnemyShadow(enemy: EnemyEntity) {
+        val baseY = ManorMap.groundElevationAt(enemy.floor, enemy.x, enemy.z)
+        val scale = characterScale(enemy.type)
+        drawCharacterContactShadow(enemy, baseY, scale)
     }
 
     private fun characterScale(type: EnemyType): Float = when (type) {

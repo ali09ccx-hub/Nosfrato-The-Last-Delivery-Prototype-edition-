@@ -547,21 +547,19 @@ object EnemyAiEngine {
                 }
             }
 
-            // --- PATHFINDING ---
+            // --- COLLIDER-AWARE 2x SUB-TILE PATHFINDING (Routes cleanly AROUND tables, desks & furniture!) ---
             if (!shouldPauseAtWorkstation && aiState != EnemyAiState.INSPECTING && aiState != EnemyAiState.SEARCH) {
                 if (pathTimer <= 0f || path.isEmpty()) {
-                    val (stx, stz) = ManorMap.worldToTile(e.x, e.z)
-                    val (gtx, gtz) = ManorMap.worldToTile(targetX, targetZ)
-                    path = GridPathfinder.findPath(
-                        startFloor = e.floor, startX = stx, startZ = stz,
-                        goalFloor = targetFloor, goalX = gtx, goalZ = gtz,
+                    path = GridPathfinder.findSubGridPath(
+                        startFloor = e.floor, startWorldX = e.x, startWorldZ = e.z,
+                        goalFloor = targetFloor, goalWorldX = targetX, goalWorldZ = targetZ,
                         doors = doors, puzzle = puzzle,
                         canChangeFloors = e.canChangeFloors,
                         canOpenUnlockedDoors = !mineOnly,
                         mineZoneOnly = mineOnly,
                         cookZoneOnly = isCook
                     )
-                    pathTimer = if (aiState == EnemyAiState.CHASE) 0.32f else 0.68f
+                    pathTimer = if (aiState == EnemyAiState.CHASE) 0.28f else 0.65f
                 }
             }
 
@@ -651,7 +649,7 @@ object EnemyAiEngine {
                 val steerZ: Float
                 if (nextNode != null) {
                     if (nextNode.floor != newFloor) {
-                        val (nx, nz) = ManorMap.tileCenter(nextNode.tx, nextNode.tz)
+                        val (nx, nz) = ManorMap.subCellCenter(nextNode.tx, nextNode.tz)
                         newFloor = nextNode.floor
                         newX = nx
                         newZ = nz
@@ -659,7 +657,7 @@ object EnemyAiEngine {
                         steerX = nx
                         steerZ = nz
                     } else {
-                        val (nx, nz) = ManorMap.tileCenter(nextNode.tx, nextNode.tz)
+                        val (nx, nz) = ManorMap.subCellCenter(nextNode.tx, nextNode.tz)
                         steerX = nx
                         steerZ = nz
                     }
@@ -733,7 +731,7 @@ object EnemyAiEngine {
                         )
                     }
 
-                    val moved: Boolean
+                    var moved = false
                     if (isAllowedStep(candX, candZ)) {
                         newX = candX; newZ = candZ; moved = true
                     } else if (isAllowedStep(candX, newZ)) {
@@ -741,7 +739,24 @@ object EnemyAiEngine {
                     } else if (isAllowedStep(newX, candZ)) {
                         newZ = candZ; moved = true
                     } else {
-                        moved = false
+                        // Multi-angle corner sliding (±45° and ±75°) so enemies glide effortlessly around table corners!
+                        val ux = dx / dirMag
+                        val uz = dz / dirMag
+                        val slideAngles = floatArrayOf(0.785f, -0.785f, 1.31f, -1.31f)
+                        for (ang in slideAngles) {
+                            val ca = cos(ang)
+                            val sa = sin(ang)
+                            val rx = ux * ca - uz * sa
+                            val rz = ux * sa + uz * ca
+                            val sx = newX + rx * stepDist
+                            val sz = newZ + rz * stepDist
+                            if (isAllowedStep(sx, sz)) {
+                                newX = sx
+                                newZ = sz
+                                moved = true
+                                break
+                            }
+                        }
                     }
 
                     if (moved) {
@@ -760,19 +775,21 @@ object EnemyAiEngine {
                         }
                     } else {
                         stuckTimer += dt
-                        if (stuckTimer > 0.28f) {
-                            val (tx, tz) = ManorMap.worldToTile(newX, newZ)
-                            val (cx, cz) = ManorMap.tileCenter(tx, tz)
-                            val nX = newX + (cx - newX) * (dt * 3.8f).coerceAtMost(1f)
-                            val nZ = newZ + (cz - newZ) * (dt * 3.8f).coerceAtMost(1f)
+                        if (stuckTimer > 0.20f) {
+                            // Immediately force collider-aware A* reroute around table/furniture!
+                            pathTimer = 0f
+                            val (scx, scz) = ManorMap.worldToSubCell(newX, newZ)
+                            val (cx, cz) = ManorMap.subCellCenter(scx, scz)
+                            val nX = newX + (cx - newX) * (dt * 4.2f).coerceAtMost(1f)
+                            val nZ = newZ + (cz - newZ) * (dt * 4.2f).coerceAtMost(1f)
                             if (isAllowedStep(nX, nZ)) {
                                 newX = nX; newZ = nZ
                             }
                         }
-                        if (stuckTimer > 0.65f) {
-                            // Dead end or blocked route -> stop & perform varied look-around inspection, then pick next route!
+                        if (stuckTimer > 0.55f) {
                             pathTimer = 0f
                             stuckTimer = 0f
+                            path = emptyList()
                             if (aiState == EnemyAiState.PATROL || aiState == EnemyAiState.INVESTIGATE) {
                                 waypointIndex = (waypointIndex + 1) % e.waypoints.size.coerceAtLeast(1)
                                 aiState = EnemyAiState.INSPECTING
@@ -793,8 +810,8 @@ object EnemyAiEngine {
                 headYaw += (targetHeadYaw - headYaw) * (dt * 6.5f).coerceAtMost(1f)
 
                 if (nextNode != null && nextNode.floor == newFloor) {
-                    val (nx, nz) = ManorMap.tileCenter(nextNode.tx, nextNode.tz)
-                    if (hypot(nx - newX, nz - newZ) < 0.45f) {
+                    val (nx, nz) = ManorMap.subCellCenter(nextNode.tx, nextNode.tz)
+                    if (hypot(nx - newX, nz - newZ) < 0.42f) {
                         path = path.drop(1)
                     }
                 }

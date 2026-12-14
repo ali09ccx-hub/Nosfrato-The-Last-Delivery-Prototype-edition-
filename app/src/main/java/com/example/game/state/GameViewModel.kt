@@ -88,6 +88,8 @@ data class GameUiState(
     val activeNoteBodyAr: String? = null,
     val toastMessageAr: String = "",
     val toastTimer: Float = 0f,
+    val lockFeedbackMessage: String = "",
+    val lockFeedbackTimer: Float = 0f,
     val dangerIntensity: Float = 0f,
     val jumpscareFlash: Float = 0f,
     val activeShoveEnemyId: String? = null,
@@ -977,16 +979,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (!s.puzzle.mountainHandleInstalled) {
                 soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
                 showToastKey(ToastKey.NEED_MECH_HANDLE_FIRST)
+                showLockFeedback(ItemId.MECHANICAL_HANDLE)
                 return
             }
             if (!s.puzzle.mountainRoadUnlocked) {
                 soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
                 showToastKey(ToastKey.NEED_ROAD_KEY_FIRST)
+                showLockFeedback(ItemId.ROAD_KEY)
                 return
             }
             if (held != ItemId.MOUNTAIN_GATE_KEY && ItemId.MOUNTAIN_GATE_KEY !in s.inventory) {
                 soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
                 showToastKey(ToastKey.NEED_MOUNTAIN_GATE_KEY)
+                showLockFeedback(ItemId.MOUNTAIN_GATE_KEY)
                 return
             }
             soundEngine.play(SoundEffect.ESCAPE_CHIME, 0.90f)
@@ -998,7 +1003,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 doors = nextDoors,
                 inventory = nextInv,
                 selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
-                puzzle = s.puzzle.copy(mountainGateUnlocked = true)
+                puzzle = s.puzzle.copy(mountainGateUnlocked = true),
+                lockFeedbackMessage = "",
+                lockFeedbackTimer = 0f
             )
             showToastKey(ToastKey.MOUNTAIN_GATE_OPENED)
             emitHudImmediate()
@@ -1016,13 +1023,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 _state.value = s.copy(
                     doors = nextDoors,
-                    puzzle = s.puzzle.copy(gardenServiceCleared = true)
+                    puzzle = s.puzzle.copy(gardenServiceCleared = true),
+                    lockFeedbackMessage = "",
+                    lockFeedbackTimer = 0f
                 )
                 showToastKey(ToastKey.GARDEN_BARRIER_CUT)
                 emitHudImmediate()
             } else {
                 soundEngine.play(SoundEffect.LOCK_RATTLE, 0.75f)
                 showToastKey(ToastKey.NEED_PLIERS)
+                showLockFeedback(ItemId.PLIERS)
             }
             return
         }
@@ -1051,7 +1061,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     doors = nextDoors,
                     inventory = nextInv,
                     selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
-                    puzzle = nextPuzzle
+                    puzzle = nextPuzzle,
+                    lockFeedbackMessage = "",
+                    lockFeedbackTimer = 0f
                 )
                 showToastKey(ToastKey.DOOR_UNLOCKED, GameWorldLocalization.doorName(lang, door.id))
                 emitHudImmediate()
@@ -1059,6 +1071,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 soundEngine.play(SoundEffect.LOCK_RATTLE, 0.75f)
                 val reqName = if (req != null) GameWorldLocalization.itemName(lang, req) else "Key"
                 showToastKey(ToastKey.DOOR_LOCKED_NEED, reqName)
+                if (req != null) showLockFeedback(req)
             }
             return
         }
@@ -1115,6 +1128,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (s.activeHeldItem != req && req !in s.inventory) {
                 soundEngine.play(SoundEffect.LOCK_RATTLE, 0.75f)
                 showToastKey(ToastKey.SAFE_LOCKED_NEED, GameWorldLocalization.itemName(lang, req))
+                showLockFeedback(req)
                 return
             }
             soundEngine.play(SoundEffect.SAFE_UNLOCK, 0.90f)
@@ -1138,7 +1152,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
                 puzzle = nextPuzzle,
                 activeNoteTitleAr = nTitle,
-                activeNoteBodyAr = nBody
+                activeNoteBodyAr = nBody,
+                lockFeedbackMessage = "",
+                lockFeedbackTimer = 0f
             )
             if (furn.kind == FurnitureKind.RED_SAFE) {
                 showToastKey(ToastKey.RED_SAFE_OPENED)
@@ -1238,6 +1254,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (s.activeHeldItem != ItemId.MECHANICAL_HANDLE && ItemId.MECHANICAL_HANDLE !in s.inventory) {
             soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
             showToastKey(ToastKey.NEED_MECH_HANDLE)
+            showLockFeedback(ItemId.MECHANICAL_HANDLE)
             return
         }
         soundEngine.play(SoundEffect.LEVER_CLUNK, 0.90f)
@@ -1245,7 +1262,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = s.copy(
             inventory = nextInv,
             selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
-            puzzle = s.puzzle.copy(mountainHandleInstalled = true)
+            puzzle = s.puzzle.copy(mountainHandleInstalled = true),
+            lockFeedbackMessage = "",
+            lockFeedbackTimer = 0f
         )
         showToastKey(ToastKey.MECH_INSTALLED)
         emitHudImmediate()
@@ -1260,6 +1279,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (s.activeHeldItem != ItemId.ROAD_KEY && ItemId.ROAD_KEY !in s.inventory) {
             soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
             showToastKey(ToastKey.NEED_ROAD_KEY)
+            showLockFeedback(ItemId.ROAD_KEY)
             return
         }
         soundEngine.play(SoundEffect.SAFE_UNLOCK, 0.85f)
@@ -1267,7 +1287,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = s.copy(
             inventory = nextInv,
             selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
-            puzzle = s.puzzle.copy(mountainRoadUnlocked = true)
+            puzzle = s.puzzle.copy(mountainRoadUnlocked = true),
+            lockFeedbackMessage = "",
+            lockFeedbackTimer = 0f
         )
         showToastKey(ToastKey.ROAD_UNLOCKED)
         emitHudImmediate()
@@ -1279,6 +1301,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (s.activeHeldItem != ItemId.MINECART_HANDLE && ItemId.MINECART_HANDLE !in s.inventory) {
             soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
             showToastKey(ToastKey.NEED_MINECART_HANDLE)
+            showLockFeedback(ItemId.MINECART_HANDLE)
             return
         }
         soundEngine.play(SoundEffect.MINECART_ROLL, 0.95f)
@@ -1289,7 +1312,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = s.copy(
             inventory = nextInv,
             selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
-            puzzle = s.puzzle.copy(minecartMoved = true)
+            puzzle = s.puzzle.copy(minecartMoved = true),
+            lockFeedbackMessage = "",
+            lockFeedbackTimer = 0f
         )
         showToastKey(ToastKey.MINECART_MOVED)
         emitHudImmediate()
@@ -1305,6 +1330,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (s.activeHeldItem != ItemId.BLAST_CHARGE && ItemId.BLAST_CHARGE !in s.inventory) {
                 soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
                 showToastKey(ToastKey.NEED_BLAST_CHARGE)
+                showLockFeedback(ItemId.BLAST_CHARGE)
                 return
             }
             soundEngine.play(SoundEffect.LEVER_CLUNK, 0.85f)
@@ -1312,7 +1338,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = s.copy(
                 inventory = nextInv,
                 selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
-                puzzle = s.puzzle.copy(blastChargePlaced = true)
+                puzzle = s.puzzle.copy(blastChargePlaced = true),
+                lockFeedbackMessage = "",
+                lockFeedbackTimer = 0f
             )
             showToastKey(ToastKey.CHARGE_PLACED)
             emitHudImmediate()
@@ -1323,6 +1351,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (s.activeHeldItem != ItemId.DETONATOR_TRIGGER && ItemId.DETONATOR_TRIGGER !in s.inventory) {
             soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
             showToastKey(ToastKey.NEED_DETONATOR)
+            showLockFeedback(ItemId.DETONATOR_TRIGGER)
             return
         }
         soundEngine.play(SoundEffect.BLAST_EXPLOSION, 1.0f)
@@ -1332,9 +1361,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             inventory = nextInv,
             selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
             puzzle = s.puzzle.copy(mineWallBreached = true),
-            jumpscareFlash = 0.65f
+            jumpscareFlash = 0.65f,
+            lockFeedbackMessage = "",
+            lockFeedbackTimer = 0f
         )
         showToastKey(ToastKey.MINE_WALL_BREACHED)
+        emitHudImmediate()
+    }
+
+    private fun showLockFeedback(reqItem: ItemId) {
+        val lang = currentLang()
+        val msg = GameWorldLocalization.needItemMessage(lang, GameWorldLocalization.itemName(lang, reqItem))
+        _state.value = _state.value.copy(lockFeedbackMessage = msg, lockFeedbackTimer = 2.6f)
         emitHudImmediate()
     }
 
@@ -1598,10 +1636,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             isSprinting = isSprinting, walkBobPhase = bobPhase, noiseLevel = currentNoise
         )
 
-        // 3. Floor Noise Traps (crouching safely avoids triggering traps; attracts ONLY hearing enemies!)
+        // 3. Floor Noise Traps (skip list allocation when no trap is active or triggered)
         var frameToastMsg = s.toastMessageAr
         var frameToastTimer = (s.toastTimer - dt).coerceAtLeast(0f)
-        val updatedTraps = s.floorTraps.map { trap ->
+        val frameLockFeedbackTimer = (s.lockFeedbackTimer - dt).coerceAtLeast(0f)
+        val frameLockFeedbackMsg = if (frameLockFeedbackTimer <= 0f) "" else s.lockFeedbackMessage
+
+        var trapsNeedUpdate = false
+        for (i in s.floorTraps.indices) {
+            val trap = s.floorTraps[i]
+            if (trap.cooldownTimer > 0f || (!p.isCrouching && !p.isHiding && trap.floor == p.floor &&
+                    hypot(p.x - trap.x, p.z - trap.z) < trap.radius)
+            ) {
+                trapsNeedUpdate = true
+                break
+            }
+        }
+        val updatedTraps = if (!trapsNeedUpdate) s.floorTraps else s.floorTraps.map { trap ->
             var cd = (trap.cooldownTimer - dt).coerceAtLeast(0f)
             if (cd <= 0f && !p.isCrouching && !p.isHiding && trap.floor == p.floor &&
                 hypot(p.x - trap.x, p.z - trap.z) < trap.radius
@@ -1618,7 +1669,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 frameToastMsg = GameWorldLocalization.toast(lang, ToastKey.NOISE_TRAP_TRIGGERED)
                 frameToastTimer = 2.8f
             }
-            trap.copy(cooldownTimer = cd)
+            if (cd != trap.cooldownTimer) trap.copy(cooldownTimer = cd) else trap
         }
 
         // 4. Update Thrown / Dropped Item Projectiles with realistic weight-scaled physics & material impact acoustics!
@@ -1727,13 +1778,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 5. Smooth door & furniture animations
-        var updatedDoors = s.doors.map { d ->
+        // 5. Smooth door & furniture animations (zero list allocation when all stationary!)
+        var anyDoorMoving = false
+        for (i in s.doors.indices) {
+            val d = s.doors[i]
+            val target = if (d.isOpen) 1f else 0f
+            if (d.openProgress != target) { anyDoorMoving = true; break }
+        }
+        var updatedDoors = if (!anyDoorMoving) s.doors else s.doors.map { d ->
             val target = if (d.isOpen) 1f else 0f
             val nextP = moveToward(d.openProgress, target, dt * 3.0f)
             if (nextP != d.openProgress) d.copy(openProgress = nextP) else d
         }
-        val updatedFurniture = s.furniture.map { f ->
+        var anyFurnMoving = false
+        for (i in s.furniture.indices) {
+            val f = s.furniture[i]
+            val target = if (f.isOpen) 1f else 0f
+            if (f.openProgress != target) { anyFurnMoving = true; break }
+        }
+        val updatedFurniture = if (!anyFurnMoving) s.furniture else s.furniture.map { f ->
             val target = if (f.isOpen) 1f else 0f
             val nextP = moveToward(f.openProgress, target, dt * 3.5f)
             if (nextP != f.openProgress) f.copy(openProgress = nextP) else f
@@ -1881,11 +1944,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 9. Aim target raycast for contextual interact button + Wooden Tranquilizer Gun target lock
+        // 9. Aim target raycast for contextual interact button, item names & locked-item hints
         val aim = if (p.isHiding) {
             AimTarget(InteractionTargetKind.HIDING_SPOT, p.hidingSpotId ?: "", GameStrings.of(lang).exitWardrobe, 0f)
         } else {
-            findBestAimTarget(lang, p, updatedDoors, updatedItems, updatedFurniture, s.hidingSpots, s.puzzle)
+            findBestAimTarget(lang, p, s.inventory, updatedDoors, updatedItems, updatedFurniture, s.hidingSpots, s.puzzle)
         }
         val aimedEnemy = if (!p.isHiding && s.activeHeldItem == ItemId.WOODEN_TRANQ_GUN) {
             findAimedEnemyForGun(p, ai.enemies, updatedDoors, s.puzzle, maxRange = 12.5f)
@@ -1919,6 +1982,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             completedEndings = completedEndings,
             toastTimer = frameToastTimer,
             toastMessageAr = if (frameToastTimer <= 0f) "" else frameToastMsg,
+            lockFeedbackTimer = frameLockFeedbackTimer,
+            lockFeedbackMessage = frameLockFeedbackMsg,
             elapsedTimeSec = s.elapsedTimeSec + dt
         )
         _state.value = nextState
@@ -1939,10 +2004,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             saveCurrentProgress()
         }
 
-        // Emit HUD state immediately on discrete UI changes, or at ~8Hz for smooth bars
+        // Emit HUD immediately on discrete UI changes; only pulse at 8Hz when danger/bats/capture overlay animates!
         val sig = computeHudSignature(nextState)
+        val hasAnimatedOverlay = danger > 0.05f || nextMode == GameScreenMode.CAPTURED || ai.batSwarms.any { it.active }
         hudEmitAccum += dt
-        if (sig != lastHudSignature || hudEmitAccum >= 0.125f) {
+        if (sig != lastHudSignature || (hasAnimatedOverlay && hudEmitAccum >= 0.125f)) {
             lastHudSignature = sig
             hudEmitAccum = 0f
             _hudState.value = nextState
@@ -1968,17 +2034,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         h = 31 * h + s.player.floor
         h = 31 * h + (if (s.player.isCrouching) 1 else 0)
         h = 31 * h + (if (s.player.isHiding) 2 else 0)
-        h = 31 * h + (if (s.player.flashlightOn) 4 else 0)
-        h = 31 * h + (if (s.player.hasFlashlight) 8 else 0)
         h = 31 * h + s.selectedSlot
         h = 31 * h + s.inventory.hashCode()
         h = 31 * h + s.player.gunLoadedDarts * 7 + s.player.reserveWoodenDarts * 13
         h = 31 * h + (if (s.aimEnemyInRange) 64 else 0)
         h = 31 * h + (s.aimTarget?.targetId?.hashCode() ?: 0)
-        h = 31 * h + (s.aimTarget?.labelAr?.hashCode() ?: 0)
+        h = 31 * h + (s.aimTarget?.displayName?.hashCode() ?: 0)
+        h = 31 * h + (s.aimTarget?.requiredItemHint?.hashCode() ?: 0)
+        h = 31 * h + s.lockFeedbackMessage.hashCode()
         h = 31 * h + (s.activeShoveEnemyId?.hashCode() ?: 0)
-        h = 31 * h + s.currentRoomAr.hashCode()
-        h = 31 * h + s.toastMessageAr.hashCode()
         h = 31 * h + (if (s.showInventoryModal) 16 else 0)
         h = 31 * h + (if (s.showSettingsModal) 32 else 0)
         h = 31 * h + (s.activeNoteTitleAr?.hashCode() ?: 0)
@@ -1987,10 +2051,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Finds the best interactable object under the center crosshair dot within reach on the player's floor.
+     * Populates displayName ONLY for items/tools and requiredItemHint ONLY for locked doors/safes/locks missing their key/tool.
      */
     private fun findBestAimTarget(
         lang: GameLanguage,
         p: PlayerState,
+        inventory: List<ItemId>,
         doors: List<DoorState>,
         items: List<WorldItem>,
         furniture: List<InteractiveFurniture>,
@@ -2015,7 +2081,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             tz: Float,
             maxDist: Float,
             minDot: Float,
-            priorityWeight: Float = 1.0f
+            priorityWeight: Float = 1.0f,
+            displayName: String = "",
+            requiredItemHint: String = ""
         ) {
             val dx = tx - p.x
             val dy = ty - eyeY
@@ -2027,18 +2095,29 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val score = d * (1.6f - dot) * priorityWeight
             if (score < bestScore) {
                 bestScore = score
-                best = AimTarget(kind, id, label, d)
+                best = AimTarget(kind, id, label, d, displayName = displayName, requiredItemHint = requiredItemHint)
             }
         }
 
-        // 1. World Items (highest priority so picking up items inside open drawers/cabinets is effortless!)
-        for (item in items) {
-            if (item.collected || !item.revealed || item.floor != p.floor) continue
-            val itemLabel = "${ui.pickUpPrefix} ${GameWorldLocalization.itemName(lang, item.itemId)}"
-            consider(InteractionTargetKind.ITEM, item.uid, itemLabel, item.worldX, item.worldY + 0.06f, item.worldZ, 2.60f, 0.80f, priorityWeight = 0.68f)
+        fun needHintIfMissing(req: ItemId?): String {
+            if (req == null || req in inventory) return ""
+            return GameWorldLocalization.needItemMessage(lang, GameWorldLocalization.itemName(lang, req))
         }
 
-        // 2. Doors
+        // 1. World Items (shows ONLY the item's clean localized name when aimed at!)
+        for (item in items) {
+            if (item.collected || !item.revealed || item.floor != p.floor) continue
+            val itemTitle = GameWorldLocalization.itemName(lang, item.itemId)
+            val itemLabel = "${ui.pickUpPrefix} $itemTitle"
+            consider(
+                InteractionTargetKind.ITEM, item.uid, itemLabel,
+                item.worldX, item.worldY + 0.06f, item.worldZ,
+                2.60f, 0.80f, priorityWeight = 0.68f,
+                displayName = itemTitle
+            )
+        }
+
+        // 2. Doors (shows required key/tool ONLY if door is locked/barred and player lacks the required item)
         val baseY = ManorMap.floorBaseY(p.floor)
         for (d in doors) {
             if (d.floor != p.floor) continue
@@ -2050,10 +2129,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 d.isOpen -> "${ui.closePrefix} $dName"
                 else -> "${ui.openPrefix} $dName"
             }
-            consider(InteractionTargetKind.DOOR, d.id.name, action, dcx, baseY + 1.25f, dcz, 2.75f, 0.78f)
+            val missingReq = when {
+                d.isMountainGate && d.isLocked -> when {
+                    !puzzle.mountainHandleInstalled -> ItemId.MECHANICAL_HANDLE
+                    !puzzle.mountainRoadUnlocked -> ItemId.ROAD_KEY
+                    else -> ItemId.MOUNTAIN_GATE_KEY
+                }
+                d.isMetalBarred -> ItemId.PLIERS
+                d.isLocked -> d.requiredKey
+                else -> null
+            }
+            consider(
+                InteractionTargetKind.DOOR, d.id.name, action,
+                dcx, baseY + 1.25f, dcz, 2.75f, 0.78f,
+                requiredItemHint = needHintIfMissing(missingReq)
+            )
         }
 
-        // 3. Interactive Furniture (Safe, Red Safe, Drawers, Cabinets, Chests, Lab Apparatus, Notes, Alpha 2 Sign)
+        // 3. Interactive Furniture (Safe & Red Safe show required key ONLY when locked and player lacks key)
         for (f in furniture) {
             if (f.floor != p.floor) continue
             if ((f.kind == FurnitureKind.SAFE || f.kind == FurnitureKind.RED_SAFE) && f.isOpen) continue
@@ -2065,7 +2158,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 FurnitureKind.SAFE, FurnitureKind.RED_SAFE -> "${ui.openPrefix} $fName"
                 else -> if (f.isOpen) "${ui.closePrefix} $fName" else "${ui.openPrefix} $fName"
             }
-            consider(InteractionTargetKind.FURNITURE, f.id, label, f.worldX, f.worldY, f.worldZ, 2.65f, 0.80f)
+            val reqHint = if (!f.isOpen && f.requiredItem != null) needHintIfMissing(f.requiredItem) else ""
+            consider(
+                InteractionTargetKind.FURNITURE, f.id, label,
+                f.worldX, f.worldY, f.worldZ, 2.65f, 0.80f,
+                requiredItemHint = reqHint
+            )
         }
 
         // 4. Hiding Wardrobes
@@ -2079,11 +2177,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (p.floor == 1) {
             val (mx, mz) = ManorMap.MOUNTAIN_MECHANISM_POS
             if (!puzzle.mountainHandleInstalled) {
-                consider(InteractionTargetKind.MOUNTAIN_MECHANISM, "mountain_mech", ui.installHandlePrompt, mx, baseY + 1.05f, mz, 2.7f, 0.78f)
+                consider(
+                    InteractionTargetKind.MOUNTAIN_MECHANISM, "mountain_mech", ui.installHandlePrompt,
+                    mx, baseY + 1.05f, mz, 2.7f, 0.78f,
+                    requiredItemHint = needHintIfMissing(ItemId.MECHANICAL_HANDLE)
+                )
             }
             val (rx, rz) = ManorMap.MOUNTAIN_ROAD_LOCK_POS
             if (!puzzle.mountainRoadUnlocked) {
-                consider(InteractionTargetKind.MOUNTAIN_ROAD_LOCK, "mountain_road", ui.unlockRoadPrompt, rx, baseY + 1.05f, rz, 2.7f, 0.78f)
+                consider(
+                    InteractionTargetKind.MOUNTAIN_ROAD_LOCK, "mountain_road", ui.unlockRoadPrompt,
+                    rx, baseY + 1.05f, rz, 2.7f, 0.78f,
+                    requiredItemHint = needHintIfMissing(ItemId.ROAD_KEY)
+                )
             }
         }
 
@@ -2091,12 +2197,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (p.floor == 0) {
             if (!puzzle.minecartMoved) {
                 val (mcx, mcz) = ManorMap.MINECART_POS
-                consider(InteractionTargetKind.MINECART, "minecart", ui.moveMinecartPrompt, mcx, baseY + 0.75f, mcz, 3.0f, 0.74f)
+                consider(
+                    InteractionTargetKind.MINECART, "minecart", ui.moveMinecartPrompt,
+                    mcx, baseY + 0.75f, mcz, 3.0f, 0.74f,
+                    requiredItemHint = needHintIfMissing(ItemId.MINECART_HANDLE)
+                )
             }
             if (!puzzle.mineWallBreached) {
                 val (wx, wz) = ManorMap.MINE_STONE_WALL_POS
+                val reqItem = if (!puzzle.blastChargePlaced) ItemId.BLAST_CHARGE else ItemId.DETONATOR_TRIGGER
                 val label = if (!puzzle.blastChargePlaced) ui.placeChargePrompt else ui.activateDetonatorPrompt
-                consider(InteractionTargetKind.MINE_STONE_WALL, "mine_wall", label, wx, baseY + 1.25f, wz + 0.9f, 3.2f, 0.74f)
+                consider(
+                    InteractionTargetKind.MINE_STONE_WALL, "mine_wall", label,
+                    wx, baseY + 1.25f, wz + 0.9f, 3.2f, 0.74f,
+                    requiredItemHint = needHintIfMissing(reqItem)
+                )
             }
         }
 

@@ -715,6 +715,108 @@ class NosferatuGameTest {
             )
         }
     }
+
+    @Test
+    fun enemyPathfindingAndChaseRoutesCleanlyAroundDiningTables() {
+        val doors = ManorMap.initialDoors()
+        val puzzle = PuzzleProgress()
+        val table = ManorMap.DINING_TABLES[1] // Floor 2 Royal Central Dining Table
+        val startX = table.cx - table.width * 0.5f - 1.35f
+        val startZ = table.cz
+        val goalX = table.cx + table.width * 0.5f + 1.35f
+        val goalZ = table.cz
+
+        // 1. Sub-grid A* path must exist and route cleanly around the table's north or south end
+        val subPath = GridPathfinder.findSubGridPath(
+            startFloor = 2, startWorldX = startX, startWorldZ = startZ,
+            goalFloor = 2, goalWorldX = goalX, goalWorldZ = goalZ,
+            doors = doors, puzzle = puzzle,
+            canChangeFloors = false, canOpenUnlockedDoors = true
+        )
+        assertTrue("Sub-grid A* must find a path around Royal Central Dining Table", subPath.size >= 4)
+
+        val tableMinZ = table.cz - table.length * 0.5f
+        val tableMaxZ = table.cz + table.length * 0.5f
+        var wentAroundEnd = false
+        for (wp in subPath) {
+            val (wx, wz) = ManorMap.subCellCenter(wp.tx, wp.tz)
+            assertTrue(
+                "Every sub-grid waypoint ($wx, $wz) must be walkable and clear of the table collider",
+                ManorMap.isWalkable(2, wx, wz, 0.36f, doors, puzzle, ignoreUnlockedDoors = true)
+            )
+            if (wz < tableMinZ || wz > tableMaxZ) {
+                wentAroundEnd = true
+            }
+        }
+        assertTrue("Sub-grid path must curve around north or south end of the dining table", wentAroundEnd)
+
+        // 2. Simulate an enemy chasing a player standing directly on the opposite side of the dining table
+        var cook = ManorMap.initialEnemies().first { it.type == EnemyType.FAT_COOK }.copy(
+            floor = 2,
+            x = startX,
+            z = startZ,
+            yaw = (PI * 0.5).toFloat(),
+            aiState = EnemyAiState.CHASE,
+            targetFloor = 2,
+            targetX = goalX,
+            targetZ = goalZ,
+            path = emptyList(),
+            pathRecalcTimer = 0f,
+            chaseMemoryTimer = 10f
+        )
+        val player = PlayerState(floor = 2, x = goalX, z = goalZ, spawnGraceTimer = 0f)
+        var crossedToPlayerSide = false
+        var minDistToPlayer = Float.MAX_VALUE
+
+        for (step in 0 until 260) { // ~13 seconds at 20Hz
+            val res = EnemyAiEngine.update(
+                dt = 0.05f,
+                enemies = listOf(cook),
+                batSwarms = emptyList(),
+                player = player,
+                doors = doors,
+                puzzle = puzzle,
+                noises = emptyList(),
+                difficulty = DifficultyLevel.NORMAL,
+                provokeScientistSignal = false
+            )
+            cook = res.enemies.first()
+            val d = kotlin.math.hypot(cook.x - goalX, cook.z - goalZ)
+            if (d < minDistToPlayer) minDistToPlayer = d
+            if (cook.x > table.cx + table.width * 0.5f) {
+                crossedToPlayerSide = true
+            }
+            if (res.caughtByEnemy != null || d < 1.3f) {
+                crossedToPlayerSide = true
+                break
+            }
+        }
+        assertTrue(
+            "Chasing enemy must navigate around the dining table to the player's side instead of getting stuck (minDist=$minDistToPlayer, finalPos=(${cook.x}, ${cook.z}))",
+            crossedToPlayerSide && minDistToPlayer < 2.2f
+        )
+    }
+
+    @Test
+    fun needItemMessageIsLocalizedAcrossAllSixteenLanguages() {
+        val arabicRegex = Regex("[\u0600-\u06FF]")
+        assertEquals(
+            "أحتاج إلى مفتاح الزنزانة",
+            GameWorldLocalization.needItemMessage(GameLanguage.AR, GameWorldLocalization.itemName(GameLanguage.AR, ItemId.CELL_KEY))
+        )
+        assertEquals(
+            "I need Cell Key",
+            GameWorldLocalization.needItemMessage(GameLanguage.EN, GameWorldLocalization.itemName(GameLanguage.EN, ItemId.CELL_KEY))
+        )
+        for (lang in GameLanguage.entries) {
+            val itemName = GameWorldLocalization.itemName(lang, ItemId.MOUNTAIN_GATE_KEY)
+            val msg = GameWorldLocalization.needItemMessage(lang, itemName)
+            assertTrue("needItemMessage must be non-blank and include item name in $lang", msg.isNotBlank() && msg.contains(itemName))
+            if (lang == GameLanguage.EN) {
+                assertFalse("Arabic leaked into EN needItemMessage: $msg", arabicRegex.containsMatchIn(msg))
+            }
+        }
+    }
 }
 
 

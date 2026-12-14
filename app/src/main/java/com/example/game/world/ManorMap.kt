@@ -191,8 +191,20 @@ object ManorMap {
     fun tileCenter(tx: Int, tz: Int): Pair<Float, Float> =
         ((tx + 0.5f) * TILE_SIZE) to ((tz + 0.5f) * TILE_SIZE)
 
+    const val SUB_GRID_SCALE = 2
+    const val SUB_CELL_SIZE = TILE_SIZE / SUB_GRID_SCALE
+    const val SUB_WIDTH = MAP_WIDTH * SUB_GRID_SCALE
+    const val SUB_HEIGHT = MAP_HEIGHT * SUB_GRID_SCALE
+
     fun worldToTile(wx: Float, wz: Float): Pair<Int, Int> =
         (wx / TILE_SIZE).toInt() to (wz / TILE_SIZE).toInt()
+
+    fun worldToSubCell(wx: Float, wz: Float): Pair<Int, Int> =
+        (wx / SUB_CELL_SIZE).toInt().coerceIn(0, SUB_WIDTH - 1) to
+            (wz / SUB_CELL_SIZE).toInt().coerceIn(0, SUB_HEIGHT - 1)
+
+    fun subCellCenter(sx: Int, sz: Int): Pair<Float, Float> =
+        ((sx + 0.5f) * SUB_CELL_SIZE) to ((sz + 0.5f) * SUB_CELL_SIZE)
 
     /** Count of walkable tiles on a floor (used for architectural verification & tests). */
     fun walkableTileCount(floor: Int, includeGarden: Boolean = true): Int {
@@ -1084,6 +1096,58 @@ object ManorMap {
         )
     }
 
+    val STATIC_COLLIDERS_BY_FLOOR: Array<Array<StaticCollider>> by lazy {
+        Array(FLOOR_COUNT) { f ->
+            STATIC_COLLIDERS.filter { it.floor == f }.toTypedArray()
+        }
+    }
+
+    /**
+     * Precomputed 2x sub-tile (1.2m resolution) static obstacle grid per floor.
+     * Marks walls, fences, blocked stairs, AND every static furniture/table/bench/bookshelf collider
+     * padded by enemy radius so AI pathfinding routes smoothly AROUND tables instead of pushing into them!
+     */
+    val STATIC_BLOCKED_SUBCELLS: Array<BooleanArray> by lazy {
+        val enemyPad = 0.36f
+        val padSq = enemyPad * enemyPad
+        Array(FLOOR_COUNT) { floor ->
+            val grid = BooleanArray(SUB_WIDTH * SUB_HEIGHT)
+            val cols = STATIC_COLLIDERS_BY_FLOOR[floor]
+            for (sz in 0 until SUB_HEIGHT) {
+                val tz = sz / SUB_GRID_SCALE
+                val wz = (sz + 0.5f) * SUB_CELL_SIZE
+                for (sx in 0 until SUB_WIDTH) {
+                    val tx = sx / SUB_GRID_SCALE
+                    val ch = tileAt(floor, tx, tz)
+                    if (isSolidStaticTile(ch)) {
+                        grid[sz * SUB_WIDTH + sx] = true
+                        continue
+                    }
+                    val wx = (sx + 0.5f) * SUB_CELL_SIZE
+                    var blocked = false
+                    for (i in cols.indices) {
+                        val col = cols[i]
+                        val closestX = max(col.minX, min(wx, col.maxX))
+                        val closestZ = max(col.minZ, min(wz, col.maxZ))
+                        val dx = wx - closestX
+                        val dz = wz - closestZ
+                        if (dx * dx + dz * dz < padSq) {
+                            blocked = true
+                            break
+                        }
+                    }
+                    grid[sz * SUB_WIDTH + sx] = blocked
+                }
+            }
+            grid
+        }
+    }
+
+    fun isSubCellBlockedStatic(floor: Int, sx: Int, sz: Int): Boolean {
+        if (floor !in 0 until FLOOR_COUNT || sx !in 0 until SUB_WIDTH || sz !in 0 until SUB_HEIGHT) return true
+        return STATIC_BLOCKED_SUBCELLS[floor][sz * SUB_WIDTH + sx]
+    }
+
     // --- SOLID COLLISION & LINE-OF-SIGHT QUERIES ---
     fun isWalkable(
         floor: Int,
@@ -1094,6 +1158,7 @@ object ManorMap {
         puzzle: PuzzleProgress = PuzzleProgress(),
         ignoreUnlockedDoors: Boolean = false
     ): Boolean {
+        if (floor !in 0 until FLOOR_COUNT) return false
         val minTx = ((wx - radius) / TILE_SIZE).toInt()
         val maxTx = ((wx + radius) / TILE_SIZE).toInt()
         val minTz = ((wz - radius) / TILE_SIZE).toInt()
@@ -1118,13 +1183,15 @@ object ManorMap {
             }
         }
 
-        for (col in STATIC_COLLIDERS) {
-            if (col.floor != floor) continue
+        val cols = STATIC_COLLIDERS_BY_FLOOR[floor]
+        val rSq = radius * radius
+        for (i in cols.indices) {
+            val col = cols[i]
             val closestX = max(col.minX, min(wx, col.maxX))
             val closestZ = max(col.minZ, min(wz, col.maxZ))
             val dx = wx - closestX
             val dz = wz - closestZ
-            if (dx * dx + dz * dz < radius * radius) return false
+            if (dx * dx + dz * dz < rSq) return false
         }
         return true
     }

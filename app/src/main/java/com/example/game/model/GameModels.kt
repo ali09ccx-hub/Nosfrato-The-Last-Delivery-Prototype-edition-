@@ -63,8 +63,8 @@ data class GameSettings(
     val masterVolume: Float = 0.85f,
     val brightness: Float = 0.45f,
     val isMuted: Boolean = false,
-    val graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
-    val shaderQuality: Int = 2, // 0 = Low, 1 = Medium, 2 = High
+    val graphicsQuality: GraphicsQuality = GraphicsQuality.STANDARD,
+    val shaderQuality: Int = 1, // 0 = Low, 1 = Medium, 2 = High
     val targetFps: Int = 60,    // 30, 45, 60
     val language: GameLanguage = GameLanguage.AR,
     val showObjectiveHint: Boolean = true
@@ -524,7 +524,9 @@ data class AimTarget(
     val kind: InteractionTargetKind,
     val targetId: String,
     val labelAr: String,
-    val distance: Float
+    val distance: Float,
+    val displayName: String = "",
+    val requiredItemHint: String = ""
 )
 
 data class CaptureCutsceneState(

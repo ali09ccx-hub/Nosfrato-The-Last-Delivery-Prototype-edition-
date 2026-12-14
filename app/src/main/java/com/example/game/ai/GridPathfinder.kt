@@ -184,6 +184,172 @@ object GridPathfinder {
         return true
     }
 
+    /**
+     * Collider-aware 2x sub-tile (1.2m) 3-Floor A* pathfinder.
+     * Routes cleanly around dining tables, lab benches, bookshelves, sofas, and all static colliders!
+     * Returns waypoints in sub-grid coordinates (convert with ManorMap.subCellCenter(wp.tx, wp.tz)).
+     */
+    fun findSubGridPath(
+        startFloor: Int,
+        startWorldX: Float,
+        startWorldZ: Float,
+        goalFloor: Int,
+        goalWorldX: Float,
+        goalWorldZ: Float,
+        doors: List<DoorState>,
+        puzzle: PuzzleProgress = PuzzleProgress(),
+        canChangeFloors: Boolean = false,
+        canOpenUnlockedDoors: Boolean = true,
+        mineZoneOnly: Boolean = false,
+        cookZoneOnly: Boolean = false,
+        maxVisited: Int = 960
+    ): List<FloorWaypoint> {
+        if (!canChangeFloors && startFloor != goalFloor) return emptyList()
+        if (startFloor !in 0 until ManorMap.FLOOR_COUNT || goalFloor !in 0 until ManorMap.FLOOR_COUNT) return emptyList()
+
+        val (rawSx, rawSz) = ManorMap.worldToSubCell(startWorldX, startWorldZ)
+        val (rawGx, rawGz) = ManorMap.worldToSubCell(goalWorldX, goalWorldZ)
+
+        val (sx, sz) = nearestPassableSubCell(
+            startFloor, rawSx, rawSz, startWorldX, startWorldZ,
+            doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly
+        ) ?: (rawSx to rawSz)
+
+        val (gx, gz) = nearestPassableSubCell(
+            goalFloor, rawGx, rawGz, goalWorldX, goalWorldZ,
+            doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly
+        ) ?: return emptyList()
+
+        if (startFloor == goalFloor && sx == gx && sz == gz) return emptyList()
+
+        val startCode = pack(startFloor, sx, sz)
+        val goalCode = pack(goalFloor, gx, gz)
+
+        val open = PriorityQueue<Node>()
+        val gScore = HashMap<Int, Int>(256)
+        val cameFrom = HashMap<Int, Int>(256)
+        val closed = HashSet<Int>(256)
+
+        fun heuristic(f: Int, x: Int, z: Int): Int {
+            val floorPenalty = abs(f - goalFloor) * 180
+            return (abs(x - gx) + abs(z - gz)) * 10 + floorPenalty
+        }
+
+        gScore[startCode] = 0
+        open.add(Node(startFloor, sx, sz, 0, heuristic(startFloor, sx, sz)))
+
+        var visited = 0
+        while (open.isNotEmpty() && visited < maxVisited) {
+            val cur = open.poll() ?: break
+            val curCode = pack(cur.floor, cur.x, cur.z)
+            if (curCode == goalCode) {
+                return reconstruct(cameFrom, goalCode, startCode)
+            }
+            if (!closed.add(curCode)) continue
+            visited++
+
+            for (d in DIRS) {
+                val nx = cur.x + d[0]
+                val nz = cur.z + d[1]
+                if (!isSubCellPassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)) continue
+                if (d[0] != 0 && d[1] != 0) {
+                    if (!isSubCellPassable(cur.floor, cur.x + d[0], cur.z, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly) ||
+                        !isSubCellPassable(cur.floor, cur.x, cur.z + d[1], doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)
+                    ) continue
+                }
+                val nCode = pack(cur.floor, nx, nz)
+                if (nCode in closed) continue
+                val tentativeG = cur.g + d[2]
+                val prevG = gScore[nCode]
+                if (prevG == null || tentativeG < prevG) {
+                    cameFrom[nCode] = curCode
+                    gScore[nCode] = tentativeG
+                    open.add(Node(cur.floor, nx, nz, tentativeG, tentativeG + heuristic(cur.floor, nx, nz)))
+                }
+            }
+
+            if (canChangeFloors) {
+                val tx = cur.x / ManorMap.SUB_GRID_SCALE
+                val tz = cur.z / ManorMap.SUB_GRID_SCALE
+                val transitions = ManorMap.stairTransitionsFrom(cur.floor, tx, tz)
+                for (portalTarget in transitions) {
+                    val psx = (portalTarget.tx * ManorMap.SUB_GRID_SCALE + (cur.x and 1)).coerceIn(0, ManorMap.SUB_WIDTH - 1)
+                    val psz = (portalTarget.tz * ManorMap.SUB_GRID_SCALE + (cur.z and 1)).coerceIn(0, ManorMap.SUB_HEIGHT - 1)
+                    if (!isSubCellPassable(portalTarget.floor, psx, psz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)) continue
+                    val nCode = pack(portalTarget.floor, psx, psz)
+                    if (nCode !in closed) {
+                        val tentativeG = cur.g + 24
+                        val prevG = gScore[nCode]
+                        if (prevG == null || tentativeG < prevG) {
+                            cameFrom[nCode] = curCode
+                            gScore[nCode] = tentativeG
+                            open.add(Node(portalTarget.floor, psx, psz, tentativeG, tentativeG + heuristic(portalTarget.floor, psx, psz)))
+                        }
+                    }
+                }
+            }
+        }
+        return emptyList()
+    }
+
+    fun isSubCellPassable(
+        floor: Int,
+        sx: Int,
+        sz: Int,
+        doors: List<DoorState>,
+        puzzle: PuzzleProgress,
+        canOpenUnlockedDoors: Boolean,
+        mineZoneOnly: Boolean,
+        cookZoneOnly: Boolean = false
+    ): Boolean {
+        if (floor !in 0 until ManorMap.FLOOR_COUNT || sx !in 0 until ManorMap.SUB_WIDTH || sz !in 0 until ManorMap.SUB_HEIGHT) {
+            return false
+        }
+        if (ManorMap.isSubCellBlockedStatic(floor, sx, sz)) return false
+        val tx = sx / ManorMap.SUB_GRID_SCALE
+        val tz = sz / ManorMap.SUB_GRID_SCALE
+        return isTilePassable(floor, tx, tz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)
+    }
+
+    private fun nearestPassableSubCell(
+        floor: Int,
+        sx: Int,
+        sz: Int,
+        worldX: Float,
+        worldZ: Float,
+        doors: List<DoorState>,
+        puzzle: PuzzleProgress,
+        canOpenUnlockedDoors: Boolean,
+        mineZoneOnly: Boolean,
+        cookZoneOnly: Boolean
+    ): Pair<Int, Int>? {
+        if (isSubCellPassable(floor, sx, sz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)) {
+            return sx to sz
+        }
+        var bestX = -1
+        var bestZ = -1
+        var bestDistSq = Float.MAX_VALUE
+        for (rad in 1..3) {
+            for (dz in -rad..rad) {
+                for (dx in -rad..rad) {
+                    if (abs(dx) != rad && abs(dz) != rad) continue
+                    val cx = sx + dx
+                    val cz = sz + dz
+                    if (!isSubCellPassable(floor, cx, cz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)) continue
+                    val (wx, wz) = ManorMap.subCellCenter(cx, cz)
+                    val dSq = (wx - worldX) * (wx - worldX) + (wz - worldZ) * (wz - worldZ)
+                    if (dSq < bestDistSq) {
+                        bestDistSq = dSq
+                        bestX = cx
+                        bestZ = cz
+                    }
+                }
+            }
+            if (bestX >= 0) return bestX to bestZ
+        }
+        return null
+    }
+
     private fun reconstruct(
         cameFrom: Map<Int, Int>,
         goalCode: Int,
@@ -192,7 +358,7 @@ object GridPathfinder {
         val result = ArrayList<FloorWaypoint>()
         var cur = goalCode
         var guard = 0
-        while (cur != startCode && guard < 180) {
+        while (cur != startCode && guard < 260) {
             result.add(unpack(cur))
             cur = cameFrom[cur] ?: break
             guard++

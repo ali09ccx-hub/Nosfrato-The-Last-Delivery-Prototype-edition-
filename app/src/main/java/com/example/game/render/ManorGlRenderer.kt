@@ -72,9 +72,6 @@ class ManorGlRenderer(
     private var uTexture = 0
     private var uTint = 0
     private var uCameraPos = 0
-    private var uFlashPos = 0
-    private var uFlashDir = 0
-    private var uFlashIntensity = 0
     private var uUnlit = 0
     private var uAmbientBoost = 0
     private var uSpecPower = 0
@@ -174,9 +171,6 @@ class ManorGlRenderer(
         uTexture = GLES20.glGetUniformLocation(opaqueProgram, "uTexture")
         uTint = GLES20.glGetUniformLocation(opaqueProgram, "uTint")
         uCameraPos = GLES20.glGetUniformLocation(opaqueProgram, "uCameraPos")
-        uFlashPos = GLES20.glGetUniformLocation(opaqueProgram, "uFlashPos")
-        uFlashDir = GLES20.glGetUniformLocation(opaqueProgram, "uFlashDir")
-        uFlashIntensity = GLES20.glGetUniformLocation(opaqueProgram, "uFlashIntensity")
         uUnlit = GLES20.glGetUniformLocation(opaqueProgram, "uUnlit")
         uAmbientBoost = GLES20.glGetUniformLocation(opaqueProgram, "uAmbientBoost")
         uSpecPower = GLES20.glGetUniformLocation(opaqueProgram, "uSpecPower")
@@ -440,18 +434,13 @@ class ManorGlRenderer(
             else -> GLES20.glUniform3f(uFogColor, 0.040f, 0.048f, 0.074f)
         }
 
-        val flashPower = 0f
-
         GLES20.glUniform3f(uCameraPos, camX, eyeY, camZ)
-        GLES20.glUniform3f(uFlashPos, camX, eyeY - 0.10f, camZ)
-        GLES20.glUniform3f(uFlashDir, ndx, ndy, ndz)
-        GLES20.glUniform1f(uFlashIntensity, flashPower)
         GLES20.glUniform1f(uAmbientBoost, ambientBoost)
         GLES20.glUniform3f(uMoonDir, -0.18f, 0.72f, -0.66f)
 
         val maxLights = when (snap.settings.shaderQuality) {
             0 -> 2
-            1 -> 3
+            1 -> 2
             else -> 4
         }
         uploadNearestFloorLights(activeFloor, camX, camZ, snap.timeSec, maxLights)
@@ -475,9 +464,9 @@ class ManorGlRenderer(
         if (activeFloor == 2 && nearStairB) visibleFloors[visCount++] = 1
 
         val maxPropDist = when (snap.settings.graphicsQuality) {
-            GraphicsQuality.HIGH -> 32f
-            GraphicsQuality.STANDARD -> 24f
-            GraphicsQuality.PERFORMANCE -> 18f
+            GraphicsQuality.HIGH -> 28f
+            GraphicsQuality.STANDARD -> 20f
+            GraphicsQuality.PERFORMANCE -> 15f
         }
 
         // 1. Static Per-Floor GPU VBO Batches
@@ -534,7 +523,7 @@ class ManorGlRenderer(
             propRenderer.drawProjectile(proj)
         }
 
-        // 8. Characters: Live Lobby Lineup Inspection OR Active Palace Enemies + Bat Swarms
+        // 8. Characters: Split into Opaque pass first, then batched Contact Shadows (ZERO mid-frame shader switches!)
         if (snap.mode == GameScreenMode.LOBBY) {
             val t = snap.timeSec
             for ((idx, baseEnemy) in lobbyShowcaseBase.withIndex()) {
@@ -543,18 +532,27 @@ class ManorGlRenderer(
                     headYaw = lookSweep,
                     inspectionVariant = (idx + ((t / 6f).toInt())) % 4
                 )
-                characterRenderer.drawEnemy(animated, t)
+                characterRenderer.drawEnemyOpaque(animated, t)
+            }
+            for (baseEnemy in lobbyShowcaseBase) {
+                characterRenderer.drawEnemyShadow(baseEnemy)
             }
         } else {
             for (enemy in snap.enemies) {
                 if (!containsFloor(visibleFloors, visCount, enemy.floor)) continue
                 if (!isVisibleHoriz(enemy.x, enemy.z, maxPropDist + 6f, 2.6f)) continue
-                characterRenderer.drawEnemy(enemy, snap.timeSec)
+                characterRenderer.drawEnemyOpaque(enemy, snap.timeSec)
             }
             for (swarm in snap.bats) {
                 if (!containsFloor(visibleFloors, visCount, swarm.floor)) continue
                 if (!isVisibleHoriz(swarm.x, swarm.z, maxPropDist, 2.0f)) continue
                 characterRenderer.drawBatSwarm(swarm, snap.timeSec)
+            }
+            // Batched translucent shadows after all opaque character draws
+            for (enemy in snap.enemies) {
+                if (!containsFloor(visibleFloors, visCount, enemy.floor)) continue
+                if (!isVisibleHoriz(enemy.x, enemy.z, maxPropDist + 2f, 2.2f)) continue
+                characterRenderer.drawEnemyShadow(enemy)
             }
         }
 
@@ -648,10 +646,14 @@ class ManorGlRenderer(
         val dx = wx - cullCamX
         val dz = wz - cullCamZ
         val d2 = dx * dx + dz * dz
-        if (d2 > (maxDist + pad) * (maxDist + pad)) return false
-        if (d2 < (pad + 2.4f) * (pad + 2.4f)) return true
+        val maxR = maxDist + pad
+        if (d2 > maxR * maxR) return false
+        val nearR = pad + 2.4f
+        if (d2 < nearR * nearR) return true
         val forwardDot = dx * cullFwdX + dz * cullFwdZ
-        return forwardDot > -pad
+        if (forwardDot <= -pad) return false
+        // Tight horizontal view-cone cull (~130 deg cone) skips unseen side rooms & props
+        return forwardDot + pad > sqrt(d2) * 0.40f
     }
 
     private fun activateOpaqueProgram() {
@@ -768,14 +770,51 @@ class ManorGlRenderer(
             attribute vec3 aNormal;
             uniform mat4 uMvpMatrix;
             uniform mat4 uModelMatrix;
+            uniform vec3 uCameraPos;
+            uniform float uAmbientBoost;
+            uniform vec3 uMoonDir;
             varying vec2 vTexCoord;
             varying vec3 vWorldPos;
             varying vec3 vNormal;
+            varying vec3 vViewDir;
+            varying vec3 vBaseLight;
+            varying float vAoScale;
+            varying float vFogFactor;
             void main() {
                 vec4 worldPos = uModelMatrix * vec4(aPosition, 1.0);
-                vWorldPos = worldPos.xyz;
-                vNormal = normalize(mat3(uModelMatrix) * aNormal);
+                vec3 wp = worldPos.xyz;
+                vec3 N = normalize(mat3(uModelMatrix) * aNormal);
+                vec3 toCam = uCameraPos - wp;
+                float camDist = length(toCam);
+                vec3 V = toCam / max(camDist, 0.001);
+
+                // Floor & Ceiling Contact Ambient Occlusion computed at vertex rate (60 FPS)
+                float localY = mod(max(wp.y, 0.0), 4.0);
+                float baseAo = mix(0.62, 1.0, smoothstep(0.0, 0.36, localY));
+                float ceilAo = 1.0 - smoothstep(3.05, 3.42, localY) * 0.24;
+                float contactAo = mix(baseAo * ceilAo, 1.0, max(N.y, 0.0) * 0.52);
+
+                // Hemisphere + moonlight + twilight rim + soft player ambient bounce
+                float hemi = N.y * 0.5 + 0.5;
+                vec3 skyFill = vec3(uAmbientBoost * 0.90, uAmbientBoost * 1.00, uAmbientBoost * 1.32);
+                vec3 groundFill = vec3(uAmbientBoost * 0.56, uAmbientBoost * 0.54, uAmbientBoost * 0.66);
+                float moonDiff = max(dot(N, uMoonDir), 0.0);
+                float fresnel = 1.0 - max(dot(N, V), 0.0);
+                float rim = fresnel * fresnel * fresnel * 0.19 * (0.4 + 0.6 * hemi);
+                float eyeBounce = 1.0 / (1.0 + 0.18 * camDist + 0.045 * camDist * camDist);
+                float viewDiff = max(dot(N, V), 0.0);
+
+                vec3 baseL = (mix(groundFill, skyFill, hemi) + vec3(0.22, 0.26, 0.42) * moonDiff) * contactAo;
+                baseL += vec3(0.58, 0.68, 0.96) * rim;
+                baseL += vec3(0.24, 0.27, 0.38) * (0.58 + 0.42 * viewDiff) * eyeBounce * (0.65 + 0.35 * contactAo);
+
+                vWorldPos = wp;
+                vNormal = N;
+                vViewDir = V;
                 vTexCoord = aTexCoord;
+                vBaseLight = baseL;
+                vAoScale = 0.76 + 0.24 * contactAo;
+                vFogFactor = clamp((camDist - 10.5) / 31.0, 0.0, 0.84);
                 gl_Position = uMvpMatrix * vec4(aPosition, 1.0);
             }
         """
@@ -784,14 +823,8 @@ class ManorGlRenderer(
             precision mediump float;
             uniform sampler2D uTexture;
             uniform vec3 uTint;
-            uniform vec3 uCameraPos;
-            uniform vec3 uFlashPos;
-            uniform vec3 uFlashDir;
-            uniform float uFlashIntensity;
             uniform float uUnlit;
-            uniform float uAmbientBoost;
             uniform float uSpecPower;
-            uniform vec3 uMoonDir;
             uniform vec3 uFogColor;
             uniform vec3 uPointLightPos0;
             uniform vec3 uPointLightCol0;
@@ -804,21 +837,29 @@ class ManorGlRenderer(
             varying vec2 vTexCoord;
             varying vec3 vWorldPos;
             varying vec3 vNormal;
+            varying vec3 vViewDir;
+            varying vec3 vBaseLight;
+            varying float vAoScale;
+            varying float vFogFactor;
 
             vec3 evalPointLight(vec3 lPos, vec3 lCol, vec3 N, vec3 V, float specP) {
                 vec3 d = lPos - vWorldPos;
-                float dist = length(d);
-                vec3 L = d / max(dist, 0.001);
-                float att = 1.0 / (1.0 + 0.11 * dist + 0.036 * dist * dist);
+                float dist2 = dot(d, d);
+                if (dist2 > 225.0) return vec3(0.0);
+                float invDist = inversesqrt(max(dist2, 0.0001));
+                float dist = dist2 * invDist;
+                vec3 L = d * invDist;
+                float att = 1.0 / (1.0 + 0.11 * dist + 0.036 * dist2);
                 float rawNdl = dot(N, L);
                 float ndl = max(rawNdl, 0.0);
-                // Crisp volumetric shadow contrast on back-facing side of characters & furniture
-                float shadowSide = smoothstep(-0.35, 0.15, rawNdl) * 0.08;
-                vec3 H = normalize(L + V);
-                float s2 = max(dot(N, H), 0.0);
-                float s4 = s2 * s2;
-                float spec = s4 * s4 * specP * 0.52;
-                return lCol * (ndl * 1.04 + spec + shadowSide) * att;
+                float spec = 0.0;
+                if (specP > 0.05 && ndl > 0.0) {
+                    vec3 H = normalize(L + V);
+                    float s2 = max(dot(N, H), 0.0);
+                    float s4 = s2 * s2;
+                    spec = s4 * s4 * specP * 0.48;
+                }
+                return lCol * (ndl * 1.06 + spec + 0.04) * att;
             }
 
             void main() {
@@ -830,41 +871,23 @@ class ManorGlRenderer(
                 }
 
                 vec3 N = normalize(vNormal);
-                vec3 toCam = uCameraPos - vWorldPos;
-                float camDist = length(toCam);
-                vec3 V = toCam / max(camDist, 0.001);
+                vec3 V = normalize(vViewDir);
+                vec3 ptLight = vec3(0.0);
+                if (uPointLightCol0.r + uPointLightCol0.g + uPointLightCol0.b > 0.002) {
+                    ptLight += evalPointLight(uPointLightPos0, uPointLightCol0, N, V, uSpecPower);
+                }
+                if (uPointLightCol1.r + uPointLightCol1.g + uPointLightCol1.b > 0.002) {
+                    ptLight += evalPointLight(uPointLightPos1, uPointLightCol1, N, V, uSpecPower);
+                }
+                if (uPointLightCol2.r + uPointLightCol2.g + uPointLightCol2.b > 0.002) {
+                    ptLight += evalPointLight(uPointLightPos2, uPointLightCol2, N, V, uSpecPower);
+                }
+                if (uPointLightCol3.r + uPointLightCol3.g + uPointLightCol3.b > 0.002) {
+                    ptLight += evalPointLight(uPointLightPos3, uPointLightCol3, N, V, uSpecPower);
+                }
 
-                // Architectural Floor & Ceiling Contact Ambient Occlusion (grounds walls, furniture & characters!)
-                float localY = mod(max(vWorldPos.y, 0.0), 4.0);
-                float baseAo = mix(0.62, 1.0, smoothstep(0.0, 0.36, localY));
-                float ceilAo = 1.0 - smoothstep(3.05, 3.42, localY) * 0.24;
-                float contactAo = mix(baseAo * ceilAo, 1.0, max(N.y, 0.0) * 0.52);
-
-                // Evening dusk hemisphere fill with crisp directional shadow contrast + twilight moonlight rim
-                float hemi = N.y * 0.5 + 0.5;
-                vec3 skyFill = vec3(uAmbientBoost * 0.90, uAmbientBoost * 1.00, uAmbientBoost * 1.32);
-                vec3 groundFill = vec3(uAmbientBoost * 0.56, uAmbientBoost * 0.54, uAmbientBoost * 0.66);
-                float moonDiff = max(dot(N, uMoonDir), 0.0);
-                float fresnel = 1.0 - max(dot(N, V), 0.0);
-                float rim = fresnel * fresnel * fresnel * 0.19 * (0.4 + 0.6 * hemi);
-                vec3 light = (mix(groundFill, skyFill, hemi) + vec3(0.22, 0.26, 0.42) * moonDiff) * contactAo;
-                light += vec3(0.58, 0.68, 0.96) * rim;
-
-                // Soft hidden evening ambient bounce around player (readable eerie twilight with zero flashlight!)
-                float eyeBounce = 1.0 / (1.0 + 0.18 * camDist + 0.045 * camDist * camDist);
-                float viewDiff = max(dot(N, V), 0.0);
-                light += vec3(0.24, 0.27, 0.38) * (0.58 + 0.42 * viewDiff) * eyeBounce * (0.65 + 0.35 * contactAo);
-
-                // Nearest 4 dynamic hidden evening glows & palace wall sconces
-                light += evalPointLight(uPointLightPos0, uPointLightCol0, N, V, uSpecPower) * (0.76 + 0.24 * contactAo);
-                light += evalPointLight(uPointLightPos1, uPointLightCol1, N, V, uSpecPower) * (0.76 + 0.24 * contactAo);
-                light += evalPointLight(uPointLightPos2, uPointLightCol2, N, V, uSpecPower) * (0.76 + 0.24 * contactAo);
-                light += evalPointLight(uPointLightPos3, uPointLightCol3, N, V, uSpecPower) * (0.76 + 0.24 * contactAo);
-
-                // Zone-matched gothic evening atmospheric distance fog
-                float fogFactor = clamp((camDist - 10.5) / 31.0, 0.0, 0.84);
-                vec3 litColor = baseColor * light;
-                gl_FragColor = vec4(mix(litColor, uFogColor, fogFactor), 1.0);
+                vec3 litColor = baseColor * (vBaseLight + ptLight * vAoScale);
+                gl_FragColor = vec4(mix(litColor, uFogColor, vFogFactor), 1.0);
             }
         """
 

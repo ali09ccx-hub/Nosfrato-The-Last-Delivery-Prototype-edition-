@@ -736,4 +736,24 @@ object GameWorldLocalization {
         "Toque para acordar",
         "Ketuk untuk bangun"
     )
+
+    fun needItemMessage(lang: GameLanguage, itemName: String): String = pick(
+        lang,
+        "أحتاج إلى $itemName",
+        "I need $itemName",
+        "J'ai besoin de : $itemName",
+        "$itemName gerekiyor",
+        "به $itemName نیاز دارم",
+        "Necesito $itemName",
+        "我需要 $itemName",
+        "Мне нужен: $itemName",
+        "$itemName 필요함",
+        "$itemName が必要だ",
+        "Ho bisogno di $itemName",
+        "मुझे $itemName चाहिए",
+        "مجھے $itemName چاہیے",
+        "Ich brauche $itemName",
+        "Preciso de $itemName",
+        "Saya butuh $itemName"
+    )
 }
