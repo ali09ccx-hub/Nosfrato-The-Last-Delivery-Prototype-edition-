@@ -120,13 +120,18 @@ class ManorGlRenderer(
     private var cullFwdX = 0f
     private var cullFwdZ = -1f
 
-    // Shader quality specular multiplier & FPS frame pacer
+    // Shader quality specular multiplier, FPS pacer & smooth FPS hand camera-sway state
     private var currentSpecScale = 1.0f
     private var lastFrameNs = 0L
+    private var swayInitialized = false
+    private var prevPlayerYaw = 0f
+    private var prevPlayerPitch = 0f
+    private var handSwayYaw = 0f
+    private var handSwayPitch = 0f
 
     // Dedicated Lobby character showcase entities (zero per-frame allocation)
     private val lobbyShowcaseBase: List<EnemyEntity> by lazy {
-        val (hx, hz) = ManorMap.tileCenter(15, 11)
+        val (hx, hz) = ManorMap.tileCenter(ManorMap.LOBBY_CENTER_TILE.first, ManorMap.LOBBY_CENTER_TILE.second)
         fun showcase(id: String, type: EnemyType, x: Float, z: Float, yaw: Float, variant: Int) = EnemyEntity(
             id = id,
             type = type,
@@ -143,12 +148,12 @@ class ManorGlRenderer(
             inspectionVariant = variant
         )
         listOf(
-            showcase("lobby_nosferatu", EnemyType.NOSFERATU, hx, hz - 1.55f, 0f, 0),
-            showcase("lobby_assistant", EnemyType.OLD_ASSISTANT, hx - 1.50f, hz - 1.95f, 0.24f, 1),
-            showcase("lobby_cook", EnemyType.FAT_COOK, hx + 1.55f, hz - 1.95f, -0.24f, 0),
-            showcase("lobby_scientist", EnemyType.MAD_SCIENTIST, hx - 2.85f, hz - 2.65f, 0.40f, 2),
-            showcase("lobby_skeleton", EnemyType.SKELETON_MAIN, hx + 2.85f, hz - 2.65f, -0.40f, 1),
-            showcase("lobby_giant", EnemyType.MINE_GIANT, hx, hz - 3.60f, 0f, 3)
+            showcase("lobby_nosferatu", EnemyType.NOSFERATU, hx, hz - 1.15f, 0f, 0),
+            showcase("lobby_assistant", EnemyType.OLD_ASSISTANT, hx - 1.58f, hz - 1.65f, 0.24f, 1),
+            showcase("lobby_cook", EnemyType.FAT_COOK, hx + 1.58f, hz - 1.65f, -0.24f, 0),
+            showcase("lobby_scientist", EnemyType.MAD_SCIENTIST, hx - 2.95f, hz - 2.30f, 0.40f, 2),
+            showcase("lobby_skeleton", EnemyType.SKELETON_MAIN, hx + 2.95f, hz - 2.30f, -0.40f, 1),
+            showcase("lobby_giant", EnemyType.MINE_GIANT, hx, hz - 3.05f, 0f, 3)
         )
     }
 
@@ -202,6 +207,7 @@ class ManorGlRenderer(
 
         characterRenderer = CharacterModelRenderer(
             drawCallback = { mesh, tex, modelMat, r, g, b -> drawMeshOpaque(mesh, tex, modelMat, r, g, b) },
+            drawAlphaCallback = { mesh, tex, modelMat, r, g, b, alpha -> drawMeshTransparent(mesh, tex, modelMat, r, g, b, alpha) },
             setUnlit = { setUnlitCached(it) },
             setSpecPower = { setSpecCached(it) }
         )
@@ -212,7 +218,7 @@ class ManorGlRenderer(
         GLES20.glViewport(0, 0, width, height)
         cachedAspect = width.toFloat() / height.coerceAtLeast(1).toFloat()
         cachedFov = 68f
-        Matrix.perspectiveM(projectionMatrix, 0, cachedFov, cachedAspect, 0.08f, 165f)
+        Matrix.perspectiveM(projectionMatrix, 0, cachedFov, cachedAspect, 0.065f, 165f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -232,8 +238,8 @@ class ManorGlRenderer(
         }
         lastFrameNs = System.nanoTime()
 
-        // Solid pure-black clear during Loading screen
-        if (snap.mode == GameScreenMode.LOADING) {
+        // Solid pure-black clear during Loading and Day Transition screens
+        if (snap.mode == GameScreenMode.LOADING || snap.mode == GameScreenMode.DAY_TRANSITION) {
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             return
@@ -300,77 +306,77 @@ class ManorGlRenderer(
                 0 -> {
                     // Stop 0: Floor 1 Grand Main Hall slow pan past crimson carpet & gothic pillars
                     activeFloor = 1
-                    val (hx, hz) = ManorMap.tileCenter(15, 11)
+                    val (hx, hz) = ManorMap.tileCenter(ManorMap.LOBBY_CENTER_TILE.first, ManorMap.LOBBY_CENTER_TILE.second)
                     val fy = ManorMap.floorBaseY(1)
-                    camX = hx - 2.6f + smoothU * 5.2f
-                    camZ = hz + 2.8f - sin(smoothU * 3.14f) * 0.8f
+                    camX = hx - 2.4f + smoothU * 4.8f
+                    camZ = hz + 2.4f - sin(smoothU * 3.14f) * 0.6f
                     eyeY = fy + 1.88f
                     lookX = hx + (smoothU - 0.5f) * 1.4f
                     lookY = fy + 1.55f
-                    lookZ = hz - 4.8f
+                    lookZ = hz - 3.6f
                 }
                 1 -> {
                     // Stop 1: Floor 1 Moonlit Backyard Garden showcasing ultra-realistic night skybox & mountains!
                     activeFloor = 1
                     showTitleSky = true
-                    val (gx, gz) = ManorMap.tileCenter(14, 4)
+                    val (gx, gz) = ManorMap.tileCenter(11, 3)
                     val fy = ManorMap.floorBaseY(1)
-                    camX = gx - 3.0f + smoothU * 6.0f
-                    camZ = gz + 1.6f
+                    camX = gx - 2.8f + smoothU * 5.6f
+                    camZ = gz + 0.8f
                     eyeY = fy + 1.72f
                     lookX = gx + (smoothU - 0.5f) * 3.5f
                     lookY = fy + 3.45f // Tilted gracefully toward the photorealistic moonlit sky & clouds
-                    lookZ = gz - 9.0f
+                    lookZ = gz - 8.5f
                 }
                 2 -> {
-                    // Stop 2: Floor 2 Kings' Floor Grand Banquet Hall & dining tables
+                    // Stop 2: Floor 2 Royal Banquet Hall & dining table
                     activeFloor = 2
-                    val (bx, bz) = ManorMap.tileCenter(15, 10)
+                    val (bx, bz) = ManorMap.tileCenter(11, 4)
                     val fy = ManorMap.floorBaseY(2)
-                    camX = bx - 3.6f + smoothU * 7.2f
-                    camZ = bz + 0.4f
+                    camX = bx - 2.6f + smoothU * 5.2f
+                    camZ = bz + 0.6f
                     eyeY = fy + 1.92f
-                    lookX = bx + (smoothU - 0.5f) * 4.0f
+                    lookX = bx + (smoothU - 0.5f) * 3.6f
                     lookY = fy + 1.42f
-                    lookZ = bz - 5.2f
+                    lookZ = bz - 4.4f
                 }
                 3 -> {
-                    // Stop 3: Floor 1 West Great Library gliding between towering mahogany bookshelves
+                    // Stop 3: Floor 1 Grand Library gliding between towering mahogany bookshelves
                     activeFloor = 1
-                    val (lx, lz) = ManorMap.tileCenter(5, 12)
+                    val (lx, lz) = ManorMap.tileCenter(4, 9)
                     val fy = ManorMap.floorBaseY(1)
-                    camX = lx - 1.2f + smoothU * 2.4f
-                    camZ = lz + 2.2f - smoothU * 2.6f
+                    camX = lx - 1.0f + smoothU * 2.0f
+                    camZ = lz + 1.8f - smoothU * 2.2f
                     eyeY = fy + 1.78f
-                    lookX = lx + 1.4f
+                    lookX = lx + 1.2f
                     lookY = fy + 1.62f
-                    lookZ = lz - 3.5f
+                    lookZ = lz - 3.0f
                 }
                 else -> {
-                    // Stop 4: Floor 0 Torchlit Basement Dungeon Corridor
+                    // Stop 4: Floor 0 Large Mad Scientist's Laboratory
                     activeFloor = 0
-                    val (dx, dz) = ManorMap.tileCenter(12, 11)
+                    val (dx, dz) = ManorMap.tileCenter(17, 6)
                     val fy = ManorMap.floorBaseY(0)
-                    camX = dx - 2.4f + smoothU * 4.8f
-                    camZ = dz + 0.2f
-                    eyeY = fy + 1.68f
-                    lookX = dx + 4.5f
+                    camX = dx - 1.8f + smoothU * 3.6f
+                    camZ = dz + 1.6f
+                    eyeY = fy + 1.72f
+                    lookX = dx + (smoothU - 0.5f) * 2.2f
                     lookY = fy + 1.48f
-                    lookZ = dz - 1.8f
+                    lookZ = dz - 3.2f
                 }
             }
         } else if (snap.mode == GameScreenMode.LOBBY) {
             // Live 3D Character Showcase in the Real Floor 1 Grand Main Hall!
             activeFloor = 1
-            val (hx, hz) = ManorMap.tileCenter(15, 11)
+            val (hx, hz) = ManorMap.tileCenter(ManorMap.LOBBY_CENTER_TILE.first, ManorMap.LOBBY_CENTER_TILE.second)
             val fy = ManorMap.floorBaseY(1)
-            val sway = sin(snap.timeSec * 0.35f) * 0.35f
+            val sway = sin(snap.timeSec * 0.35f) * 0.38f
             camX = hx + sway
-            camZ = hz + 2.75f
-            eyeY = fy + 1.56f
+            camZ = hz + 3.65f
+            eyeY = fy + 1.72f
             lookX = hx + sway * 0.25f
-            lookY = fy + 1.38f
-            lookZ = hz - 2.2f
+            lookY = fy + 1.50f
+            lookZ = hz - 2.0f
         } else if (snap.mode == GameScreenMode.INTRO) {
             activeFloor = 0
             val p = (snap.intro.timer / 3.8f).coerceIn(0f, 1f)
@@ -417,26 +423,24 @@ class ManorGlRenderer(
         Matrix.setLookAtM(viewMatrix, 0, camX, eyeY, camZ, lookX, lookY, lookZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projectionMatrix, 0, viewMatrix, 0)
 
-        // Zone-tailored cinematic lighting & fog
+        // Atmospheric evening/night lighting illuminated by soft hidden twilight lights (zero flashlight!)
         val inMine = ManorMap.isInMineZone(activeFloor, camX, camZ)
         val inGarden = ManorMap.isInGardenZone(activeFloor, camX, camZ)
         val ambientBoost = when {
-            inMine -> 0.08f + snap.settings.brightness * 0.13f
-            inGarden -> 0.25f + snap.settings.brightness * 0.16f
-            activeFloor == 0 -> 0.18f + snap.settings.brightness * 0.18f
-            else -> 0.21f + snap.settings.brightness * 0.18f
+            inMine -> 0.25f + snap.settings.brightness * 0.18f
+            inGarden -> 0.36f + snap.settings.brightness * 0.18f
+            activeFloor == 0 -> 0.30f + snap.settings.brightness * 0.18f
+            else -> 0.34f + snap.settings.brightness * 0.18f
         }
         when {
-            inMine -> GLES20.glUniform3f(uFogColor, 0.018f, 0.020f, 0.026f)
-            inGarden -> GLES20.glUniform3f(uFogColor, 0.036f, 0.048f, 0.082f)
-            activeFloor == 2 -> GLES20.glUniform3f(uFogColor, 0.042f, 0.026f, 0.038f)
-            activeFloor == 1 -> GLES20.glUniform3f(uFogColor, 0.036f, 0.032f, 0.046f)
-            else -> GLES20.glUniform3f(uFogColor, 0.026f, 0.030f, 0.042f)
+            inMine -> GLES20.glUniform3f(uFogColor, 0.032f, 0.038f, 0.058f)
+            inGarden -> GLES20.glUniform3f(uFogColor, 0.056f, 0.072f, 0.125f)
+            activeFloor == 2 -> GLES20.glUniform3f(uFogColor, 0.058f, 0.044f, 0.074f)
+            activeFloor == 1 -> GLES20.glUniform3f(uFogColor, 0.052f, 0.052f, 0.086f)
+            else -> GLES20.glUniform3f(uFogColor, 0.040f, 0.048f, 0.074f)
         }
 
-        val battNorm = (player.batteryLevel / 100f).coerceIn(0f, 1f)
-        val flashActive = snap.mode == GameScreenMode.PLAYING && player.hasFlashlight && player.flashlightOn && battNorm > 0.01f
-        val flashPower = if (flashActive) (0.75f + 0.28f * battNorm) * (if (battNorm < 0.15f && sin(snap.timeSec * 28f) > 0.4f) 0.45f else 1.0f) else 0f
+        val flashPower = 0f
 
         GLES20.glUniform3f(uCameraPos, camX, eyeY, camZ)
         GLES20.glUniform3f(uFlashPos, camX, eyeY - 0.10f, camZ)
@@ -459,8 +463,8 @@ class ManorGlRenderer(
         }
 
         val (ptx, ptz) = ManorMap.worldToTile(camX, camZ)
-        val nearStairA = ptx in 12..17 && ptz in 11..17
-        val nearStairB = ptx in 12..17 && ptz in 16..22
+        val nearStairA = ptx in 8..13 && ptz in 8..14
+        val nearStairB = ptx in 8..13 && ptz in 12..18
 
         val visibleFloors = IntArray(3)
         var visCount = 0
@@ -557,21 +561,41 @@ class ManorGlRenderer(
         // 9. Translucent Torch Flames
         propRenderer.drawTorchFlames(activeFloor, snap.timeSec)
 
-        // 10. First-Person Hands
+        // 10. First-Person Hands (100% locked to camera yaw/pitch with smooth responsive inertia sway)
         if (snap.mode == GameScreenMode.PLAYING && !player.isHiding) {
+            if (!swayInitialized) {
+                swayInitialized = true
+                prevPlayerYaw = player.yaw
+                prevPlayerPitch = player.pitch
+                handSwayYaw = 0f
+                handSwayPitch = 0f
+            } else {
+                var dYaw = player.yaw - prevPlayerYaw
+                while (dYaw > 3.1415927f) dYaw -= 6.2831855f
+                while (dYaw < -3.1415927f) dYaw += 6.2831855f
+                val dPitch = player.pitch - prevPlayerPitch
+                prevPlayerYaw = player.yaw
+                prevPlayerPitch = player.pitch
+                handSwayYaw = (handSwayYaw * 0.80f - dYaw * 16f).coerceIn(-5.5f, 5.5f)
+                handSwayPitch = (handSwayPitch * 0.80f - dPitch * 14f).coerceIn(-4.0f, 4.0f)
+            }
             GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
             characterRenderer.drawFirstPersonHands(
                 camX = camX, camY = eyeY, camZ = camZ,
                 yawRad = player.yaw, pitchRad = player.pitch,
                 bobPhase = player.walkBobPhase,
                 timeSec = snap.timeSec,
-                hasFlashlight = player.hasFlashlight,
-                flashlightOn = flashActive,
+                hasFlashlight = false,
+                flashlightOn = false,
                 heldItem = snap.heldItem,
                 gunRecoil = player.gunRecoilTimer,
                 gunReload = player.gunReloadTimer,
-                loadedDarts = player.gunLoadedDarts
+                loadedDarts = player.gunLoadedDarts,
+                swayYawDeg = handSwayYaw,
+                swayPitchDeg = handSwayPitch
             )
+        } else {
+            swayInitialized = false
         }
     }
 
@@ -785,13 +809,16 @@ class ManorGlRenderer(
                 vec3 d = lPos - vWorldPos;
                 float dist = length(d);
                 vec3 L = d / max(dist, 0.001);
-                float att = 1.0 / (1.0 + 0.12 * dist + 0.038 * dist * dist);
-                float ndl = max(dot(N, L), 0.0);
+                float att = 1.0 / (1.0 + 0.11 * dist + 0.036 * dist * dist);
+                float rawNdl = dot(N, L);
+                float ndl = max(rawNdl, 0.0);
+                // Crisp volumetric shadow contrast on back-facing side of characters & furniture
+                float shadowSide = smoothstep(-0.35, 0.15, rawNdl) * 0.08;
                 vec3 H = normalize(L + V);
                 float s2 = max(dot(N, H), 0.0);
                 float s4 = s2 * s2;
-                float spec = s4 * s4 * specP * 0.45;
-                return lCol * (ndl * 0.92 + spec + 0.16) * att;
+                float spec = s4 * s4 * specP * 0.52;
+                return lCol * (ndl * 1.04 + spec + shadowSide) * att;
             }
 
             void main() {
@@ -807,37 +834,35 @@ class ManorGlRenderer(
                 float camDist = length(toCam);
                 vec3 V = toCam / max(camDist, 0.001);
 
-                // Hemisphere sky/ground gothic fill + directional moonlight
+                // Architectural Floor & Ceiling Contact Ambient Occlusion (grounds walls, furniture & characters!)
+                float localY = mod(max(vWorldPos.y, 0.0), 4.0);
+                float baseAo = mix(0.62, 1.0, smoothstep(0.0, 0.36, localY));
+                float ceilAo = 1.0 - smoothstep(3.05, 3.42, localY) * 0.24;
+                float contactAo = mix(baseAo * ceilAo, 1.0, max(N.y, 0.0) * 0.52);
+
+                // Evening dusk hemisphere fill with crisp directional shadow contrast + twilight moonlight rim
                 float hemi = N.y * 0.5 + 0.5;
-                vec3 skyFill = vec3(uAmbientBoost * 0.90, uAmbientBoost * 0.96, uAmbientBoost * 1.18);
-                vec3 groundFill = vec3(uAmbientBoost * 0.78, uAmbientBoost * 0.68, uAmbientBoost * 0.62);
+                vec3 skyFill = vec3(uAmbientBoost * 0.90, uAmbientBoost * 1.00, uAmbientBoost * 1.32);
+                vec3 groundFill = vec3(uAmbientBoost * 0.56, uAmbientBoost * 0.54, uAmbientBoost * 0.66);
                 float moonDiff = max(dot(N, uMoonDir), 0.0);
-                vec3 light = mix(groundFill, skyFill, hemi) + vec3(0.15, 0.17, 0.26) * moonDiff;
+                float fresnel = 1.0 - max(dot(N, V), 0.0);
+                float rim = fresnel * fresnel * fresnel * 0.19 * (0.4 + 0.6 * hemi);
+                vec3 light = (mix(groundFill, skyFill, hemi) + vec3(0.22, 0.26, 0.42) * moonDiff) * contactAo;
+                light += vec3(0.58, 0.68, 0.96) * rim;
 
-                // Nearest 4 dynamic palace wall torches / sconces
-                light += evalPointLight(uPointLightPos0, uPointLightCol0, N, V, uSpecPower);
-                light += evalPointLight(uPointLightPos1, uPointLightCol1, N, V, uSpecPower);
-                light += evalPointLight(uPointLightPos2, uPointLightCol2, N, V, uSpecPower);
-                light += evalPointLight(uPointLightPos3, uPointLightCol3, N, V, uSpecPower);
+                // Soft hidden evening ambient bounce around player (readable eerie twilight with zero flashlight!)
+                float eyeBounce = 1.0 / (1.0 + 0.18 * camDist + 0.045 * camDist * camDist);
+                float viewDiff = max(dot(N, V), 0.0);
+                light += vec3(0.24, 0.27, 0.38) * (0.58 + 0.42 * viewDiff) * eyeBounce * (0.65 + 0.35 * contactAo);
 
-                // Focused player flashlight spotlight + crisp metallic specular highlight
-                if (uFlashIntensity > 0.01) {
-                    vec3 toFrag = vWorldPos - uFlashPos;
-                    float fDist = length(toFrag);
-                    vec3 L = -toFrag / max(fDist, 0.001);
-                    float spotCos = dot(-L, normalize(uFlashDir));
-                    float spot = smoothstep(0.75, 0.94, spotCos);
-                    float fAtt = 1.0 / (1.0 + 0.075 * fDist + 0.022 * fDist * fDist);
-                    float fDiff = max(dot(N, L), 0.0);
-                    vec3 H = normalize(L + V);
-                    float s2 = max(dot(N, H), 0.0);
-                    float s4 = s2 * s2;
-                    float spec = s4 * s4 * uSpecPower;
-                    light += vec3(1.22, 1.14, 0.96) * (fDiff * 1.18 + spec + 0.14) * spot * fAtt * uFlashIntensity;
-                }
+                // Nearest 4 dynamic hidden evening glows & palace wall sconces
+                light += evalPointLight(uPointLightPos0, uPointLightCol0, N, V, uSpecPower) * (0.76 + 0.24 * contactAo);
+                light += evalPointLight(uPointLightPos1, uPointLightCol1, N, V, uSpecPower) * (0.76 + 0.24 * contactAo);
+                light += evalPointLight(uPointLightPos2, uPointLightCol2, N, V, uSpecPower) * (0.76 + 0.24 * contactAo);
+                light += evalPointLight(uPointLightPos3, uPointLightCol3, N, V, uSpecPower) * (0.76 + 0.24 * contactAo);
 
-                // Zone-matched gothic atmospheric distance fog
-                float fogFactor = clamp((camDist - 9.0) / 29.0, 0.0, 0.86);
+                // Zone-matched gothic evening atmospheric distance fog
+                float fogFactor = clamp((camDist - 10.5) / 31.0, 0.0, 0.84);
                 vec3 litColor = baseColor * light;
                 gl_FragColor = vec4(mix(litColor, uFogColor, fogFactor), 1.0);
             }

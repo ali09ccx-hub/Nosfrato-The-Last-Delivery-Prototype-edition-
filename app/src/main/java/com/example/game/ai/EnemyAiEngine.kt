@@ -25,11 +25,13 @@ data class AiTickResult(
     val nearestThreatDistance: Float,
     val nearestThreatType: EnemyType?,
     val anyEnemyChasing: Boolean,
+    val nosferatuChasing: Boolean,
     val spottedByEnemy: EnemyType?,
     val caughtByEnemy: EnemyType?,
     val doorsOpenedByEnemies: List<DoorId>,
     val alertSfxEnemies: List<EnemyType>,
     val stepSfxEnemies: List<Pair<EnemyType, Float>>,
+    val ambientVoiceSfxEnemies: List<Pair<EnemyType, Float>>,
     val batAmbushTriggered: Boolean,
     val emittedBatNoises: List<NoiseEvent>
 )
@@ -46,52 +48,52 @@ object EnemyAiEngine {
 
     /**
      * Exact per-character patrol & chase speeds across all 4 difficulty modes.
-     * Reference player speeds: Walk = 2.85 m/s, Sprint = 4.35 m/s.
+     * Reference player speeds (no sprint): Walk = 3.45 m/s, Crouch = 1.90 m/s.
      *
      * Rules:
-     * - EASY: Player is faster than ALL characters.
-     * - NORMAL: Main threats match player speed closely (~3.45..3.60).
-     * - HARD: Main threats are slightly faster than player sprint (~4.40..4.55).
-     * - IMPOSSIBLE: Main threats are fastest of all modes (~4.95..5.25).
-     * - 3 SKELETONS: Slower than the player in ALL difficulties (< 2.85 m/s).
+     * - EASY: Player is faster than ALL characters (< 3.45 m/s).
+     * - NORMAL: Main threats closely pressure player walk speed (~3.22..3.38 m/s).
+     * - HARD: Main threats are slightly faster than player walk (~3.60..3.75 m/s).
+     * - IMPOSSIBLE: Main threats are fastest of all modes (~3.90..4.08 m/s).
+     * - 3 SKELETONS: Slower than the player in ALL difficulties (< 3.45 m/s).
      * - OLD ASSISTANT & FAT COOK: Identical speed to each other in every difficulty:
-     *     EASY: slow (2.00), NORMAL: slightly faster (2.45), HARD: same as player (3.60),
-     *     IMPOSSIBLE: unchanged from HARD (3.60).
+     *     EASY: slow (2.10), NORMAL: brisk (2.70), HARD: matches player (3.45),
+     *     IMPOSSIBLE: unchanged from HARD (3.45).
      */
     fun resolveEnemySpeeds(type: EnemyType, difficulty: DifficultyLevel): Pair<Float, Float> {
         return when (type) {
             EnemyType.SKELETON_MAIN,
             EnemyType.SKELETON_SECOND,
             EnemyType.SKELETON_GARDEN -> when (difficulty) {
-                DifficultyLevel.EASY -> 1.45f to 2.05f
-                DifficultyLevel.NORMAL -> 1.65f to 2.35f
-                DifficultyLevel.HARD -> 1.85f to 2.65f
-                DifficultyLevel.IMPOSSIBLE -> 1.98f to 2.78f
+                DifficultyLevel.EASY -> 1.50f to 2.15f
+                DifficultyLevel.NORMAL -> 1.80f to 2.55f
+                DifficultyLevel.HARD -> 2.05f to 2.90f
+                DifficultyLevel.IMPOSSIBLE -> 2.20f to 3.10f
             }
             EnemyType.OLD_ASSISTANT,
             EnemyType.FAT_COOK -> when (difficulty) {
-                DifficultyLevel.EASY -> 1.45f to 2.00f
-                DifficultyLevel.NORMAL -> 1.70f to 2.45f
-                DifficultyLevel.HARD -> 2.35f to 3.60f
-                DifficultyLevel.IMPOSSIBLE -> 2.35f to 3.60f
+                DifficultyLevel.EASY -> 1.50f to 2.10f
+                DifficultyLevel.NORMAL -> 1.85f to 2.70f
+                DifficultyLevel.HARD -> 2.40f to 3.45f
+                DifficultyLevel.IMPOSSIBLE -> 2.40f to 3.45f
             }
             EnemyType.NOSFERATU -> when (difficulty) {
-                DifficultyLevel.EASY -> 1.72f to 2.45f
-                DifficultyLevel.NORMAL -> 2.18f to 3.60f
-                DifficultyLevel.HARD -> 2.60f to 4.55f
-                DifficultyLevel.IMPOSSIBLE -> 3.05f to 5.25f
+                DifficultyLevel.EASY -> 1.80f to 2.75f
+                DifficultyLevel.NORMAL -> 2.20f to 3.38f
+                DifficultyLevel.HARD -> 2.60f to 3.75f
+                DifficultyLevel.IMPOSSIBLE -> 2.95f to 4.08f
             }
             EnemyType.MINE_GIANT -> when (difficulty) {
-                DifficultyLevel.EASY -> 1.65f to 2.35f
-                DifficultyLevel.NORMAL -> 2.05f to 3.50f
-                DifficultyLevel.HARD -> 2.45f to 4.45f
-                DifficultyLevel.IMPOSSIBLE -> 2.85f to 5.05f
+                DifficultyLevel.EASY -> 1.72f to 2.65f
+                DifficultyLevel.NORMAL -> 2.10f to 3.28f
+                DifficultyLevel.HARD -> 2.48f to 3.65f
+                DifficultyLevel.IMPOSSIBLE -> 2.80f to 3.95f
             }
             EnemyType.MAD_SCIENTIST -> when (difficulty) {
-                DifficultyLevel.EASY -> 1.55f to 2.30f
-                DifficultyLevel.NORMAL -> 1.95f to 3.45f
-                DifficultyLevel.HARD -> 2.35f to 4.40f
-                DifficultyLevel.IMPOSSIBLE -> 2.70f to 4.95f
+                DifficultyLevel.EASY -> 1.65f to 2.55f
+                DifficultyLevel.NORMAL -> 2.00f to 3.22f
+                DifficultyLevel.HARD -> 2.38f to 3.60f
+                DifficultyLevel.IMPOSSIBLE -> 2.70f to 3.90f
             }
         }
     }
@@ -105,11 +107,14 @@ object EnemyAiEngine {
         puzzle: PuzzleProgress,
         noises: List<NoiseEvent>,
         difficulty: DifficultyLevel,
-        provokeScientistSignal: Boolean
+        provokeScientistSignal: Boolean,
+        playerVelX: Float = 0f,
+        playerVelZ: Float = 0f
     ): AiTickResult {
         val doorsOpened = mutableListOf<DoorId>()
         val alertSfx = mutableListOf<EnemyType>()
         val stepSfx = mutableListOf<Pair<EnemyType, Float>>()
+        val ambientVoiceSfx = mutableListOf<Pair<EnemyType, Float>>()
         val emittedBatNoises = mutableListOf<NoiseEvent>()
         var batAmbushTriggered = false
 
@@ -160,6 +165,7 @@ object EnemyAiEngine {
         var nearestDist = Float.MAX_VALUE
         var nearestType: EnemyType? = null
         var anyChasing = false
+        var nosferatuChasing = false
         var spottedBy: EnemyType? = null
         var caughtBy: EnemyType? = null
 
@@ -304,9 +310,8 @@ object EnemyAiEngine {
                 for (n in allNoises) {
                     if (n.loudness < e.minNoiseThreshold) continue
                     if (mineOnly) {
-                        if (n.floor != 0) continue
                         val (ntx, ntz) = ManorMap.worldToTile(n.x, n.z)
-                        if (ntx !in 1..11 || ntz !in 1..7) continue
+                        if (!ManorMap.isInMineTile(n.floor, ntx, ntz)) continue
                     }
                     if (isCook) {
                         val (ntx, ntz) = ManorMap.worldToTile(n.x, n.z)
@@ -331,16 +336,33 @@ object EnemyAiEngine {
 
             // --- STATE TRANSITIONS ---
             if (canSeePlayer) {
-                val closeSight = horizDist <= 5.2f || aiState == EnemyAiState.CHASE
+                val closeSight = horizDist <= 5.6f || aiState == EnemyAiState.CHASE
                 reactionTimer = if (closeSight) {
                     difficulty.reactionDelaySec
                 } else {
                     (reactionTimer + dt).coerceAtMost(difficulty.reactionDelaySec)
                 }
 
+                // Velocity-predicted corner lead: if player is sprinting around a corner, remember 1.35m ahead along their trajectory!
+                val pSpeed = hypot(playerVelX, playerVelZ)
+                var predX = player.x
+                var predZ = player.z
+                if (pSpeed > 0.6f) {
+                    val candPredX = player.x + (playerVelX / pSpeed) * 1.35f
+                    val candPredZ = player.z + (playerVelZ / pSpeed) * 1.35f
+                    val cookOk = !isCook || run {
+                        val (ptx, ptz) = ManorMap.worldToTile(candPredX, candPredZ)
+                        ManorMap.isInCookZone(player.floor, ptx, ptz)
+                    }
+                    if (cookOk && ManorMap.isWalkable(player.floor, candPredX, candPredZ, 0.36f, doors, puzzle, ignoreUnlockedDoors = !mineOnly)) {
+                        predX = candPredX
+                        predZ = candPredZ
+                    }
+                }
+
                 lastSeenFloor = player.floor
-                lastSeenX = player.x
-                lastSeenZ = player.z
+                lastSeenX = predX
+                lastSeenZ = predZ
                 targetFloor = player.floor
                 targetX = player.x
                 targetZ = player.z
@@ -355,14 +377,31 @@ object EnemyAiEngine {
                         spottedBy = e.type
                     }
                     aiState = EnemyAiState.CHASE
-                    memoryTimer = if (e.type == EnemyType.NOSFERATU) 9.5f else 7.0f
+                    memoryTimer = if (e.type == EnemyType.NOSFERATU) 10.5f else 7.8f
                 } else {
                     aiState = EnemyAiState.SUSPICIOUS
-                    memoryTimer = 3.0f
+                    memoryTimer = 3.2f
                 }
             } else {
                 reactionTimer = (reactionTimer - dt * 0.85f).coerceAtLeast(0f)
-                if (heardNoise != null) {
+
+                // Hiding-spot witness intelligence: if player ducks into a wardrobe right in front of a chasing sighted enemy,
+                // the enemy stalks straight outside the wardrobe and inspects suspiciously instead of instantly forgetting!
+                val witnessedHiding = !graceActive && !e.isBlind && player.isHiding && sameFloor &&
+                    aiState == EnemyAiState.CHASE && memoryTimer > 2.2f && horizDist < 10.5f &&
+                    hasReliableLineOfSight(e.floor, e.x, e.z, player.x, player.z, horizDist, doors, puzzle)
+
+                if (witnessedHiding) {
+                    aiState = EnemyAiState.INVESTIGATE
+                    targetFloor = player.floor
+                    targetX = player.x
+                    targetZ = player.z
+                    lastSeenFloor = player.floor
+                    lastSeenX = player.x
+                    lastSeenZ = player.z
+                    memoryTimer = 4.6f
+                    pathTimer = 0f
+                } else if (heardNoise != null) {
                     val wasPassive = aiState == EnemyAiState.PATROL ||
                         aiState == EnemyAiState.PASSIVE_WORK ||
                         aiState == EnemyAiState.INSPECTING
@@ -372,7 +411,7 @@ object EnemyAiEngine {
                         targetFloor = heardNoise.floor
                         targetX = heardNoise.x
                         targetZ = heardNoise.z
-                        memoryTimer = 8.5f
+                        memoryTimer = 9.0f
                         pathTimer = 0f
                         if (wasPassive && alertCooldown <= 0f) {
                             alertSfx += e.type
@@ -383,7 +422,7 @@ object EnemyAiEngine {
                         targetFloor = heardNoise.floor
                         targetX = heardNoise.x
                         targetZ = heardNoise.z
-                        memoryTimer = 7.2f
+                        memoryTimer = 7.6f
                         pathTimer = 0f
                         if (wasPassive && alertCooldown <= 0f) {
                             alertSfx += e.type
@@ -401,7 +440,7 @@ object EnemyAiEngine {
                     if (cookTargetOutside || memoryTimer <= 0f || (e.floor == lastSeenFloor && hypot(lastSeenX - e.x, lastSeenZ - e.z) < 0.90f)) {
                         aiState = EnemyAiState.INSPECTING
                         inspectionVariant = (inspectionVariant + 1) % 4
-                        inspectionTimer = 3.6f
+                        inspectionTimer = if (e.type == EnemyType.NOSFERATU) 4.0f else 3.6f
                         searchSweep = 0f
                     }
                 } else if (aiState == EnemyAiState.SUSPICIOUS) {
@@ -416,7 +455,7 @@ object EnemyAiEngine {
                         // Reached the heard sound -> stop & inspect right, left, and behind!
                         aiState = EnemyAiState.INSPECTING
                         inspectionVariant = (inspectionVariant + 1) % 4
-                        inspectionTimer = if (e.type == EnemyType.NOSFERATU) 3.8f else 3.2f
+                        inspectionTimer = if (e.type == EnemyType.NOSFERATU) 4.0f else 3.4f
                         searchSweep = 0f
                     }
                 } else if (aiState == EnemyAiState.INSPECTING || aiState == EnemyAiState.SEARCH) {
@@ -434,6 +473,7 @@ object EnemyAiEngine {
 
             if (aiState == EnemyAiState.CHASE || (e.isBlind && aiState == EnemyAiState.INVESTIGATE)) {
                 anyChasing = true
+                if (e.type == EnemyType.NOSFERATU) nosferatuChasing = true
             }
 
             val desiredAlert = when (aiState) {
@@ -451,8 +491,8 @@ object EnemyAiEngine {
                 if (workActivityTimer > 0f) {
                     shouldPauseAtWorkstation = true
                     workstationYaw = when (e.type) {
-                        EnemyType.FAT_COOK -> -PI.toFloat() * 0.5f // Face West toward kitchen butcher table (3,14)
-                        EnemyType.MAD_SCIENTIST -> PI.toFloat()    // Face North toward chemical apparatus (25,2)
+                        EnemyType.FAT_COOK -> -PI.toFloat() * 0.5f // Face West toward kitchen butcher table (3,11)
+                        EnemyType.MAD_SCIENTIST -> PI.toFloat()    // Face North toward chemical apparatus (18,3)
                         else -> e.yaw
                     }
                 } else {
@@ -477,13 +517,13 @@ object EnemyAiEngine {
 
                             // Role-specific workstation pauses & varied patrol inspections!
                             when {
-                                isCook && prevWp.tx == 4 && prevWp.tz == 14 && e.animPhase > 0.2f -> {
+                                isCook && prevWp.tx == 4 && prevWp.tz == 11 && e.animPhase > 0.2f -> {
                                     aiState = EnemyAiState.PASSIVE_WORK
                                     workActivityTimer = 5.5f
                                     shouldPauseAtWorkstation = true
                                     workstationYaw = -PI.toFloat() * 0.5f
                                 }
-                                e.type == EnemyType.MAD_SCIENTIST && !isProvoked && (prevWp.tx == 25 || prevWp.tx == 23) -> {
+                                e.type == EnemyType.MAD_SCIENTIST && !isProvoked && (prevWp.tx == 18 || prevWp.tx == 16) -> {
                                     aiState = EnemyAiState.PASSIVE_WORK
                                     workActivityTimer = 5.8f
                                     shouldPauseAtWorkstation = true
@@ -685,7 +725,7 @@ object EnemyAiEngine {
                         }
                         if (mineOnly) {
                             val (tx, tz) = ManorMap.worldToTile(fx, fz)
-                            if (newFloor != 0 || tx !in 1..9 || tz !in 1..6) return false
+                            if (!ManorMap.isInMineTile(newFloor, tx, tz)) return false
                         }
                         return ManorMap.isWalkable(
                             newFloor, fx, fz, radius, doors, puzzle,
@@ -760,6 +800,31 @@ object EnemyAiEngine {
                 }
             }
 
+            // --- AMBIENT CHARACTER VOICES & WORKSTATION SOUNDS (distance-attenuated) ---
+            if (sameFloor && horizDist < 17.5f) {
+                val voiceVol = (1f - horizDist / 17.5f).coerceIn(0.10f, 0.85f)
+                when {
+                    shouldPauseAtWorkstation && e.type == EnemyType.FAT_COOK -> {
+                        val prevBeat = (e.workActivityTimer / 0.82f).toInt()
+                        val curBeat = (workActivityTimer / 0.82f).toInt()
+                        if (curBeat != prevBeat) ambientVoiceSfx += EnemyType.FAT_COOK to voiceVol
+                    }
+                    shouldPauseAtWorkstation && e.type == EnemyType.MAD_SCIENTIST -> {
+                        val prevBeat = (e.workActivityTimer / 2.2f).toInt()
+                        val curBeat = (workActivityTimer / 2.2f).toInt()
+                        if (curBeat != prevBeat) ambientVoiceSfx += EnemyType.MAD_SCIENTIST to voiceVol
+                    }
+                    aiState == EnemyAiState.INSPECTING && searchSweep < dt * 2.5f -> {
+                        // Emit eerie signature voice cue when stopping to inspect!
+                        ambientVoiceSfx += e.type to (voiceVol * 0.92f)
+                    }
+                    aiState == EnemyAiState.CHASE && ((walkPhase / (PI.toFloat() * 5.0f)).toInt() != (e.animPhase / (PI.toFloat() * 5.0f)).toInt()) -> {
+                        // Menacing periodic pursuit vocalization!
+                        ambientVoiceSfx += e.type to (voiceVol * 0.96f)
+                    }
+                }
+            }
+
             // --- CATCH / GRAB CHECK ---
             val postDist = if (newFloor == player.floor) hypot(player.x - newX, player.z - newZ) else 99f
             val canCatch = !graceActive && !player.isHiding && (!e.requiresProvocation || isProvoked) &&
@@ -805,11 +870,13 @@ object EnemyAiEngine {
             nearestThreatDistance = nearestDist,
             nearestThreatType = nearestType,
             anyEnemyChasing = anyChasing,
+            nosferatuChasing = nosferatuChasing,
             spottedByEnemy = spottedBy,
             caughtByEnemy = caughtBy,
             doorsOpenedByEnemies = doorsOpened.distinct(),
             alertSfxEnemies = alertSfx,
             stepSfxEnemies = stepSfx,
+            ambientVoiceSfxEnemies = ambientVoiceSfx,
             batAmbushTriggered = batAmbushTriggered,
             emittedBatNoises = emittedBatNoises
         )

@@ -132,19 +132,7 @@ object GridPathfinder {
         closed: HashSet<Int>,
         heuristic: (Int, Int, Int) -> Int
     ) {
-        if (cur.x !in 14..15) return
-        val portalTarget: FloorWaypoint? = when {
-            // Staircase A: Floor 0 top (14..15, 13) -> Floor 1 North Promenade (14..15, 12)
-            cur.floor == 0 && cur.z == 13 -> FloorWaypoint(1, cur.x, 12)
-            // Staircase A: Floor 1 bottom (14..15, 15) -> Floor 0 South Hall (14..15, 16)
-            cur.floor == 1 && cur.z == 15 -> FloorWaypoint(0, cur.x, 16)
-            // Staircase B: Floor 1 top (14..15, 20) -> Floor 2 South Landing (14..15, 21)
-            cur.floor == 1 && cur.z == 20 -> FloorWaypoint(2, cur.x, 21)
-            // Staircase B: Floor 2 bottom (14..15, 18) -> Floor 1 South Promenade (14..15, 17)
-            cur.floor == 2 && cur.z == 18 -> FloorWaypoint(1, cur.x, 17)
-            else -> null
-        }
-        if (portalTarget != null) {
+        for (portalTarget in ManorMap.stairTransitionsFrom(cur.floor, cur.x, cur.z)) {
             val nCode = pack(portalTarget.floor, portalTarget.tx, portalTarget.tz)
             if (nCode !in closed) {
                 val tentativeG = cur.g + 16
@@ -179,7 +167,7 @@ object GridPathfinder {
         if (floor !in 0 until ManorMap.FLOOR_COUNT || tx !in 0 until ManorMap.MAP_WIDTH || tz !in 0 until ManorMap.MAP_HEIGHT) {
             return false
         }
-        if (mineZoneOnly && (floor != 0 || tx !in 1..10 || tz !in 1..7)) return false
+        if (mineZoneOnly && !ManorMap.isInMineTile(floor, tx, tz)) return false
         if (cookZoneOnly && !ManorMap.isInCookZone(floor, tx, tz)) return false
         val ch = ManorMap.tileAt(floor, tx, tz)
         if (ManorMap.isSolidStaticTile(ch)) return false

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -793,6 +794,114 @@ fun LoadingScreenOverlay(
                     .align(Alignment.BottomCenter)
                     .widthIn(max = 560.dp)
                     .padding(bottom = 8.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Dramatic Pure-Black 5-Day Survival Transition Overlay shown when the player wakes up on Days 2..5.
+ */
+@Composable
+fun DayTransitionOverlay(
+    lang: GameLanguage,
+    day: Int,
+    caughtByName: String,
+    onContinue: () -> Unit
+) {
+    val clampedDay = day.coerceIn(1, 5)
+    val isFinalDay = clampedDay >= 5
+    val heading = GameWorldLocalization.dayHeading(lang, clampedDay)
+    val subtitle = GameWorldLocalization.dayTransitionSubtitle(lang, clampedDay, caughtByName)
+    val tapHint = GameWorldLocalization.dayContinueHint(lang)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(onClick = onContinue)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(28.dp)
+            .testTag("day_transition_screen")
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .widthIn(max = 520.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "NOSFERATO: LAST DELIVERY",
+                color = AntiqueGold.copy(alpha = 0.55f),
+                fontFamily = GothicDisplayFont,
+                fontSize = 12.sp,
+                letterSpacing = 4.sp,
+                textAlign = TextAlign.Center
+            )
+
+            // 5-Day Survival Progress Pips
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (d in 1..5) {
+                    val past = d < clampedDay
+                    val current = d == clampedDay
+                    Box(
+                        modifier = Modifier
+                            .size(if (current) 16.dp else 11.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    current && isFinalDay -> CrimsonBright
+                                    current -> AntiqueGold
+                                    past -> CrimsonAccent.copy(alpha = 0.7f)
+                                    else -> Color.White.copy(alpha = 0.16f)
+                                }
+                            )
+                            .border(
+                                width = if (current) 2.dp else 1.dp,
+                                color = if (current) BoneText else Color.White.copy(alpha = 0.28f),
+                                shape = CircleShape
+                            )
+                    )
+                }
+            }
+
+            Text(
+                text = heading,
+                color = if (isFinalDay) Color(0xFFFF5263) else AntiqueGold,
+                fontFamily = if (lang == GameLanguage.EN) GothicTitleFont else ArabicBodyFont,
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = if (lang == GameLanguage.EN) 3.sp else 0.5.sp,
+                textAlign = TextAlign.Center
+            )
+
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            ) {
+                Text(
+                    text = subtitle,
+                    color = BoneText.copy(alpha = 0.88f),
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = tapHint,
+                color = AntiqueGold.copy(alpha = 0.78f),
+                fontFamily = ArabicBodyFont,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
             )
         }
     }

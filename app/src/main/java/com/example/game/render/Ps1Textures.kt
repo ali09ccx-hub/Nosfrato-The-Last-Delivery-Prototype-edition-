@@ -71,7 +71,8 @@ enum class TextureKind {
     PALACE_WALLPAPER,
     ROYAL_WALL,
     KITCHEN_WALL,
-    LIBRARY_WALL
+    LIBRARY_WALL,
+    CONTACT_SHADOW
 }
 
 object Ps1Textures {
@@ -82,10 +83,12 @@ object Ps1Textures {
             val isAlphaTex = kind == TextureKind.IRON_BARS ||
                 kind == TextureKind.SKY_CLOUDS ||
                 kind == TextureKind.MOONLIGHT_BEAM ||
-                kind == TextureKind.TORCH_FLAME
+                kind == TextureKind.TORCH_FLAME ||
+                kind == TextureKind.CONTACT_SHADOW
             val clampEdges = kind == TextureKind.MOONLIGHT_BEAM ||
                 kind == TextureKind.STAINED_GLASS_WINDOW ||
-                kind == TextureKind.SKYBOX_NIGHT
+                kind == TextureKind.SKYBOX_NIGHT ||
+                kind == TextureKind.CONTACT_SHADOW
             val texId = uploadTexture(bmp, cutoutAlpha = isAlphaTex, clampToEdge = clampEdges)
             bmp.recycle()
             map[kind] = texId
@@ -231,30 +234,29 @@ object Ps1Textures {
                         else rgb(96 + grain + n / 2, 62 + grain / 2 + n / 2, 38 + grain / 3 + n / 2)
                     }
                     TextureKind.ORNATE_DOOR -> {
-                        // Tall royal gothic palace door with arched upper panel, lower relief panel, brass filigree & nail studs
+                        // Tall royal gothic palace door with vertical oak planks, single arched brass-trimmed panel & outer studs (ZERO cross lines!)
                         val border = x < 16 || x > 239 || y < 14 || y > 241
-                        val midRail = y in 134..148
-                        val centerStile = abs(x - 128) < 6
-                        val upperArchDx = (x - 128) / 76f
-                        val upperArchDy = (y - 68) / 46f
-                        val inUpperArch = y in 30..124 && (y >= 68 || (upperArchDx * upperArchDx + upperArchDy * upperArchDy) <= 1.0f) && x in 30..225
-                        val inUpperTrim = y in 26..128 && x in 26..229 && !inUpperArch && (y >= 68 || (upperArchDx * upperArchDx + upperArchDy * upperArchDy) <= 1.15f)
-                        val inLowerPanel = x in 32..223 && y in 160..226 && !centerStile
-                        val inLowerTrim = x in 27..228 && y in 155..231 && !inLowerPanel && !centerStile
+                        val plankSeam = (x in 44..211) && (x % 42 < 2)
+                        val archDx = (x - 128) / 82f
+                        val archDy = (y - 76) / 50f
+                        val inArchPanel = y in 30..222 && x in 32..223 && (y >= 76 || (archDx * archDx + archDy * archDy) <= 1.0f)
+                        val inArchTrim = y in 24..228 && x in 26..229 && !inArchPanel && (y >= 76 || (archDx * archDx + archDy * archDy) <= 1.16f)
                         val stud = (x in 19..23 || x in 232..236) && (y % 42 in 18..22)
                         val grain = (sin(y * 0.07 + x * 0.025) * 8).toInt()
                         when {
                             stud -> rgb(212, 174, 72)
-                            border || midRail || centerStile -> rgb(52 + n / 2, 32 + n / 2, 22 + n / 2)
-                            inUpperTrim || inLowerTrim -> rgb(146 + n / 2, 108 + n / 2, 54 + n / 2)
-                            inUpperPanelOrLower(inUpperArch, inLowerPanel) -> rgb(96 + grain + n / 2, 58 + grain / 2 + n / 2, 36 + n / 2)
+                            border -> rgb(50 + n / 2, 30 + n / 2, 20 + n / 2)
+                            inArchTrim -> rgb(150 + n / 2, 112 + n / 2, 54 + n / 2)
+                            inArchPanel && plankSeam -> rgb(58 + n / 2, 36 + n / 2, 22 + n / 2)
+                            inArchPanel -> rgb(96 + grain + n / 2, 58 + grain / 2 + n / 2, 36 + n / 2)
                             else -> rgb(74 + grain + n / 2, 46 + n / 2, 28 + n / 2)
                         }
                     }
                     TextureKind.IRON_BARS -> {
+                        // Vertical forged dungeon bars anchored only at top & bottom rails (ZERO middle crossbar!)
                         val barPeriod = x % 44
-                        val bar = barPeriod in 17..26 || y in 14..28 || y in 122..132 || y in 228..244
-                        val rivet = (y in 18..24 || y in 125..129 || y in 233..239) && barPeriod in 20..23
+                        val bar = barPeriod in 17..26 || y in 10..24 || y in 232..246
+                        val rivet = (y in 15..20 || y in 236..242) && barPeriod in 20..23
                         val rust = if (sin(x * 0.18 + y * 0.09) > 0.65) 18 else 0
                         if (bar) {
                             val cylShade = if (barPeriod in 19..21) 34 else if (barPeriod in 24..26) -16 else 0
@@ -265,11 +267,12 @@ object Ps1Textures {
                         }
                     }
                     TextureKind.CEILING_STONE -> {
+                        // Parallel gothic timber ceiling beams over rough stone vaulting (ZERO crossing ribs!)
                         val beam = y % 84 < 14
-                        val rib = x % 128 < 8
+                        val beamEdge = y % 84 in 14..17
                         when {
                             beam -> rgb(50 + smoothNoise / 2, 34 + smoothNoise / 2, 26)
-                            rib -> rgb(62 + n / 2, 64 + n / 2, 72 + n / 2)
+                            beamEdge -> rgb(36 + n / 2, 28 + n / 2, 26 + n / 2)
                             else -> rgb(68 + smoothNoise + n / 2, 70 + smoothNoise + n / 2, 80 + smoothNoise + n / 2)
                         }
                     }
@@ -535,25 +538,20 @@ object Ps1Textures {
                         rgb(base, base - 2, (base + 8).coerceAtMost(255))
                     }
                     TextureKind.STAINED_GLASS_WINDOW -> {
-                        // Tall Gothic palace stained-glass window: luminous White & Violet diamond panes with dark lead mullions and rose arch!
+                        // Tall Gothic palace stained-glass window: luminous White & Violet diamond lattice + concentric moon rings (ZERO crosses!)
                         val frame = x < 14 || x > 241 || y < 14 || y > 241
                         val dx = x - 128
                         val archCenterY = 74
                         val inArch = y < archCenterY && (dx * dx + (y - archCenterY) * (y - archCenterY)) > 114 * 114
-                        val centerMullion = abs(dx) < 5
-                        val sideMullion = abs(abs(dx) - 62) < 4 && y > 54
-                        val horizTransom = abs(y - 84) < 5 || abs(y - 166) < 5
                         val leadDiamond = ((x + y) % 34 < 3) || ((x - y + 512) % 34 < 3)
-                        // Rose medallion in upper arch
-                        val roseD = sqrt((dx * dx + (y - 54) * (y - 54)).toFloat())
-                        val roseRing = roseD in 30f..35f || roseD in 14f..17f
-                        val roseAngle = atan2((y - 54).toDouble(), dx.toDouble())
-                        val roseSpoke = roseD < 34f && abs(sin(roseAngle * 4.0)) < 0.10
+                        // Concentric moon rings in upper arch (ZERO cross spokes!)
+                        val roseD = sqrt((dx * dx + (y - 62) * (y - 62)).toFloat())
+                        val moonRing = roseD in 32f..37f || roseD in 16f..20f
                         val cellId = ((x + y) / 34) + ((x - y + 512) / 34)
-                        val isVioletPane = (cellId % 2 == 0) || (roseD < 32f && (roseD > 16f))
+                        val isVioletPane = (cellId % 2 == 0) || (roseD in 20f..32f)
                         when {
                             frame || inArch -> rgb(34, 30, 40)
-                            centerMullion || sideMullion || horizTransom || roseRing || roseSpoke -> rgb(42, 36, 50)
+                            moonRing -> rgb(44, 38, 54)
                             leadDiamond -> rgb(62, 54, 74)
                             isVioletPane -> {
                                 // Luminous royal lavender-violet stained glass!
@@ -770,6 +768,14 @@ object Ps1Textures {
                             y > 184 -> rgb(44 + grain + n / 2, 28 + grain / 2, 18 + grain / 3)
                             else -> rgb(32 + grain / 2 + n / 2, 54 + grain / 2 + n / 2, 42 + grain / 2 + n / 2)
                         }
+                    }
+                    TextureKind.CONTACT_SHADOW -> {
+                        val dx = (x - 128f) / 118f
+                        val dy = (y - 128f) / 118f
+                        val r2 = dx * dx + dy * dy
+                        val f = (1f - r2).coerceIn(0f, 1f)
+                        val alpha = (f * f * 220f).toInt()
+                        rgba(5, 4, 10, alpha)
                     }
                 }
                 bmp.setPixel(x, y, color)

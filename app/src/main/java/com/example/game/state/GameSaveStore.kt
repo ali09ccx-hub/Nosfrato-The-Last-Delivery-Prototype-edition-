@@ -29,7 +29,8 @@ data class SavedGameData(
     val gunLoadedDarts: Int = 0,
     val reserveWoodenDarts: Int = 0,
     val elapsedTimeSec: Float = 0f,
-    val completedEndings: Set<String> = emptySet()
+    val completedEndings: Set<String> = emptySet(),
+    val itemPresetIndex: Int = 0
 )
 
 class GameSaveStore(context: Context) {
@@ -55,6 +56,18 @@ class GameSaveStore(context: Context) {
 
     fun recordCompletedEnding(kind: EscapeEndingKind) {
         markEndingCompleted(kind.key)
+    }
+
+    /**
+     * Picks a fresh randomized item layout preset guaranteed to differ from the previous run.
+     */
+    fun nextRandomizedPresetIndex(presetCount: Int): Int {
+        if (presetCount <= 1) return 0
+        val last = settingsPrefs.getInt("last_item_preset", -1)
+        val candidates = (0 until presetCount).filter { it != last }
+        val chosen = candidates.random()
+        settingsPrefs.edit().putInt("last_item_preset", chosen).apply()
+        return chosen
     }
 
     fun saveSettings(settings: GameSettings) {
@@ -126,6 +139,7 @@ class GameSaveStore(context: Context) {
             .putInt("gun_loaded_darts", data.gunLoadedDarts.coerceIn(0, 2))
             .putInt("reserve_wooden_darts", data.reserveWoodenDarts.coerceAtLeast(0))
             .putFloat("elapsed_sec", data.elapsedTimeSec)
+            .putInt("item_preset_index", data.itemPresetIndex)
             .apply()
     }
 
@@ -179,7 +193,8 @@ class GameSaveStore(context: Context) {
             gunLoadedDarts = prefs.getInt("gun_loaded_darts", 0).coerceIn(0, 2),
             reserveWoodenDarts = prefs.getInt("reserve_wooden_darts", 0).coerceAtLeast(0),
             elapsedTimeSec = prefs.getFloat("elapsed_sec", 0f),
-            completedEndings = loadCompletedEndings()
+            completedEndings = loadCompletedEndings(),
+            itemPresetIndex = prefs.getInt("item_preset_index", 0).coerceAtLeast(0)
         )
     }
 

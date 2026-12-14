@@ -61,127 +61,136 @@ class NosferatuGameTest {
     @Test
     fun blockedAlpha2StaircaseIsStrictlyImpassable() {
         val doors = ManorMap.initialDoors()
-        val (bx, bz) = ManorMap.tileCenter(14, 13)
+        val (ax, az) = ManorMap.ALPHA2_BLOCKED_TILE
+        val (bx, bz) = ManorMap.tileCenter(ax, az)
         assertFalse(
             "Blocked Alpha 2 staircase tile ('X') must never be walkable",
             ManorMap.isWalkable(2, bx, bz, 0.25f, doors)
         )
         assertFalse(
             "Pathfinder must never allow routing onto Alpha 2 ('X') tiles",
-            GridPathfinder.isTilePassable(2, 14, 13, doors, PuzzleProgress(), canOpenUnlockedDoors = true, mineZoneOnly = false)
+            GridPathfinder.isTilePassable(2, ax, az, doors, PuzzleProgress(), canOpenUnlockedDoors = true, mineZoneOnly = false)
         )
     }
 
     @Test
-    fun bothIndependentEndingsAreCompletelyReachableFromCell1() {
-        var doors = ManorMap.initialDoors()
-        var puzzle = PuzzleProgress()
-        val items = ManorMap.initialWorldItems()
-        val furniture = ManorMap.initialFurniture()
-        val ownedItems = mutableSetOf<ItemId>()
+    fun bothIndependentEndingsAreCompletelyReachableAcrossAllItemPresets() {
+        assertTrue("Must have at least 4 randomized item layout presets", ManorMap.ITEM_PRESET_COUNT >= 4)
+        val keyPositionsByPreset = mutableListOf<Map<String, Pair<Int, String>>>()
 
-        fun reachableTiles(): Set<FloorWaypoint> {
-            val start = FloorWaypoint(ManorMap.PLAYER_SPAWN_FLOOR, ManorMap.PLAYER_SPAWN_TILE.first, ManorMap.PLAYER_SPAWN_TILE.second)
-            val visited = HashSet<FloorWaypoint>()
-            val queue = ArrayDeque<FloorWaypoint>()
-            visited.add(start)
-            queue.add(start)
+        for (preset in 0 until ManorMap.ITEM_PRESET_COUNT) {
+            var doors = ManorMap.initialDoors()
+            var puzzle = PuzzleProgress()
+            val items = ManorMap.initialWorldItems(preset)
+            val furniture = ManorMap.initialFurniture(preset)
+            val ownedItems = mutableSetOf<ItemId>()
 
-            val cardinals = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
-            while (queue.isNotEmpty()) {
-                val cur = queue.removeFirst()
-                for ((dx, dz) in cardinals) {
-                    val nx = cur.tx + dx
-                    val nz = cur.tz + dz
-                    if (GridPathfinder.isTilePassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors = true, mineZoneOnly = false)) {
-                        val next = FloorWaypoint(cur.floor, nx, nz)
-                        if (visited.add(next)) queue.add(next)
+            keyPositionsByPreset += items.associate { it.uid to (it.floor to it.roomNameAr) }
+
+            fun reachableTiles(): Set<FloorWaypoint> {
+                val start = FloorWaypoint(ManorMap.PLAYER_SPAWN_FLOOR, ManorMap.PLAYER_SPAWN_TILE.first, ManorMap.PLAYER_SPAWN_TILE.second)
+                val visited = HashSet<FloorWaypoint>()
+                val queue = ArrayDeque<FloorWaypoint>()
+                visited.add(start)
+                queue.add(start)
+
+                val cardinals = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+                while (queue.isNotEmpty()) {
+                    val cur = queue.removeFirst()
+                    for ((dx, dz) in cardinals) {
+                        val nx = cur.tx + dx
+                        val nz = cur.tz + dz
+                        if (GridPathfinder.isTilePassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors = true, mineZoneOnly = false)) {
+                            val next = FloorWaypoint(cur.floor, nx, nz)
+                            if (visited.add(next)) queue.add(next)
+                        }
                     }
-                }
-                // Walkable Staircase A & B transitions
-                if (cur.tx in 14..15) {
-                    val stairLinks = listOfNotNull(
-                        if (cur.floor == 0 && cur.tz == 13) FloorWaypoint(1, cur.tx, 12) else null,
-                        if (cur.floor == 1 && cur.tz == 15) FloorWaypoint(0, cur.tx, 16) else null,
-                        if (cur.floor == 1 && cur.tz == 20) FloorWaypoint(2, cur.tx, 21) else null,
-                        if (cur.floor == 2 && cur.tz == 18) FloorWaypoint(1, cur.tx, 17) else null
-                    )
-                    for (link in stairLinks) {
+                    for (link in ManorMap.stairTransitionsFrom(cur.floor, cur.tx, cur.tz)) {
                         if (visited.add(link)) queue.add(link)
                     }
                 }
-            }
-            return visited
-        }
-
-        // Fixed-point progression simulation: collect every reachable item/safe & unlock every reachable door/mechanism!
-        var progressed = true
-        while (progressed) {
-            progressed = false
-            val reach = reachableTiles()
-
-            // Collect free items and items inside reachable containers (if unlocked or key owned)
-            for (item in items) {
-                if (item.itemId in ownedItems) continue
-                val (itx, itz) = ManorMap.worldToTile(item.worldX, item.worldZ)
-                val furn = item.containerFurnitureId?.let { cid -> furniture.firstOrNull { it.id == cid } }
-                val canOpenFurn = furn == null || furn.requiredItem == null || furn.requiredItem in ownedItems
-                if (canOpenFurn && FloorWaypoint(item.floor, itx, itz) in reach) {
-                    ownedItems += item.itemId
-                    if (furn?.id == "safe_manager_office") puzzle = puzzle.copy(safeOpened = true)
-                    progressed = true
-                }
+                return visited
             }
 
-            // Unlock any door adjacent to a reachable tile if we hold its required key/tool
-            val updatedDoors = doors.map { d ->
-                val adjReachable = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (dx, dz) ->
-                    FloorWaypoint(d.floor, d.gridX + dx, d.gridZ + dz) in reach
-                }
-                if (!adjReachable) return@map d
-                if (d.isMountainGate && d.isLocked) {
-                    if (ItemId.MECHANICAL_HANDLE in ownedItems && ItemId.ROAD_KEY in ownedItems && ItemId.MOUNTAIN_GATE_KEY in ownedItems) {
-                        puzzle = puzzle.copy(mountainHandleInstalled = true, mountainRoadUnlocked = true, mountainGateUnlocked = true)
+            var progressed = true
+            while (progressed) {
+                progressed = false
+                val reach = reachableTiles()
+
+                for (item in items) {
+                    if (item.itemId in ownedItems) continue
+                    val (itx, itz) = ManorMap.worldToTile(item.worldX, item.worldZ)
+                    val furn = item.containerFurnitureId?.let { cid -> furniture.firstOrNull { it.id == cid } }
+                    val canOpenFurn = furn == null || furn.requiredItem == null || furn.requiredItem in ownedItems
+                    if (canOpenFurn && FloorWaypoint(item.floor, itx, itz) in reach) {
+                        ownedItems += item.itemId
+                        if (furn?.id == "safe_manager_office") puzzle = puzzle.copy(safeOpened = true)
                         progressed = true
-                        d.copy(isLocked = false, isOpen = true)
-                    } else d
-                } else if ((d.isLocked || d.isMetalBarred) && (d.requiredKey == null || d.requiredKey in ownedItems)) {
-                    progressed = true
-                    d.copy(isLocked = false, isMetalBarred = false, isOpen = true)
-                } else d
-            }
-            doors = updatedDoors
+                    }
+                }
 
-            // Minecart & Stone Wall progression inside Mine Tunnel
-            val cartAdj = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (dx, dz) ->
-                FloorWaypoint(0, ManorMap.MINECART_TILE.first + dx, ManorMap.MINECART_TILE.second + dz) in reach
+                val updatedDoors = doors.map { d ->
+                    val adjReachable = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (dx, dz) ->
+                        FloorWaypoint(d.floor, d.gridX + dx, d.gridZ + dz) in reach
+                    }
+                    if (!adjReachable) return@map d
+                    if (d.isMountainGate && d.isLocked) {
+                        if (ItemId.MECHANICAL_HANDLE in ownedItems && ItemId.ROAD_KEY in ownedItems && ItemId.MOUNTAIN_GATE_KEY in ownedItems) {
+                            puzzle = puzzle.copy(mountainHandleInstalled = true, mountainRoadUnlocked = true, mountainGateUnlocked = true)
+                            progressed = true
+                            d.copy(isLocked = false, isOpen = true)
+                        } else d
+                    } else if ((d.isLocked || d.isMetalBarred) && (d.requiredKey == null || d.requiredKey in ownedItems)) {
+                        progressed = true
+                        d.copy(isLocked = false, isMetalBarred = false, isOpen = true)
+                    } else d
+                }
+                doors = updatedDoors
+
+                val cartAdj = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (dx, dz) ->
+                    FloorWaypoint(0, ManorMap.MINECART_TILE.first + dx, ManorMap.MINECART_TILE.second + dz) in reach
+                }
+                if (!puzzle.minecartMoved && cartAdj && ItemId.MINECART_HANDLE in ownedItems) {
+                    puzzle = puzzle.copy(minecartMoved = true)
+                    progressed = true
+                }
+                val wallAdj = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (dx, dz) ->
+                    FloorWaypoint(0, ManorMap.MINE_WALL_TILE.first + dx, ManorMap.MINE_WALL_TILE.second + dz) in reach
+                }
+                if (!puzzle.mineWallBreached && wallAdj && ItemId.BLAST_CHARGE in ownedItems && ItemId.DETONATOR_TRIGGER in ownedItems) {
+                    puzzle = puzzle.copy(blastChargePlaced = true, mineWallBreached = true)
+                    progressed = true
+                }
             }
-            if (!puzzle.minecartMoved && cartAdj && ItemId.MINECART_HANDLE in ownedItems) {
-                puzzle = puzzle.copy(minecartMoved = true)
-                progressed = true
-            }
-            val wallAdj = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1).any { (dx, dz) ->
-                FloorWaypoint(0, ManorMap.MINE_WALL_TILE.first + dx, ManorMap.MINE_WALL_TILE.second + dz) in reach
-            }
-            if (!puzzle.mineWallBreached && wallAdj && ItemId.BLAST_CHARGE in ownedItems && ItemId.DETONATOR_TRIGGER in ownedItems) {
-                puzzle = puzzle.copy(blastChargePlaced = true, mineWallBreached = true)
-                progressed = true
-            }
+
+            val finalReach = reachableTiles()
+            val (mgx, mgz) = ManorMap.MOUNTAIN_GATE_TILE
+            val (mex, mez) = ManorMap.MINE_EXIT_TILE
+            assertTrue("Preset $preset: Ending 1 (Mountain Exit Gate) must be reachable", FloorWaypoint(1, mgx, mgz) in finalReach)
+            assertTrue("Preset $preset: Ending 2 (Mine Canyon Exit) must be reachable", FloorWaypoint(0, mex, mez) in finalReach)
+            assertTrue("Preset $preset: Kings' Floor (Floor 2) must be reachable", FloorWaypoint(2, 11, 7) in finalReach)
+            assertTrue("Preset $preset: Mad Scientist Lab (Floor 0) must be reachable", FloorWaypoint(0, 17, 6) in finalReach)
+            assertTrue("Preset $preset: Wooden Tranquilizer Gun in Red Safe must be reachable", ItemId.WOODEN_TRANQ_GUN in ownedItems)
         }
 
-        val finalReach = reachableTiles()
+        // Verify randomized presets genuinely vary item placements!
+        val distinctMaps = keyPositionsByPreset.toSet()
+        assertEquals("All 4 item layout presets must have distinct item placements", ManorMap.ITEM_PRESET_COUNT, distinctMaps.size)
+    }
 
-        // Verify ALL 3 floors + Ending 1 (Mountain Gate) + Ending 2 (Mine Canyon Exit) are reached!
-        assertTrue("Ending 1 (Mountain Exit Gate at Floor 1, 14, 0) must be reachable", FloorWaypoint(1, 14, 0) in finalReach)
-        assertTrue("Ending 2 (Mine Canyon Exit at Floor 0, 2, 0) must be reachable", FloorWaypoint(0, 2, 0) in finalReach)
-        assertTrue("Kings' Floor (Floor 2) must be reachable via Staircase B", FloorWaypoint(2, 14, 10) in finalReach)
-        assertTrue("Mad Scientist Lab (Floor 0) must be reachable", FloorWaypoint(0, 25, 4) in finalReach)
+    @Test
+    fun singleItemCarryCapAndZeroFloatingWallTorchesAreEnforced() {
+        assertEquals("Player must carry only 1 item at a time (no bag)", 1, com.example.game.model.MAX_INVENTORY_SIZE)
+        for (light in ManorMap.TORCH_LIGHTS) {
+            assertEquals("Hidden ambient light must have zero floating wall torch offset X", 0f, light.wallDx, 0.0001f)
+            assertEquals("Hidden ambient light must have zero floating wall torch offset Z", 0f, light.wallDz, 0.0001f)
+        }
     }
 
     @Test
     fun fatCookHasWeakHearingAndIgnoresQuietWalkingNoise() {
         val cook = ManorMap.initialEnemies().first { it.type == EnemyType.FAT_COOK }
-        val (px, pz) = ManorMap.tileCenter(15, 10) // Out of sight
+        val (px, pz) = ManorMap.tileCenter(11, 7) // Out of sight on Kings' Promenade
         val player = PlayerState(floor = 2, x = px, z = pz)
         val quietWalkNoise = NoiseEvent(floor = 2, x = cook.x + 2.0f, z = cook.z, radius = 9.0f, loudness = 0.30f)
 
@@ -207,7 +216,7 @@ class NosferatuGameTest {
     fun madScientistStaysPassiveUntilProvoked() {
         val scientist = ManorMap.initialEnemies().first { it.type == EnemyType.MAD_SCIENTIST }
         // Player standing quietly in Basement corridor outside Lab -> Scientist remains PASSIVE_WORK!
-        val (outX, outZ) = ManorMap.tileCenter(18, 7)
+        val (outX, outZ) = ManorMap.tileCenter(11, 7)
         val playerOutside = PlayerState(floor = 0, x = outX, z = outZ)
 
         val passiveRes = EnemyAiEngine.update(
@@ -270,8 +279,8 @@ class NosferatuGameTest {
             blindCheck.enemies.first().aiState
         )
 
-        // Now emit a distraction sound at a DIFFERENT tile in the Mine (tile 8, 2)
-        val (noiseX, noiseZ) = ManorMap.tileCenter(8, 2)
+        // Now emit a distraction sound at a DIFFERENT tile in the Mine (tile 6, 3)
+        val (noiseX, noiseZ) = ManorMap.tileCenter(6, 3)
         val mineNoise = NoiseEvent(floor = 0, x = noiseX, z = noiseZ, radius = 19.0f, loudness = 0.85f)
         val hearCheck = EnemyAiEngine.update(
             dt = 0.05f,
@@ -324,8 +333,8 @@ class NosferatuGameTest {
             if (d.id == DoorId.CELL_1_DOOR) d.copy(isLocked = false, isOpen = true) else d
         }
         val path = GridPathfinder.findPath(
-            startFloor = 2, startX = 25, startZ = 14,
-            goalFloor = 0, goalX = 14, goalZ = 16,
+            startFloor = 2, startX = 18, startZ = 11,
+            goalFloor = 0, goalX = 10, goalZ = 14,
             doors = doors,
             puzzle = PuzzleProgress(),
             canChangeFloors = true,
@@ -379,8 +388,7 @@ class NosferatuGameTest {
 
     @Test
     fun enemySpeedsStrictlyObeyAllDifficultyBalanceRules() {
-        val playerWalk = 2.85f
-        val playerSprint = 4.35f
+        val playerWalk = 3.45f
 
         // 1. EASY: Player is faster than ALL characters
         for (type in EnemyType.entries) {
@@ -388,14 +396,15 @@ class NosferatuGameTest {
             assertTrue("In EASY, player ($playerWalk) must be faster than $type ($chase)", chase < playerWalk)
         }
 
-        // 2. Main threats scale: EASY < NORMAL (~player) < HARD (>sprint) < IMPOSSIBLE (fastest)
+        // 2. Main threats scale: EASY < NORMAL (close to player) < HARD (>player) < IMPOSSIBLE (fastest)
         for (type in listOf(EnemyType.NOSFERATU, EnemyType.MINE_GIANT, EnemyType.MAD_SCIENTIST)) {
             val (_, easyC) = EnemyAiEngine.resolveEnemySpeeds(type, DifficultyLevel.EASY)
             val (_, normC) = EnemyAiEngine.resolveEnemySpeeds(type, DifficultyLevel.NORMAL)
             val (_, hardC) = EnemyAiEngine.resolveEnemySpeeds(type, DifficultyLevel.HARD)
             val (_, impC) = EnemyAiEngine.resolveEnemySpeeds(type, DifficultyLevel.IMPOSSIBLE)
             assertTrue("$type NORMAL ($normC) must exceed EASY ($easyC)", normC > easyC)
-            assertTrue("$type HARD ($hardC) must be slightly faster than player sprint ($playerSprint)", hardC > playerSprint)
+            assertTrue("$type NORMAL ($normC) must stay slightly below ideal player walk ($playerWalk)", normC < playerWalk)
+            assertTrue("$type HARD ($hardC) must be slightly faster than player walk ($playerWalk)", hardC > playerWalk)
             assertTrue("$type IMPOSSIBLE ($impC) must be fastest of all modes", impC > hardC)
         }
 
@@ -436,8 +445,8 @@ class NosferatuGameTest {
         }
         // Pathfinding to Nosferatu's bedroom (outside cook zone) must be rejected when cookZoneOnly=true!
         val illegalPath = GridPathfinder.findPath(
-            startFloor = 2, startX = 4, startZ = 14,
-            goalFloor = 2, goalX = 25, goalZ = 14,
+            startFloor = 2, startX = 4, startZ = 11,
+            goalFloor = 2, goalX = 18, goalZ = 11,
             doors = ManorMap.initialDoors(),
             puzzle = PuzzleProgress(),
             canChangeFloors = false,
@@ -564,6 +573,16 @@ class NosferatuGameTest {
                     for ((m, _) in milestones) assertFalse(arabicRegex.containsMatchIn(m))
                 }
             }
+            for (day in 1..5) {
+                val badge = GameWorldLocalization.dayShortBadge(lang, day)
+                val heading = GameWorldLocalization.dayHeading(lang, day)
+                val sub = GameWorldLocalization.dayTransitionSubtitle(lang, day, "Nosferatu")
+                val hint = GameWorldLocalization.dayContinueHint(lang)
+                assertTrue(badge.isNotBlank() && heading.isNotBlank() && sub.isNotBlank() && hint.isNotBlank())
+                if (lang == GameLanguage.EN) {
+                    assertFalse("Arabic leaked into EN 5-day strings", arabicRegex.containsMatchIn("$badge $heading $sub $hint"))
+                }
+            }
         }
     }
 
@@ -658,6 +677,42 @@ class NosferatuGameTest {
             val (tx, tz) = ManorMap.worldToTile(t.x, t.z)
             val ch = ManorMap.tileAt(t.floor, tx, tz)
             assertTrue("Trap ${t.id} at (${t.floor}, $tx, $tz) must sit on walkable tile, found '$ch'", ch != '#' && ch != 'W' && ch != 'R' && ch != 'X')
+        }
+    }
+
+    @Test
+    fun redesignedPalaceRespectsThreeFloorSizeHierarchyAndUnobstructedCorridors() {
+        val basementTiles = ManorMap.walkableTileCount(0, includeGarden = false)
+        val secondFloorTiles = ManorMap.walkableTileCount(2, includeGarden = false)
+        val mainInteriorTiles = ManorMap.walkableTileCount(1, includeGarden = false)
+        val mainTotalTiles = ManorMap.walkableTileCount(1, includeGarden = true)
+
+        assertTrue(
+            "Basement ($basementTiles) must be smaller than Second/Kings' Floor ($secondFloorTiles)",
+            basementTiles < secondFloorTiles
+        )
+        assertTrue(
+            "Second/Kings' Floor ($secondFloorTiles) must be smaller than Main Floor interior ($mainInteriorTiles)",
+            secondFloorTiles < mainInteriorTiles
+        )
+        assertTrue("Main Floor total ($mainTotalTiles) must exceed interior ($mainInteriorTiles)", mainTotalTiles > mainInteriorTiles)
+
+        val doors = ManorMap.initialDoors()
+        // Kings' Promenade (Floor 2, z = 7, x = 2..20) must be 100% walkable with ZERO furniture/prop blockers!
+        for (tx in 2..20) {
+            val (wx, wz) = ManorMap.tileCenter(tx, 7)
+            assertTrue(
+                "Kings' Promenade tile (2, $tx, 7) must be unobstructed for characters & player",
+                ManorMap.isWalkable(2, wx, wz, 0.36f, doors)
+            )
+        }
+        // Basement West Corridor (Floor 0, x = 8, z = 5..14) must be 100% walkable with ZERO blockers!
+        for (tz in 5..14) {
+            val (wx, wz) = ManorMap.tileCenter(8, tz)
+            assertTrue(
+                "Basement corridor tile (0, 8, $tz) must be unobstructed",
+                ManorMap.isWalkable(0, wx, wz, 0.36f, doors)
+            )
         }
     }
 }

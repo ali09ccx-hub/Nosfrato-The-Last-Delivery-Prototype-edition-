@@ -1,84 +1,87 @@
 package com.example.game.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Backpack
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.DirectionsRun
-import androidx.compose.material.icons.filled.FlashlightOff
-import androidx.compose.material.icons.filled.FlashlightOn
-import androidx.compose.material.icons.filled.FrontHand
-import androidx.compose.material.icons.filled.GpsFixed
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.South
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.i18n.GameStrings
-import com.example.game.i18n.GameWorldLocalization
-import com.example.game.model.FloorLevel
 import com.example.game.model.ItemId
 import com.example.game.state.GameUiState
-import com.example.ui.theme.ArabicBodyFont
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
- * Clean, responsive PS1 Horror HUD for NOSFERATO: LAST DELIVERY — ALPHA 1.
- * Strict LayoutDirection.Ltr guarantees fixed ergonomic control placement regardless of Arabic text:
- * - Bottom-left: Virtual Joystick
- * - Top-center: 5-Slot Item Hotbar
- * - Top-right: Pause & Bag + Sprint + Large Crouch button right underneath
- * - Bottom-center: Throw / Drop Item button
- * - Bottom-right: Slightly raised Flashlight button + Contextual Aim Interact button (ONLY when aiming!)
- * - Center-bottom urgent alert: Quick-Shove Resist button when grabbed
+ * Pure minimalist monochrome chalk-sketch Horror HUD for NOSFERATO: LAST DELIVERY — ALPHA 1.
+ * Zero text, zero hints, zero toasts, zero day counter, zero sprint/flashlight clutter:
+ * - Top-left (~16% in): Chalk-sketched rounded square Settings Gear button
+ * - Upper-left edge: Unboxed chalk-sketched Human Silhouette (standing / crouching toggle)
+ * - Bottom-left: Chalk-hatched circular Virtual Joystick (zero-latency raw pointer engine)
+ * - Dead center: Crisp tiny white square aim dot (no cross)
+ * - Middle-right edge: Chalk-sketched circular Hand interact button (HIDDEN until aiming at an interactable!)
+ * - Conditional icon-only chalk controls when holding items/gun or escaping a grab
  */
 @Composable
 fun GameHudOverlay(
@@ -97,8 +100,21 @@ fun GameHudOverlay(
     onPause: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Keep unused callbacks referenced cleanly without altering callers
+    @Suppress("UNUSED_EXPRESSION")
+    onSprintChanged
+    @Suppress("UNUSED_EXPRESSION")
+    onToggleFlashlight
+    @Suppress("UNUSED_EXPRESSION")
+    onSelectSlot
+    @Suppress("UNUSED_EXPRESSION")
+    onOpenInventory
+
     val lang = state.settings.language
     val ui = GameStrings.of(lang)
+    val holdingGun = state.activeHeldItem == ItemId.WOODEN_TRANQ_GUN && !state.player.isHiding
+    val hasTarget = (state.aimTarget != null && !state.player.isHiding) || state.player.isHiding
+    val enemyLocked = holdingGun && state.aimEnemyInRange
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
@@ -106,620 +122,851 @@ fun GameHudOverlay(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // --- CENTER CROSSHAIR DOT / TRANQUILIZER TARGET RETICLE ---
-            val holdingGun = state.activeHeldItem == ItemId.WOODEN_TRANQ_GUN && !state.player.isHiding
-            val hasTarget = state.aimTarget != null && !state.player.isHiding
-            val enemyLocked = holdingGun && state.aimEnemyInRange
-            Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(
-                            when {
-                                enemyLocked -> 16.dp
-                                holdingGun -> 12.dp
-                                hasTarget -> 10.dp
-                                else -> 6.dp
-                            }
-                        )
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                enemyLocked -> Color(0xFFFF3846)
-                                holdingGun -> Color(0xCC48F596)
-                                hasTarget -> Color(0xFFFFD56B)
-                                else -> Color.White.copy(alpha = 0.72f)
-                            }
-                        )
-                        .border(
-                            width = if (enemyLocked) 2.dp else 1.dp,
-                            color = if (enemyLocked) Color(0xFFFFE082) else Color.Black.copy(alpha = 0.7f),
-                            shape = CircleShape
-                        )
-                )
-                if (enemyLocked && state.aimEnemyNameAr.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = state.aimEnemyNameAr,
-                        color = Color(0xFFFFB4B8),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .background(Color(0xB016070B), RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+            // --- DEAD CENTER: TINY CRISP WHITE SQUARE AIM DOT (ZERO CROSS, ZERO TEXT) ---
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(
+                        when {
+                            enemyLocked -> 10.dp
+                            hasTarget -> 8.dp
+                            else -> 6.dp
+                        }
                     )
-                }
-            }
+                    .clip(RoundedCornerShape(1.5.dp))
+                    .background(
+                        when {
+                            enemyLocked -> Color(0xFFFF3846)
+                            hasTarget -> Color(0xFFFFFFFF)
+                            else -> Color(0xF0F5F5F5)
+                        }
+                    )
+            )
 
-            // --- TOP-LEFT: FLOOR, ROOM & COMPACT STEALTH METERS ---
-            Column(
+            // --- TOP-LEFT OFFSET (~112dp from start): CHALK SETTINGS GEAR BUTTON ---
+            ChalkSettingsGearButton(
+                contentDesc = ui.pause,
+                onClick = onPause,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .background(Color(0xAA0C0D14), RoundedCornerShape(10.dp))
-                    .border(1.dp, Color(0x44C8B488), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                val floorLabel = GameWorldLocalization.floorName(lang, FloorLevel.fromIndex(state.player.floor))
-                Text(
-                    text = floorLabel,
-                    color = Color(0xFFE6C88B),
-                    fontFamily = ArabicBodyFont,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = state.currentRoomAr,
-                    color = Color(0xFFECEAE6),
-                    fontFamily = ArabicBodyFont,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    MiniHudBar(label = ui.stamina, value = state.player.stamina / 100f, color = Color(0xFF63D496))
-                    if (state.player.hasFlashlight) {
-                        MiniHudBar(label = ui.light, value = state.player.batteryLevel / 100f, color = Color(0xFFFFCA58))
-                    }
-                    MiniHudBar(
-                        label = if (state.player.isCrouching) ui.silent else ui.sound,
-                        value = if (state.player.isCrouching) 0.04f else state.player.noiseLevel.coerceIn(0.05f, 1f),
-                        color = if (state.player.isCrouching) Color(0xFF53B8E8)
-                        else if (state.player.noiseLevel > 0.6f) Color(0xFFFF4F4F)
-                        else Color(0xFFD99E4E)
-                    )
-                }
-            }
+                    .padding(start = 104.dp, top = 2.dp)
+                    .testTag("pause_button")
+            )
 
-            // --- TOP-CENTER: 5-SLOT INVENTORY HOTBAR ---
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (slot in 0 until 5) {
-                    val item = state.inventory.getOrNull(slot)
-                    val selected = slot == state.selectedSlot && item != null
-                    Box(
-                        modifier = Modifier
-                            .size(50.dp)
-                            .testTag("hotbar_slot_$slot")
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) Color(0xCC2C2318) else Color(0x990D0E16))
-                            .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) Color(0xFFFFC960) else Color(0x44FFFFFF),
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clickable { onSelectSlot(slot) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (item != null) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(2.dp)
-                            ) {
-                                Icon(
-                                    imageVector = itemIconFor(item),
-                                    contentDescription = GameWorldLocalization.itemName(lang, item),
-                                    tint = itemColorFor(item),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = GameWorldLocalization.itemShortLabel(lang, item),
-                                    color = Color(0xFFF3EFE8),
-                                    fontFamily = ArabicBodyFont,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Clip
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = "${slot + 1}",
-                                color = Color.White.copy(alpha = 0.24f),
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            // --- TOP-RIGHT: PAUSE + BAG, THEN SPRINT + LARGE CROUCH RIGHT UNDERNEATH ---
-            Column(
-                modifier = Modifier.align(Alignment.TopEnd),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HudCircleButton(
-                        icon = Icons.Filled.Backpack,
-                        contentDesc = ui.bag,
-                        active = false,
-                        sizeDp = 48,
-                        testTag = "bag_button",
-                        onClick = onOpenInventory
-                    )
-                    HudCircleButton(
-                        icon = Icons.Filled.Pause,
-                        contentDesc = ui.pause,
-                        active = false,
-                        sizeDp = 48,
-                        testTag = "pause_button",
-                        onClick = onPause
-                    )
-                }
-
-                // Sprint (hold) + Large Crouch button directly under Bag/Pause
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Hold-to-sprint button
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .testTag("sprint_button")
-                            .clip(CircleShape)
-                            .background(if (state.player.isSprinting) Color(0xCC2E6F4E) else Color(0xAA12141E))
-                            .border(
-                                1.5.dp,
-                                if (state.player.isSprinting) Color(0xFF7CF0B4) else Color(0x55FFFFFF),
-                                CircleShape
-                            )
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onPress = {
-                                        onSprintChanged(true)
-                                        tryAwaitRelease()
-                                        onSprintChanged(false)
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Filled.DirectionsRun,
-                                contentDescription = ui.sprint,
-                                tint = if (state.player.isSprinting) Color(0xFFAAFFD0) else Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Text(ui.sprint, color = Color.White, fontFamily = ArabicBodyFont, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    }
-
-                    // Larger Crouch toggle button (crucial for stealth & Blind Mine Giant!)
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .testTag("crouch_button")
-                            .clip(CircleShape)
-                            .background(if (state.player.isCrouching) Color(0xCC215175) else Color(0xAA12141E))
-                            .border(
-                                2.dp,
-                                if (state.player.isCrouching) Color(0xFF77D4FF) else Color(0x66FFFFFF),
-                                CircleShape
-                            )
-                            .clickable(onClick = onToggleCrouch),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                imageVector = Icons.Filled.South,
-                                contentDescription = ui.crouch,
-                                tint = if (state.player.isCrouching) Color(0xFFA2E2FF) else Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Text(
-                                text = if (state.player.isCrouching) ui.silent else ui.crouch,
-                                color = Color.White,
-                                fontFamily = ArabicBodyFont,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-
-            // --- TOAST FEEDBACK MESSAGE (only brief contextual feedback) ---
-            if (state.toastMessageAr.isNotEmpty()) {
-                Surface(
-                    color = Color(0xCC120E14),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 60.dp)
-                        .border(1.dp, Color(0x66E6C485), RoundedCornerShape(10.dp))
-                ) {
-                    Text(
-                        text = state.toastMessageAr,
-                        color = Color(0xFFF6E9CE),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                    )
-                }
-            }
-
-            // --- URGENT QUICK-SHOVE RESIST BUTTON WHEN GRABBED ---
-            if (state.activeShoveEnemyId != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(top = 115.dp)
-                        .testTag("quick_shove_button")
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xE6A81622))
-                        .border(2.5.dp, Color(0xFFFFD166), RoundedCornerShape(16.dp))
-                        .clickable(onClick = onQuickShove)
-                        .padding(horizontal = 24.dp, vertical = 14.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.FrontHand,
-                            contentDescription = ui.pushPrefix,
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Text(
-                            text = "${ui.pushPrefix} ${state.activeShoveEnemyNameAr} ${ui.pushSuffix}",
-                            color = Color.White,
-                            fontFamily = ArabicBodyFont,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                }
-            }
-
-            // --- BOTTOM-LEFT: VIRTUAL JOYSTICK ---
+            // --- UPPER-LEFT EDGE: UNBOXED CHALK HUMAN SILHOUETTE CROUCH / STAND TOGGLE ---
             if (!state.player.isHiding) {
-                VirtualJoystick(
+                ChalkPostureToggle(
+                    isCrouching = state.player.isCrouching,
+                    contentDesc = ui.crouch,
+                    onClick = onToggleCrouch,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 6.dp, top = 36.dp)
+                        .testTag("crouch_button")
+                )
+            }
+
+            // Single-item carry only — no inventory bag or hotbar slots on HUD!
+
+            // --- BOTTOM-LEFT: CHALK-HATCHED VIRTUAL JOYSTICK ---
+            if (!state.player.isHiding) {
+                ChalkVirtualJoystick(
                     onMove = onJoystick,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 8.dp, bottom = 10.dp)
+                        .padding(start = 4.dp, bottom = 6.dp)
                 )
             }
 
-            // --- BOTTOM-CENTER: THROW / DROP ITEM BUTTON ---
-            val heldItem = state.activeHeldItem
-            if (heldItem != null && !state.player.isHiding) {
-                Surface(
-                    color = Color(0xBB1A151C),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 6.dp)
-                        .testTag("throw_item_button")
-                        .border(1.2.dp, Color(0x88E5B567), RoundedCornerShape(12.dp))
-                        .clickable(onClick = onThrowItem)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.VolumeUp,
-                            contentDescription = ui.throwPrefix,
-                            tint = Color(0xFFFFD37C),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "${ui.throwPrefix} ${GameWorldLocalization.itemShortLabel(lang, heldItem)}",
-                            color = Color(0xFFF6EFE6),
-                            fontFamily = ArabicBodyFont,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
-            // --- BOTTOM-RIGHT: WEAPON FIRE/RELOAD + CONTEXTUAL AIM INTERACT + FLASHLIGHT ---
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 6.dp, bottom = 26.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Wooden Tranquilizer Gun Controls (ONLY visible when holding the gun!)
-                if (holdingGun) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Compact ammo indicator + Reload button
-                        Surface(
-                            color = Color(0xCC161822),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .testTag("reload_gun_button")
-                                .border(
-                                    1.2.dp,
-                                    if (state.player.gunLoadedDarts < 2 && state.player.reserveWoodenDarts > 0) Color(0xFF63F0A6)
-                                    else Color(0x55FFFFFF),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .clickable(onClick = onReloadGun)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = ui.reload,
-                                    tint = Color(0xFF72F5B2),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "${state.player.gunLoadedDarts}/2 | +${state.player.reserveWoodenDarts}",
-                                    color = Color.White,
-                                    fontFamily = ArabicBodyFont,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        // Primary Fire Button (glows vivid crimson when crosshair locks onto enemy in range!)
-                        Surface(
-                            color = if (enemyLocked) Color(0xEBAA1928) else Color(0xD82E2024),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .testTag("fire_gun_button")
-                                .border(
-                                    2.dp,
-                                    if (enemyLocked) Color(0xFFFFD86E) else Color(0xAAFF7D7D),
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .clickable(onClick = onFireGun)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.GpsFixed,
-                                    contentDescription = ui.fire,
-                                    tint = if (enemyLocked) Color(0xFFFFEC9E) else Color(0xFFFFA8AE),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Text(
-                                    text = ui.fire,
-                                    color = Color.White,
-                                    fontFamily = ArabicBodyFont,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Contextual Interact Button — ONLY visible when center aim dot hits an interactable object!
-                val aim = state.aimTarget
-                if (aim != null) {
-                    Surface(
-                        color = Color(0xDC2A1F14),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .testTag("interact_button")
-                            .border(2.dp, Color(0xFFFFCF6E), RoundedCornerShape(14.dp))
-                            .clickable(onClick = onInteract)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.TouchApp,
-                                contentDescription = aim.labelAr,
-                                tint = Color(0xFFFFDF8A),
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Text(
-                                text = aim.labelAr,
-                                color = Color.White,
-                                fontFamily = ArabicBodyFont,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                // Flashlight toggle button (slightly raised bottom-right)
-                HudCircleButton(
-                    icon = if (state.player.flashlightOn && state.player.hasFlashlight) {
-                        Icons.Filled.FlashlightOn
-                    } else {
-                        Icons.Filled.FlashlightOff
-                    },
-                    contentDesc = ui.flashlight,
-                    active = state.player.flashlightOn && state.player.hasFlashlight,
-                    sizeDp = 58,
-                    testTag = "flashlight_button",
-                    onClick = onToggleFlashlight
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniHudBar(label: String, value: Float, color: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, color = Color.White.copy(alpha = 0.72f), fontSize = 9.sp)
-        Box(
-            modifier = Modifier
-                .width(42.dp)
-                .height(5.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(Color.White.copy(alpha = 0.16f))
-        ) {
+            // --- MIDDLE-RIGHT EDGE: CHALK HAND INTERACT BUTTON (COMPLETELY HIDDEN UNLESS AIMING AT INTERACTABLE!) ---
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(value.coerceIn(0f, 1f))
-                    .height(5.dp)
-                    .background(color)
-            )
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 6.dp, top = 28.dp)
+            ) {
+                AnimatedVisibility(
+                    visible = hasTarget,
+                    enter = fadeIn(tween(120)) + scaleIn(tween(120), initialScale = 0.85f),
+                    exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.85f)
+                ) {
+                    ChalkHandInteractButton(
+                        contentDesc = state.aimTarget?.labelAr ?: ui.exitWardrobe,
+                        onClick = onInteract,
+                        modifier = Modifier.testTag("interact_button")
+                    )
+                }
+            }
+
+            // --- BOTTOM-RIGHT: ICON-ONLY CHALK TRANQ GUN FIRE & RELOAD (ONLY WHEN HOLDING GUN, ZERO TEXT, ZERO CROSS) ---
+            if (holdingGun) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 8.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Icon-only reload button with 2 minimal dart pips (no text)
+                    ChalkReloadCircleButton(
+                        loadedDarts = state.player.gunLoadedDarts,
+                        hasReserve = state.player.reserveWoodenDarts > 0,
+                        contentDesc = ui.reload,
+                        onClick = onReloadGun,
+                        modifier = Modifier.testTag("reload_gun_button")
+                    )
+                    // Icon-only chalk circular bullseye fire button (ring + dot, NO + cross)
+                    ChalkFireCircleButton(
+                        locked = enemyLocked,
+                        contentDesc = ui.fire,
+                        onClick = onFireGun,
+                        modifier = Modifier.testTag("fire_gun_button")
+                    )
+                }
+            }
+
+            // --- BOTTOM-CENTER: CHALK-SKETCHED "Drop" BUTTON (ONLY VISIBLE WHEN CARRYING AN ITEM) ---
+            if (state.activeHeldItem != null && !state.player.isHiding) {
+                ChalkDropButton(
+                    onClick = onThrowItem,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 12.dp)
+                        .testTag("throw_item_button")
+                )
+            }
+
+            // --- CENTER-BOTTOM: ICON-ONLY PULSING CHALK PUSH-HAND WHEN GRABBED (ZERO TEXT) ---
+            if (state.activeShoveEnemyId != null) {
+                val pulseTransition = rememberInfiniteTransition(label = "shovePulse")
+                val pulseScale by pulseTransition.animateFloat(
+                    initialValue = 0.94f,
+                    targetValue = 1.08f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(260, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "shoveScale"
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(top = 120.dp)
+                        .size((76f * pulseScale).dp)
+                        .testTag("quick_shove_button")
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onQuickShove
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ChalkHandInteractButton(
+                        contentDesc = ui.pushPrefix,
+                        onClick = onQuickShove,
+                        accentColor = Color(0xFFFF5A64)
+                    )
+                }
+            }
         }
     }
 }
 
+/**
+ * Draws crisp diagonal chalk/pencil hatching strokes inside the currently clipped path.
+ */
+private fun DrawScope.drawChalkHatch(
+    bounds: Rect,
+    color: Color = Color(0xDDE8E8E8),
+    spacing: Float = 5.4f,
+    strokeWidth: Float = 1.45f,
+    angleRad: Float = -0.68f,
+    crossShade: Boolean = true
+) {
+    val cx = bounds.center.x
+    val cy = bounds.center.y
+    val diag = hypot(bounds.width, bounds.height) * 0.85f
+    val cosA = cos(angleRad)
+    val sinA = sin(angleRad)
+    val perpX = -sinA
+    val perpY = cosA
+
+    var t = -diag
+    var idx = 0
+    while (t <= diag) {
+        val jitter = ((idx * 37) % 7 - 3) * 0.35f
+        val px = cx + perpX * (t + jitter)
+        val py = cy + perpY * (t + jitter)
+        val alphaMod = 0.72f + ((idx * 19) % 5) * 0.07f
+        drawLine(
+            color = color.copy(alpha = (color.alpha * alphaMod).coerceIn(0f, 1f)),
+            start = Offset(px - cosA * diag, py - sinA * diag),
+            end = Offset(px + cosA * diag, py + sinA * diag),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round
+        )
+        t += spacing
+        idx++
+    }
+
+    if (crossShade) {
+        val secondaryA = angleRad + 0.14f
+        val c2 = cos(secondaryA)
+        val s2 = sin(secondaryA)
+        val p2x = -s2
+        val p2y = c2
+        var t2 = -diag
+        var j = 0
+        while (t2 <= diag) {
+            val px = cx + p2x * t2
+            val py = cy + p2y * t2
+            drawLine(
+                color = color.copy(alpha = (color.alpha * 0.38f).coerceIn(0f, 1f)),
+                start = Offset(px - c2 * diag, py - s2 * diag),
+                end = Offset(px + c2 * diag, py + s2 * diag),
+                strokeWidth = strokeWidth * 0.85f
+            )
+            t2 += spacing * 1.9f
+            j++
+        }
+    }
+}
+
+/**
+ * Top-left chalk-sketched rounded square Settings Gear button matching the reference screenshots.
+ */
 @Composable
-private fun HudCircleButton(
-    icon: ImageVector,
+private fun ChalkSettingsGearButton(
     contentDesc: String,
-    active: Boolean,
-    sizeDp: Int,
-    testTag: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
-            .size(sizeDp.dp)
-            .testTag(testTag)
-            .clip(CircleShape)
-            .background(if (active) Color(0xCC6E541F) else Color(0xAA12141E))
-            .border(
-                width = if (active) 2.dp else 1.2.dp,
-                color = if (active) Color(0xFFFFDA78) else Color(0x55FFFFFF),
-                shape = CircleShape
-            )
+        modifier = modifier
+            .size(56.dp)
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDesc,
-            tint = if (active) Color(0xFFFFF0B8) else Color.White,
-            modifier = Modifier.size((sizeDp * 0.45f).dp)
-        )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val inset = size.minDimension * 0.08f
+            val boxRect = Rect(inset, inset, size.width - inset, size.height - inset)
+            val corner = CornerRadius(size.minDimension * 0.14f)
+
+            // Dark translucent backing so chalk gear pops over bright or dark walls
+            drawRoundRect(
+                color = Color(0x8A08080B),
+                topLeft = boxRect.topLeft,
+                size = boxRect.size,
+                cornerRadius = corner
+            )
+
+            // Subtle chalk-hatched rim border (double hand-sketched outline)
+            val framePath = Path().apply {
+                addRoundRect(RoundRect(boxRect, corner))
+            }
+            drawPath(
+                path = framePath,
+                color = Color(0xEEEAEAEA),
+                style = Stroke(width = 2.6f, join = StrokeJoin.Round)
+            )
+            drawRoundRect(
+                color = Color(0x80FFFFFF),
+                topLeft = Offset(inset + 2.5f, inset + 2.5f),
+                size = Size(boxRect.width - 5f, boxRect.height - 5f),
+                cornerRadius = CornerRadius(corner.x * 0.85f),
+                style = Stroke(width = 1.2f)
+            )
+
+            // Crisp 8-tooth chalk Gear silhouette in center
+            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+            val outerR = size.minDimension * 0.30f
+            val rootR = size.minDimension * 0.215f
+            val holeR = size.minDimension * 0.095f
+            val teeth = 8
+            val gearPath = Path()
+            for (i in 0 until teeth) {
+                val baseAngle = (i.toFloat() / teeth) * (2f * PI.toFloat()) - PI.toFloat() * 0.5f
+                val step = (2f * PI.toFloat()) / teeth
+                val a0 = baseAngle - step * 0.22f
+                val a1 = baseAngle - step * 0.14f
+                val a2 = baseAngle + step * 0.14f
+                val a3 = baseAngle + step * 0.22f
+                val nextA0 = baseAngle + step - step * 0.22f
+
+                val p0 = Offset(center.x + cos(a0) * rootR, center.y + sin(a0) * rootR)
+                val p1 = Offset(center.x + cos(a1) * outerR, center.y + sin(a1) * outerR)
+                val p2 = Offset(center.x + cos(a2) * outerR, center.y + sin(a2) * outerR)
+                val p3 = Offset(center.x + cos(a3) * rootR, center.y + sin(a3) * rootR)
+                val p4 = Offset(center.x + cos(nextA0) * rootR, center.y + sin(nextA0) * rootR)
+
+                if (i == 0) gearPath.moveTo(p0.x, p0.y) else gearPath.lineTo(p0.x, p0.y)
+                gearPath.lineTo(p1.x, p1.y)
+                gearPath.lineTo(p2.x, p2.y)
+                gearPath.lineTo(p3.x, p3.y)
+                gearPath.lineTo(p4.x, p4.y)
+            }
+            gearPath.close()
+
+            drawPath(path = gearPath, color = Color(0xF0EFEFEF))
+            clipPath(gearPath) {
+                drawChalkHatch(
+                    bounds = Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR),
+                    color = Color(0x55B8B8B8),
+                    spacing = 4.2f,
+                    strokeWidth = 1.1f,
+                    crossShade = false
+                )
+            }
+            // Inner center hole
+            drawCircle(
+                color = Color(0xFF0A0A0D),
+                radius = holeR,
+                center = center
+            )
+            drawCircle(
+                color = Color(0xFFE0E0E0),
+                radius = holeR,
+                center = center,
+                style = Stroke(width = 1.4f)
+            )
+        }
     }
 }
 
+/**
+ * Unboxed chalk-sketched Human Silhouette toggle (Standing vs. Crouching) matching the reference screenshots.
+ */
 @Composable
-private fun VirtualJoystick(
+private fun ChalkPostureToggle(
+    isCrouching: Boolean,
+    contentDesc: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(width = 62.dp, height = 96.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val figurePath = if (isCrouching) {
+                buildCrouchingSilhouettePath(w, h)
+            } else {
+                buildStandingSilhouettePath(w, h)
+            }
+            val bounds = Rect(0f, 0f, w, h)
+
+            // Soft dark silhouette base for readability over any scene brightness
+            drawPath(path = figurePath, color = Color(0x96141418))
+
+            // Chalk pencil hatching clipped strictly inside the human silhouette
+            clipPath(figurePath) {
+                drawChalkHatch(
+                    bounds = bounds,
+                    color = Color(0xDCE6E6E6),
+                    spacing = 4.6f,
+                    strokeWidth = 1.35f,
+                    angleRad = -0.74f,
+                    crossShade = true
+                )
+            }
+
+            // Crisp chalk outer silhouette contour
+            drawPath(
+                path = figurePath,
+                color = Color(0xF0EDEDED),
+                style = Stroke(width = 2.0f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+    }
+}
+
+private fun buildStandingSilhouettePath(w: Float, h: Float): Path {
+    // Classic standing human figure matching Screenshot 2 (head, neck, shoulders, arms down, legs apart)
+    return Path().apply {
+        // Head oval (top center)
+        addOval(Rect(w * 0.37f, h * 0.04f, w * 0.63f, h * 0.21f))
+
+        // Continuous torso, arms, and legs silhouette
+        moveTo(w * 0.44f, h * 0.20f)
+        lineTo(w * 0.30f, h * 0.24f) // left shoulder
+        lineTo(w * 0.20f, h * 0.30f) // left upper arm outer
+        lineTo(w * 0.16f, h * 0.48f) // left elbow
+        lineTo(w * 0.18f, h * 0.60f) // left hand outer
+        lineTo(w * 0.25f, h * 0.60f) // left hand inner
+        lineTo(w * 0.27f, h * 0.48f) // left forearm inner
+        lineTo(w * 0.31f, h * 0.36f) // left armpit
+        lineTo(w * 0.32f, h * 0.54f) // left waist/hip
+        lineTo(w * 0.29f, h * 0.74f) // left outer leg
+        lineTo(w * 0.26f, h * 0.90f) // left ankle
+        lineTo(w * 0.20f, h * 0.95f) // left toe
+        lineTo(w * 0.36f, h * 0.95f) // left heel
+        lineTo(w * 0.39f, h * 0.89f) // left inner calf
+        lineTo(w * 0.45f, h * 0.68f) // left inner thigh
+        lineTo(w * 0.50f, h * 0.61f) // crotch apex
+        lineTo(w * 0.55f, h * 0.68f) // right inner thigh
+        lineTo(w * 0.61f, h * 0.89f) // right inner calf
+        lineTo(w * 0.64f, h * 0.95f) // right heel
+        lineTo(w * 0.80f, h * 0.95f) // right toe
+        lineTo(w * 0.74f, h * 0.90f) // right ankle
+        lineTo(w * 0.71f, h * 0.74f) // right outer leg
+        lineTo(w * 0.68f, h * 0.54f) // right waist/hip
+        lineTo(w * 0.69f, h * 0.36f) // right armpit
+        lineTo(w * 0.73f, h * 0.48f) // right forearm inner
+        lineTo(w * 0.75f, h * 0.60f) // right hand inner
+        lineTo(w * 0.82f, h * 0.60f) // right hand outer
+        lineTo(w * 0.84f, h * 0.48f) // right elbow
+        lineTo(w * 0.80f, h * 0.30f) // right upper arm outer
+        lineTo(w * 0.70f, h * 0.24f) // right shoulder
+        lineTo(w * 0.56f, h * 0.20f) // right neck
+        close()
+    }
+}
+
+private fun buildCrouchingSilhouettePath(w: Float, h: Float): Path {
+    // Side-profile crouched/squatting figure matching Screenshot 1 (head forward-right, hunched back, tucked knees, feet down)
+    return Path().apply {
+        // Head leaning forward-right
+        addOval(Rect(w * 0.54f, h * 0.22f, w * 0.82f, h * 0.41f))
+
+        // Hunched torso + tucked knees + planted crouched boots
+        moveTo(w * 0.57f, h * 0.37f) // back of neck
+        cubicTo(
+            w * 0.34f, h * 0.40f,
+            w * 0.16f, h * 0.53f,
+            w * 0.17f, h * 0.68f
+        ) // curved hunched back down to hip
+        cubicTo(
+            w * 0.18f, h * 0.78f,
+            w * 0.28f, h * 0.83f,
+            w * 0.37f, h * 0.84f
+        ) // back thigh tucked
+        lineTo(w * 0.26f, h * 0.90f) // back heel
+        lineTo(w * 0.42f, h * 0.94f) // back foot sole
+        lineTo(w * 0.52f, h * 0.90f) // front ankle
+        lineTo(w * 0.65f, h * 0.94f) // front boot toe
+        lineTo(w * 0.76f, h * 0.91f) // front toe tip
+        lineTo(w * 0.67f, h * 0.82f) // front shin lower
+        cubicTo(
+            w * 0.79f, h * 0.72f,
+            w * 0.83f, h * 0.61f,
+            w * 0.72f, h * 0.53f
+        ) // tucked forward knee
+        lineTo(w * 0.69f, h * 0.42f) // chest & shoulder tuck
+        close()
+    }
+}
+
+/**
+ * Circular chalk-sketched Hand interact button matching Screenshot 1 & 2 (5 fingers + hatched palm + hatched outer circle).
+ */
+@Composable
+private fun ChalkHandInteractButton(
+    contentDesc: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = Color(0xFFEEEEEE)
+) {
+    Box(
+        modifier = modifier
+            .size(84.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+            val outerR = size.minDimension * 0.46f
+            val innerR = size.minDimension * 0.39f
+
+            // Subtle dark interior disc for visibility
+            drawCircle(
+                color = Color(0x8808080C),
+                radius = outerR,
+                center = center
+            )
+
+            // Hatched outer ring band
+            val ringPath = Path().apply {
+                addOval(Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR))
+                addOval(Rect(center.x - innerR, center.y - innerR, center.x + innerR, center.y + innerR))
+                fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+            }
+            clipPath(ringPath) {
+                drawChalkHatch(
+                    bounds = Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR),
+                    color = accentColor.copy(alpha = 0.88f),
+                    spacing = 4.2f,
+                    strokeWidth = 1.6f,
+                    angleRad = -0.72f,
+                    crossShade = true
+                )
+            }
+            drawCircle(
+                color = accentColor,
+                radius = outerR,
+                center = center,
+                style = Stroke(width = 2.0f)
+            )
+            drawCircle(
+                color = accentColor.copy(alpha = 0.72f),
+                radius = innerR,
+                center = center,
+                style = Stroke(width = 1.2f)
+            )
+
+            // Open 5-finger chalk hand silhouette inside the ring
+            val handPath = buildChalkHandPath(size.width, size.height)
+            drawPath(path = handPath, color = Color(0x6616161B))
+            clipPath(handPath) {
+                drawChalkHatch(
+                    bounds = Rect(center.x - innerR, center.y - innerR, center.x + innerR, center.y + innerR),
+                    color = accentColor.copy(alpha = 0.86f),
+                    spacing = 4.0f,
+                    strokeWidth = 1.35f,
+                    angleRad = -0.66f,
+                    crossShade = true
+                )
+            }
+            drawPath(
+                path = handPath,
+                color = accentColor,
+                style = Stroke(width = 1.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+    }
+}
+
+private fun buildChalkHandPath(w: Float, h: Float): Path {
+    // Expressive open 5-finger horror hand matching the right-side circle in the reference screenshots
+    return Path().apply {
+        // Wrist base bottom-left to bottom-right
+        moveTo(w * 0.42f, h * 0.76f)
+        // Left palm edge out to thumb
+        lineTo(w * 0.36f, h * 0.66f)
+        // Thumb (left, splayed upward)
+        lineTo(w * 0.25f, h * 0.55f)
+        cubicTo(w * 0.22f, h * 0.51f, w * 0.26f, h * 0.46f, w * 0.31f, h * 0.49f)
+        lineTo(w * 0.39f, h * 0.55f)
+        // Index finger
+        lineTo(w * 0.36f, h * 0.30f)
+        cubicTo(w * 0.36f, h * 0.25f, w * 0.43f, h * 0.25f, w * 0.44f, h * 0.30f)
+        lineTo(w * 0.47f, h * 0.47f)
+        // Middle finger (tallest)
+        lineTo(w * 0.48f, h * 0.24f)
+        cubicTo(w * 0.48f, h * 0.19f, w * 0.55f, h * 0.19f, w * 0.56f, h * 0.24f)
+        lineTo(w * 0.56f, h * 0.46f)
+        // Ring finger
+        lineTo(w * 0.60f, h * 0.27f)
+        cubicTo(w * 0.61f, h * 0.22f, w * 0.68f, h * 0.23f, w * 0.67f, h * 0.28f)
+        lineTo(w * 0.63f, h * 0.49f)
+        // Pinky finger
+        lineTo(w * 0.71f, h * 0.37f)
+        cubicTo(w * 0.74f, h * 0.33f, w * 0.79f, h * 0.36f, w * 0.77f, h * 0.41f)
+        lineTo(w * 0.68f, h * 0.59f)
+        // Right palm contour down to wrist
+        cubicTo(w * 0.68f, h * 0.68f, w * 0.64f, h * 0.75f, w * 0.58f, h * 0.76f)
+        close()
+    }
+}
+
+/**
+ * Icon-only chalk Fire circle (circular bullseye ring + center dot — ZERO '+' cross lines, ZERO text).
+ */
+@Composable
+private fun ChalkFireCircleButton(
+    locked: Boolean,
+    contentDesc: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (locked) Color(0xFFFF4F5C) else Color(0xFFEBEBEB)
+    Box(
+        modifier = modifier
+            .size(66.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(size.width * 0.5f, size.height * 0.5f)
+            val r = size.minDimension * 0.45f
+            drawCircle(color = if (locked) Color(0x99350910) else Color(0x8809090D), radius = r, center = c)
+            drawCircle(color = accent, radius = r, center = c, style = Stroke(width = 2.4f))
+            drawCircle(color = accent.copy(alpha = 0.85f), radius = r * 0.52f, center = c, style = Stroke(width = 2.0f))
+            drawCircle(color = accent, radius = r * 0.18f, center = c)
+        }
+    }
+}
+
+/**
+ * Icon-only chalk Reload circle with 2 tiny dart pips (ZERO text).
+ */
+@Composable
+private fun ChalkReloadCircleButton(
+    loadedDarts: Int,
+    hasReserve: Boolean,
+    contentDesc: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (loadedDarts < 2 && hasReserve) Color(0xFFEFF8F0) else Color(0x99CFCFCF)
+    Box(
+        modifier = modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .background(Color(0x8009090D))
+            .border(1.8.dp, accent, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = contentDesc,
+                tint = accent,
+                modifier = Modifier.size(20.dp)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (i in 0 until 2) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(if (i < loadedDarts) Color(0xFFF5F5F5) else Color(0x44FFFFFF))
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Zero-latency raw-pointer Virtual Thumbstick styled with the exact monochrome chalk/pencil-hatched aesthetic
+ * from the reference screenshots (hatched outer ring + clean dark gap + hatched circular thumb puck).
+ */
+@Composable
+private fun ChalkVirtualJoystick(
     onMove: (Float, Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var knobOffset by remember { mutableStateOf(Offset.Zero) }
-    val maxRadiusPx = 110f
+    var isPressed by remember { mutableStateOf(false) }
+    val latestOnMove by rememberUpdatedState(onMove)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            latestOnMove(0f, 0f)
+        }
+    }
 
     Box(
         modifier = modifier
-            .size(134.dp)
+            .size(164.dp)
             .testTag("virtual_joystick")
             .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { start ->
-                        val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                        val delta = start - center
-                        val dist = hypot(delta.x, delta.y)
-                        val clamped = if (dist > maxRadiusPx) delta * (maxRadiusPx / dist) else delta
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val pointerId = down.id
+                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                    val maxRadius = minOf(size.width, size.height) * 0.34f
+                    val deadzone = 0.08f
+
+                    fun updateFromPosition(pos: Offset) {
+                        val raw = pos - center
+                        val dist = hypot(raw.x, raw.y)
+                        val clamped = if (dist > maxRadius && dist > 0.001f) {
+                            raw * (maxRadius / dist)
+                        } else {
+                            raw
+                        }
                         knobOffset = clamped
-                        onMove(clamped.x / maxRadiusPx, -clamped.y / maxRadiusPx)
-                    },
-                    onDragEnd = {
-                        knobOffset = Offset.Zero
-                        onMove(0f, 0f)
-                    },
-                    onDragCancel = {
-                        knobOffset = Offset.Zero
-                        onMove(0f, 0f)
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        val next = knobOffset + dragAmount
-                        val dist = hypot(next.x, next.y)
-                        val clamped = if (dist > maxRadiusPx) next * (maxRadiusPx / dist) else next
-                        knobOffset = clamped
-                        onMove(clamped.x / maxRadiusPx, -clamped.y / maxRadiusPx)
+                        val normDist = (dist / maxRadius).coerceIn(0f, 1f)
+                        if (normDist <= deadzone || dist < 0.001f) {
+                            latestOnMove(0f, 0f)
+                        } else {
+                            val scaled = ((normDist - deadzone) / (1f - deadzone)).coerceIn(0f, 1f)
+                            val dirX = raw.x / dist
+                            val dirY = raw.y / dist
+                            latestOnMove(dirX * scaled, -dirY * scaled)
+                        }
                     }
-                )
+
+                    isPressed = true
+                    updateFromPosition(down.position)
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (change.changedToUpIgnoreConsumed() || !change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            change.consume()
+                            updateFromPosition(change.position)
+                        }
+                    } finally {
+                        isPressed = false
+                        knobOffset = Offset.Zero
+                        latestOnMove(0f, 0f)
+                    }
+                }
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.width * 0.5f, size.height * 0.5f)
             val outerR = size.minDimension * 0.46f
-            drawCircle(color = Color(0x550C0D15), radius = outerR, center = center)
+            val innerRingR = outerR * 0.85f
+            val knobR = outerR * 0.50f
+            val chalkAlpha = if (isPressed) 0.95f else 0.80f
+
+            // Subtle dark interior backdrop so joystick reads cleanly in lit or dark rooms
             drawCircle(
-                color = Color(0x77D7BE92),
+                color = Color(0x52060609),
+                radius = outerR,
+                center = center
+            )
+
+            // Outer hatched chalk ring (matching thick sketched ring in Screenshots 1 & 2)
+            val ringPath = Path().apply {
+                addOval(Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR))
+                addOval(Rect(center.x - innerRingR, center.y - innerRingR, center.x + innerRingR, center.y + innerRingR))
+                fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+            }
+            clipPath(ringPath) {
+                drawChalkHatch(
+                    bounds = Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR),
+                    color = Color(0xFFE6E6E6).copy(alpha = chalkAlpha),
+                    spacing = 4.8f,
+                    strokeWidth = 1.75f,
+                    angleRad = -0.74f,
+                    crossShade = true
+                )
+            }
+            drawCircle(
+                color = Color(0xFFF0F0F0).copy(alpha = chalkAlpha),
                 radius = outerR,
                 center = center,
-                style = Stroke(width = 3f)
+                style = Stroke(width = 2.0f)
             )
             drawCircle(
-                color = Color(0xCCE0C89B),
-                radius = outerR * 0.38f,
-                center = center + knobOffset * 0.46f
+                color = Color(0xFFDCDCDC).copy(alpha = chalkAlpha * 0.82f),
+                radius = innerRingR,
+                center = center,
+                style = Stroke(width = 1.4f)
+            )
+
+            // 1:1 Responsive Chalk-Hatched Thumbstick Puck
+            val knobCenter = center + knobOffset
+            val knobRect = Rect(
+                knobCenter.x - knobR,
+                knobCenter.y - knobR,
+                knobCenter.x + knobR,
+                knobCenter.y + knobR
+            )
+            val knobPath = Path().apply { addOval(knobRect) }
+
+            drawCircle(
+                color = Color(0x8A121216),
+                radius = knobR,
+                center = knobCenter
+            )
+            clipPath(knobPath) {
+                drawChalkHatch(
+                    bounds = knobRect,
+                    color = Color(0xFFDFDFDF).copy(alpha = if (isPressed) 0.94f else 0.78f),
+                    spacing = 4.6f,
+                    strokeWidth = 1.55f,
+                    angleRad = -0.68f,
+                    crossShade = true
+                )
+            }
+            drawCircle(
+                color = Color(0xFFF2F2F2).copy(alpha = if (isPressed) 0.98f else 0.82f),
+                radius = knobR,
+                center = knobCenter,
+                style = Stroke(width = 1.8f)
             )
         }
     }
 }
 
-private fun itemIconFor(item: ItemId): ImageVector = when (item) {
-    ItemId.FLASHLIGHT -> Icons.Filled.FlashlightOn
-    ItemId.BATTERY -> Icons.Filled.BatteryChargingFull
-    ItemId.WOODEN_TRANQ_GUN, ItemId.WOODEN_DART -> Icons.Filled.GpsFixed
-    ItemId.PLIERS, ItemId.MECHANICAL_HANDLE, ItemId.MINECART_HANDLE -> Icons.Filled.Build
-    ItemId.BLAST_CHARGE, ItemId.DETONATOR_TRIGGER -> Icons.Filled.Warning
-    else -> Icons.Filled.Key
+/**
+ * Monochrome chalk-sketched "Drop" button matching the sketched horror HUD controls.
+ */
+@Composable
+private fun ChalkDropButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(width = 104.dp, height = 50.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val inset = 3.5f
+            val rect = Rect(inset, inset, size.width - inset, size.height - inset)
+            val corner = CornerRadius(12.dp.toPx())
+            val framePath = Path().apply {
+                addRoundRect(RoundRect(rect, corner))
+            }
+            // Dark translucent chalk slate fill
+            drawRoundRect(
+                color = Color(0x9008080C),
+                topLeft = rect.topLeft,
+                size = rect.size,
+                cornerRadius = corner
+            )
+            // Subtle diagonal chalk hatching inside the frame
+            clipPath(framePath) {
+                drawChalkHatch(
+                    bounds = rect,
+                    color = Color(0x4ADCDCDC),
+                    spacing = 5.2f,
+                    strokeWidth = 1.25f,
+                    angleRad = -0.70f,
+                    crossShade = false
+                )
+            }
+            // Double hand-sketched chalk outline border
+            drawPath(
+                path = framePath,
+                color = Color(0xF0EDEDED),
+                style = Stroke(width = 2.4f, join = StrokeJoin.Round)
+            )
+            drawRoundRect(
+                color = Color(0x78FFFFFF),
+                topLeft = Offset(inset + 2.6f, inset + 2.6f),
+                size = Size(rect.width - 5.2f, rect.height - 5.2f),
+                cornerRadius = CornerRadius((12.dp.toPx() - 2.4f).coerceAtLeast(4f)),
+                style = Stroke(width = 1.15f)
+            )
+        }
+        Text(
+            text = "Drop",
+            color = Color(0xFFF3F3F3),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Serif,
+            letterSpacing = 1.4.sp
+        )
+    }
 }
 
-private fun itemColorFor(item: ItemId): Color = when (item) {
-    ItemId.DEFENSE_KEY -> Color(0xFFFF4D5A)
-    ItemId.WOODEN_TRANQ_GUN, ItemId.WOODEN_DART -> Color(0xFF6EF5A8)
-    ItemId.MOUNTAIN_GATE_KEY, ItemId.SAFE_KEY -> Color(0xFFFFD866)
-    ItemId.MINE_CONTROL_KEY, ItemId.BATTERY, ItemId.DETONATOR_TRIGGER -> Color(0xFF63E6FF)
-    ItemId.BLAST_CHARGE, ItemId.PLIERS -> Color(0xFFFF6E63)
-    ItemId.MINE_KEY, ItemId.RUSTY_KEY -> Color(0xFFE09F6B)
-    else -> Color(0xFFF3E2B8)
-}

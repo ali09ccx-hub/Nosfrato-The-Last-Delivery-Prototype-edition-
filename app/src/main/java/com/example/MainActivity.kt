@@ -20,6 +20,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.model.GameScreenMode
 import com.example.game.state.GameViewModel
+import com.example.game.ui.DayTransitionOverlay
 import com.example.game.ui.EndingVictoryOverlay
 import com.example.game.ui.GameHudOverlay
 import com.example.game.ui.GameOverOverlay
@@ -191,7 +192,14 @@ private fun NosferatoAlpha1Root(
                     onTitle = { viewModel.returnToTitle() }
                 )
             }
-            GameScreenMode.DAY_TRANSITION,
+            GameScreenMode.DAY_TRANSITION -> {
+                DayTransitionOverlay(
+                    lang = lang,
+                    day = hudState.currentDay,
+                    caughtByName = hudState.caughtByNameAr,
+                    onContinue = { viewModel.continueFromDayTransition() }
+                )
+            }
             GameScreenMode.INVENTORY -> {}
         }
 

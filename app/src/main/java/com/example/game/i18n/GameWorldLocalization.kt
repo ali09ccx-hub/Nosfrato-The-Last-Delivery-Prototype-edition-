@@ -383,7 +383,7 @@ object GameWorldLocalization {
         )
         "safe_defense_red" -> furnitureKindName(lang, FurnitureKind.RED_SAFE) to pick(
             lang,
-            "مسدس التخدير الخشبي:\nيتسع لطقتين فقط من الإبر الخشبية المخدرة.\n• جميع الشخصيات تسقط بإبرة واحدة.\n• نوسفراتو يراوغ فجأة لليسار عند الإبرة الأولى ويحتاج إبرة ثانية لإسقاطه!",
+            "مسدس التخدير الخشبي:\nيتسع لطلقتين فقط من الإبر الخشبية المخدرة.\n• جميع الشخصيات تسقط بإبرة واحدة.\n• نوسفراتو يراوغ فجأة لليسار عند الإبرة الأولى ويحتاج إبرة ثانية لإسقاطه!",
             "Wooden Tranquilizer Gun:\nHolds 2 wooden tranquilizer darts.\n• All regular characters collapse on 1 dart.\n• Nosferatu dashes sharply LEFT on the 1st dart and collapses on the 2nd!",
             "Pistolet Tranquillisant en Bois :\nContient 2 fléchettes.\n• Tous les ennemis tombent en 1 tir.\n• Nosferatu esquive brusquement à gauche au 1er tir et tombe au 2e !",
             "Ahşap Bayıltıcı Silah:\nSadece 2 ahşap iğne alır.\n• Diğer tüm karakterler 1 atışta düşer.\n• Nosferatu ilk atışta aniden sola kaçar, 2. atışta yere düşer!",
@@ -508,23 +508,30 @@ object GameWorldLocalization {
 
     fun formatDuration(lang: GameLanguage, sec: Float): String {
         val s = sec.toInt()
-        return when (lang) {
-            GameLanguage.AR -> when {
-                sec >= 115f -> "دقيقتان"
-                sec >= 85f -> "دقيقة ونصف"
-                else -> "$s ثانية"
-            }
-            GameLanguage.EN -> when {
-                sec >= 115f -> "2 min"
-                sec >= 85f -> "1m 30s"
-                else -> "${s}s"
-            }
-            else -> "${s}s"
+        return when {
+            sec >= 115f -> pick(
+                lang,
+                "دقيقتان", "2 min", "2 min", "2 dk", "۲ دقیقه", "2 min",
+                "2分钟", "2 мин", "2분", "2分", "2 min", "2 मिनट",
+                "2 منٹ", "2 Min.", "2 min", "2 mnt"
+            )
+            sec >= 85f -> pick(
+                lang,
+                "دقيقة ونصف", "1m 30s", "1m 30s", "1 dk 30 sn", "۱ دقیقه و نیم", "1m 30s",
+                "1分30秒", "1 мин 30 с", "1분 30초", "1分30秒", "1m 30s", "1 मि 30 से",
+                "1 منٹ 30 سیکنڈ", "1 Min. 30 Sek.", "1m 30s", "1m 30d"
+            )
+            else -> pick(
+                lang,
+                "$s ثانية", "${s}s", "${s} s", "${s} sn", "$s ثانیه", "${s} s",
+                "${s}秒", "${s} с", "${s}초", "${s}秒", "${s} s", "$s सेकंड",
+                "$s سیکنڈ", "${s} Sek.", "${s} s", "${s} dtk"
+            )
         }
     }
 
     fun toast(lang: GameLanguage, key: ToastKey, arg1: String = "", arg2: String = ""): String = when (key) {
-        ToastKey.NO_FLASHLIGHT -> pick(lang, "لا تملك مصباحاً بعد — ابحث في غرفة العمال", "No flashlight yet — search Workers' Quarters", "Pas de lampe — cherchez chez les ouvriers", "Fenerin yok — İşçi Odasına bak", "چراغ‌قوه ندارید — اتاق کارگران را بگردید", "Sin linterna — busca en Cuarto de Obreros", "还没有手电筒 — 去工人房寻找", "Нет фонаря — ищите в комнате рабочих", "손전등 없음 — 일꾼 방을 찾으세요", "懐中電灯がない — 作業員室を探せ", "Nessuna torcia — cerca nella stanza operai", "टॉर्च नहीं है — मजदूर कक्ष खोजें", "ٹارچ نہیں ہے — مزدور کمرہ دیکھیں", "Keine Lampe — suche im Arbeiterquartier", "Sem lanterna — procure no quarto dos operários", "Belum punya senter — cari di Ruang Pekerja")
+        ToastKey.NO_FLASHLIGHT -> pick(lang, "لا تملك مصباحاً بعد — ابحث في درج الزنزانة الأولى", "No flashlight yet — search Cell #1 drawer", "Pas de lampe — fouillez la cellule 1", "Fenerin yok — 1. Hücre çekmecesine bak", "چراغ‌قوه ندارید — کشوی سلول ۱ را بگردید", "Sin linterna — busca en el cajón de la Celda 1", "还没有手电筒 — 去1号牢房抽屉寻找", "Нет фонаря — ищите в ящике камеры 1", "손전등 없음 — 1번 감방 서랍을 확인하세요", "懐中電灯がない — 第1独房の引き出しを探せ", "Nessuna torcia — cerca nel cassetto della Cella 1", "टॉर्च नहीं है — कोठरी 1 की दराज देखें", "ٹارچ نہیں ہے — سیل 1 کی دراز دیکھیں", "Keine Lampe — suche in der Schublade von Zelle 1", "Sem lanterna — procure na gaveta da Cela 1", "Belum punya senter — cari di laci Sel 1")
         ToastKey.BATTERY_EMPTY -> pick(lang, "نفدت بطارية المصباح — ابحث عن بطارية", "Flashlight battery empty — find a battery", "Batterie vide — trouvez une pile", "Fener pili bitti — pil ara", "باتری تمام شد — باتری پیدا کنید", "Batería agotada — busca una batería", "手电筒电量耗尽 — 寻找电池", "Батарея села — найдите батарейку", "배터리 방전 — 배터리를 찾으세요", "電池切れ — 電池を探そう", "Batteria scarica — trova una batteria", "बैटरी खत्म — नई बैटरी खोजें", "بیٹری ختم — نئی بیٹری تلاش کریں", "Batterie leer — finde eine Batterie", "Bateria vazia — encontre outra", "Baterai habis — cari baterai")
         ToastKey.FLASHLIGHT_PICKED -> pick(lang, "التقطت المصباح اليدوي!", "Picked up the Flashlight!", "Lampe torche récupérée !", "El Feneri alındı!", "چراغ‌قوه را برداشتید!", "¡Linterna recogida!", "拾取了手电筒！", "Фонарик подобран!", "손전등을 획득했습니다!", "懐中電灯を手に入れた！", "Torcia raccolta!", "टॉर्च मिल गई!", "ٹارچ مل گئی!", "Taschenlampe aufgenommen!", "Lanterna coletada!", "Senter diambil!")
         ToastKey.BATTERY_CHARGED -> pick(lang, "تم شحن بطارية المصباح!", "Flashlight battery recharged!", "Batterie rechargée !", "Fener pili şarj edildi!", "باتری چراغ‌قوه شارژ شد!", "¡Batería recargada!", "手电筒电量已补充！", "Фонарик заряжен!", "손전등 배터리 충전됨!", "懐中電灯を充電した！", "Batteria ricaricata!", "टॉर्च चार्ज हो गई!", "ٹارچ چارج ہو گئی!", "Taschenlampe aufgeladen!", "Bateria recarregada!", "Baterai senter terisi!")
@@ -539,7 +546,25 @@ object GameWorldLocalization {
         ToastKey.ENEMY_TOO_FAR -> pick(lang, "العدو بعيد جداً! اقترب أكثر", "Enemy too far! Get closer", "Ennemi trop loin ! Approchez", "Düşman çok uzak! Yaklaş", "دشمن خیلی دور است! نزدیک‌تر شوید", "¡Enemigo muy lejos! Acércate", "敌人太远！靠近些", "Враг слишком далеко! Подойдите", "적이 너무 멉니다! 가까이 가세요", "敵が遠すぎる！近づけ", "Nemico troppo lontano!", "दुश्मन बहुत दूर है! पास आएं", "دشمن بہت دور ہے! قریب آئیں", "Gegner zu weit weg!", "Inimigo longe demais!", "Musuh terlalu jauh! Mendekatlah")
         ToastKey.AIM_CLOSER -> pick(lang, "وجّه التصويب نحو العدو عن قرب!", "Aim directly at an enemy!", "Visez directement un ennemi !", "Doğrudan düşmana nişan al!", "مستقیم به سمت دشمن نشانه بگیرید!", "¡Apunta directo al enemigo!", "请瞄准敌人射击！", "Цельтесь прямо во врага!", "적을 정확히 조준하세요!", "敵を直接狙え！", "Mira dritto al nemico!", "सीधे दुश्मन पर निशाना लगाएं!", "سیدھے دشمن پر نشانہ لگائیں!", "Ziele direkt auf einen Gegner!", "Mire diretamente no inimigo!", "Bidik langsung ke musuh!")
         ToastKey.NOSFERATU_DASHED -> pick(lang, "انتقل نوسفراتو فجأة لليسار! أطلق الطلقة الثانية!", "Nosferatu dashed LEFT! Fire the 2nd dart!", "Nosferatu a esquivé à GAUCHE ! Tirez encore !", "Nosferatu aniden SOLA kaçtı! 2. atışı yap!", "نوسفراتو ناگهان به چپ جهید! تیر دوم را بزنید!", "¡Nosferatu esquivó a la IZQUIERDA! ¡Dispara otra!", "诺斯费拉图突然向左闪避！快射第二发！", "Носферату ушёл ВЛЕВО! Стреляй второй!", "노스페라투가 왼쪽으로 회피! 두 번째 발사!", "ノスフェラトゥが左へ回避！2発目を撃て！", "Nosferatu scattato a SINISTRA! Spara il 2°!", "नोस्फेरातु बाईं ओर हटा! दूसरा शॉट मारें!", "نوسفراتو بائیں طرف گیا! دوسری گولی چلائیں!", "Nosferatu wich nach LINKS aus! Schieß nochmal!", "Nosferatu desviou à ESQUERDA! Atire o 2º!", "Nosferatu menghindar ke KIRI! Tembak ke-2!")
-        ToastKey.ENEMY_TRANQUILIZED -> "$arg1 — KO ($arg2)"
+        ToastKey.ENEMY_TRANQUILIZED -> pick(
+            lang,
+            "$arg1 — سقط مخدراً ($arg2)",
+            "$arg1 — Sedated ($arg2)",
+            "$arg1 — Endormi ($arg2)",
+            "$arg1 — Bayıldı ($arg2)",
+            "$arg1 — بیهوش شد ($arg2)",
+            "$arg1 — Sedado ($arg2)",
+            "$arg1 — 已麻醉倒地（$arg2）",
+            "$arg1 — Усыплён ($arg2)",
+            "$arg1 — 마취됨 ($arg2)",
+            "$arg1 — 気絶 ($arg2)",
+            "$arg1 — Sedato ($arg2)",
+            "$arg1 — बेहोश ($arg2)",
+            "$arg1 — بے ہوش ($arg2)",
+            "$arg1 — Betäubt ($arg2)",
+            "$arg1 — Sedado ($arg2)",
+            "$arg1 — Pingsan ($arg2)"
+        )
         ToastKey.SHOVED_AWAY -> pick(lang, "دفعته بعيداً! اهرب بسرعة!", "Pushed back! Run now!", "Repoussé ! Fuyez vite !", "Onu ittin! Hemen kaç!", "هلش دادی! سریع فرار کن!", "¡Empujado! ¡Corre!", "推开了敌人！快跑！", "Оттолкнул! Беги!", "밀쳐냈다! 빨리 도망쳐!", "押し返した！今すぐ逃げろ！", "Respinto! Corri!", "धक्का दे दिया! जल्दी भागो!", "دھکا دے دیا! جلدی بھاگو!", "Weggestoßen! Lauf!", "Empurrado! Corra!", "Berhasil didorong! Cepat lari!")
         ToastKey.NEED_MECH_HANDLE_FIRST -> pick(lang, "ركّب المقبض الميكانيكي أولاً", "Install the Mechanical Handle first", "Installez d'abord la poignée mécanique", "Önce Mekanik Kolu tak", "ابتدا دسته مکانیکی را نصب کنید", "Instala la manivela primero", "请先安装机械手柄", "Сначала установите рукоять", "먼저 기계 손잡이를 장착하세요", "先に機械ハンドルを取り付けて", "Installa prima la maniglia", "पहले मैकेनिकल हैंडल लगाएं", "پہلے مکینیکل ہینڈل لگائیں", "Zuerst Mechanikgriff anbringen", "Instale a alavanca primeiro", "Pasang Tuas Mekanik dulu")
         ToastKey.NEED_ROAD_KEY_FIRST -> pick(lang, "فك قفل السلسلة بمفتاح الطريق أولاً", "Unlock the road chain with Road Key first", "Déverrouillez d'abord la chaîne", "Önce Yol Anahtarıyla zinciri aç", "ابتدا قفل زنجیر جاده را باز کنید", "Desbloquea la cadena primero", "请先用山路钥匙解开锁链", "Сначала снимите цепь", "먼저 산길 사슬을 여세요", "先に山道の鎖を開けて", "Sblocca prima la catena", "पहले रास्ते की चेन खोलें", "پہلے سڑک کی زنجیر کھولیں", "Zuerst Kette aufschließen", "Abra a corrente primeiro", "Buka rantai jalan dulu")
@@ -554,7 +579,13 @@ object GameWorldLocalization {
         ToastKey.RED_SAFE_OPENED -> pick(lang, "فُتحت الخزنة الحمراء! بالداخل مسدس التخدير الخشبي!", "Red Safe opened! Wooden Tranq Gun inside!", "Coffre rouge ouvert ! Pistolet à l'intérieur !", "Kırmızı Kasa açıldı! İçinde Bayıltıcı Silah var!", "گاوصندوق قرمز باز شد! تفنگ بیهوشی داخلش است!", "¡Caja roja abierta! ¡Pistola sedante dentro!", "红色保险箱已打开！里面是木刺麻醉枪！", "Красный сейф открыт! Внутри транквилизатор!", "붉은 금고 개방! 안에 나무 마취총이 있습니다!", "赤い金庫が開いた！中に木製麻酔銃がある！", "Cassaforte rossa aperta! Pistola all'interno!", "लाल तिजोरी खुल गई! अंदर बेहोशी गन है!", "سرخ تجوری کھل گئی! اندر بے ہوشی گن ہے!", "Roter Tresor offen! Betäubungspistole drin!", "Cofre vermelho aberto! Pistola lá dentro!", "Brankas Merah terbuka! Pistol Bius ada di dalam!")
         ToastKey.SAFE_OPENED -> pick(lang, "فُتحت الخزنة الحديدية!", "Iron Safe unlocked!", "Coffre-fort ouvert !", "Demir Kasa açıldı!", "گاوصندوق باز شد!", "¡Caja fuerte abierta!", "保险箱已打开！", "Сейф открыт!", "금고가 열렸습니다!", "金庫が開いた！", "Cassaforte aperta!", "तिजोरी खुल गई!", "تجوری کھل گئی!", "Tresor geöffnet!", "Cofre aberto!", "Brankas terbuka!")
         ToastKey.FOUND_ITEM_INSIDE -> "★ $arg1"
-        ToastKey.FURNITURE_EMPTY -> "$arg1 (—)"
+        ToastKey.FURNITURE_EMPTY -> pick(
+            lang,
+            "$arg1 — فارغ", "$arg1 — Empty", "$arg1 — Vide", "$arg1 — Boş",
+            "$arg1 — خالی", "$arg1 — Vacío", "$arg1 — 空的", "$arg1 — Пусто",
+            "$arg1 — 비어 있음", "$arg1 — 空", "$arg1 — Vuoto", "$arg1 — खाली",
+            "$arg1 — خالی", "$arg1 — Leer", "$arg1 — Vazio", "$arg1 — Kosong"
+        )
         ToastKey.HID_INSIDE -> "${GameStrings.of(lang).hideInPrefix} $arg1"
         ToastKey.MECH_ALREADY_INSTALLED -> "${itemName(lang, ItemId.MECHANICAL_HANDLE)} ✓"
         ToastKey.NEED_MECH_HANDLE -> "🔒 ${itemName(lang, ItemId.MECHANICAL_HANDLE)}"
@@ -571,4 +602,138 @@ object GameWorldLocalization {
         ToastKey.BAT_AMBUSH -> pick(lang, "سرب خفافيش! صراخها يجذب الأعداء!", "Bat swarm! Their screech alerts enemies!", "Nuée de chauves-souris !", "Yarasa sürüsü! Çığlıkları düşmanları çeker!", "دسته خفاش‌ها! صدایشان دشمنان را جذب می‌کند!", "¡Bandada de murciélagos!", "蝙蝠群！它们的尖叫会引来敌人！", "Стая летучих мышей! Их крик приманит врагов!", "박쥐 떼! 울음소리가 적을 부릅니다!", "コウモリの群れ！鳴き声が敵を呼ぶ！", "Sciame di pipistrelli!", "चमगादड़ों का झुंड! उनकी चीख दुश्मनों को बुलाती है!", "چمگادڑوں کا غول! ان کی چیخ دشمنوں کو بلاتی ہے!", "Fledermäuse! Ihr Kreischen lockt Gegner an!", "Enxame de morcegos!", "Kawanan kelelawar! Teriakan mereka memanggil musuh!")
         ToastKey.NOISE_TRAP_TRIGGERED -> pick(lang, "أصدرت صوتاً على الأرضية! انتبه ممن يسمع!", "Loud floor noise! Hearing enemies alerted!", "Bruit au sol ! Les ennemis à l'écoute arrivent !", "Yerden ses çıktı! Duyan düşmanlar geliyor!", "صدای بلند روی زمین! دشمنان شنیدند!", "¡Ruido en el suelo! ¡Te oyeron!", "踩到声响陷阱！附近敌人听见了！", "Шум на полу! Слышащие враги идут сюда!", "바닥 소음 발생! 소리를 들은 적이 옵니다!", "床から大きな音！敵が聞きつけた！", "Rumore sul pavimento! Ti hanno sentito!", "फर्श पर तेज आवाज! सुनने वाले दुश्मन आ रहे हैं!", "فرش پر تیز آواز! سننے والے دشمن آ رہے ہیں!", "Lauter Boden! Hörende Gegner kommen!", "Barulho no chão! Inimigos ouviram!", "Suara lantai keras! Musuh mendengarmu!")
     }
+
+    fun dayShortBadge(lang: GameLanguage, day: Int): String {
+        val d = day.coerceIn(1, 5)
+        return pick(
+            lang,
+            "اليوم $d/5",
+            "Day $d/5",
+            "Jour $d/5",
+            "Gün $d/5",
+            "روز $d/5",
+            "Día $d/5",
+            "第 $d/5 天",
+            "День $d/5",
+            "$d/5일차",
+            "$d/5日目",
+            "Giorno $d/5",
+            "दिन $d/5",
+            "دن $d/5",
+            "Tag $d/5",
+            "Dia $d/5",
+            "Hari $d/5"
+        )
+    }
+
+    fun dayHeading(lang: GameLanguage, day: Int): String {
+        val d = day.coerceIn(1, 5)
+        return if (d >= 5) {
+            pick(
+                lang,
+                "اليوم الأخير — اليوم 5",
+                "FINAL DAY — DAY 5",
+                "DERNIER JOUR — JOUR 5",
+                "SON GÜN — 5. GÜN",
+                "روز آخر — روز ۵",
+                "ÚLTIMO DÍA — DÍA 5",
+                "最后一天 — 第 5 天",
+                "ПОСЛЕДНИЙ ДЕНЬ — ДЕНЬ 5",
+                "마지막 날 — 5일차",
+                "最終日 — 5日目",
+                "ULTIMO GIORNO — GIORNO 5",
+                "अंतिम दिन — दिन 5",
+                "آخری دن — دن 5",
+                "LETZTER TAG — TAG 5",
+                "ÚLTIMO DIA — DIA 5",
+                "HARI TERAKHIR — HARI 5"
+            )
+        } else {
+            pick(
+                lang,
+                "اليوم $d من 5",
+                "DAY $d OF 5",
+                "JOUR $d SUR 5",
+                "$d. GÜN / 5",
+                "روز $d از ۵",
+                "DÍA $d DE 5",
+                "第 $d 天 / 共 5 天",
+                "ДЕНЬ $d ИЗ 5",
+                "${d}일차 / 5일",
+                "${d}日目 / 5日",
+                "GIORNO $d DI 5",
+                "दिन $d / 5",
+                "دن $d از 5",
+                "TAG $d VON 5",
+                "DIA $d DE 5",
+                "HARI $d DARI 5"
+            )
+        }
+    }
+
+    fun dayTransitionSubtitle(lang: GameLanguage, day: Int, caughtByName: String): String {
+        val d = day.coerceIn(1, 5)
+        return if (d >= 5) {
+            pick(
+                lang,
+                "أمسك بك $caughtByName وأعادك إلى الزنزانة. هذه فرصتك الأخيرة للهروب من القصر!",
+                "Caught by $caughtByName and dragged back to Cell #1. This is your FINAL chance to escape!",
+                "Capturé par $caughtByName et ramené en cellule. C'est votre DERNIÈRE chance de fuir !",
+                "$caughtByName seni yakalayıp hücreye geri attı. Kaçmak için SON şansın!",
+                "$caughtByName شما را گرفت و به سلول برگرداند. این آخرین شانس فرار شماست!",
+                "$caughtByName te atrapó y te devolvió a la celda. ¡Es tu ÚLTIMA oportunidad!",
+                "你被 $caughtByName 抓住并拖回牢房。这是你逃离宫殿的最后机会！",
+                "$caughtByName поймал вас и бросил обратно в камеру. Это ваш ПОСЛЕДНИЙ шанс!",
+                "${caughtByName}에게 붙잡혀 감방으로 끌려왔습니다. 탈출할 마지막 기회입니다!",
+                "$caughtByName に捕まり独房へ戻された。脱出できる最後のチャンスだ！",
+                "$caughtByName ti ha catturato e riportato in cella. È la tua ULTIMA possibilità!",
+                "$caughtByName ने आपको पकड़कर कोठरी में डाल दिया। भागने का यह आखिरी मौका है!",
+                "$caughtByName نے آپ کو پکڑ کر سیل میں ڈال دیا۔ یہ فرار کا آخری موقع ہے!",
+                "$caughtByName hat dich erwischt und zurück in die Zelle gebracht. Deine LETZTE Chance!",
+                "$caughtByName capturou você e o levou de volta à cela. É sua ÚLTIMA chance!",
+                "$caughtByName menangkapmu dan menyeretmu kembali ke sel. Ini kesempatan TERAKHIRMU!"
+            )
+        } else {
+            val remaining = 5 - d + 1
+            pick(
+                lang,
+                "أمسك بك $caughtByName وأعادك إلى الزنزانة — أقفالك وأدواتك محفوظة ($remaining أيام متبقية).",
+                "Caught by $caughtByName and dragged back to Cell #1 — your progress stays intact ($remaining days left).",
+                "Capturé par $caughtByName — vos portes ouvertes et objets restent sauvegardés ($remaining jours restants).",
+                "$caughtByName seni yakaladı — açtığın kapılar ve ilerlemen korundu ($remaining gün kaldı).",
+                "$caughtByName شما را گرفت — پیشرفت و قفل‌های بازشده حفظ شدند ($remaining روز باقی‌مانده).",
+                "$caughtByName te atrapó — tus puertas abiertas y progreso siguen intactos ($remaining días restantes).",
+                "你被 $caughtByName 抓回牢房 — 已解锁的门和道具进度均已保留（剩余 $remaining 天）。",
+                "$caughtByName поймал вас — открытые двери и прогресс сохранены (осталось дней: $remaining).",
+                "${caughtByName}에게 잡혀 감방으로 돌아왔습니다 — 진행 상황은 유지됩니다 (남은 일수: $remaining).",
+                "$caughtByName に捕まったが、開けた扉と進行状況は維持される（残り $remaining 日）。",
+                "$caughtByName ti ha catturato — porte aperte e progressi sono salvi ($remaining giorni rimasti).",
+                "$caughtByName ने आपको पकड़ा — आपकी प्रगति सुरक्षित है ($remaining दिन शेष)।",
+                "$caughtByName نے آپ کو پکڑا — آپ کی پیش رفت محفوظ ہے ($remaining دن باقی)۔",
+                "$caughtByName hat dich erwischt — dein Fortschritt bleibt erhalten ($remaining Tage übrig).",
+                "$caughtByName pegou você — seu progresso continua salvo ($remaining dias restantes).",
+                "$caughtByName menangkapmu — progres dan pintu terbukamu tetap tersimpan ($remaining hari tersisa)."
+            )
+        }
+    }
+
+    fun dayContinueHint(lang: GameLanguage): String = pick(
+        lang,
+        "اضغط للاستيقاظ والمتابعة",
+        "Tap to Wake Up",
+        "Touchez pour vous réveiller",
+        "Uyanmak için dokun",
+        "برای بیدار شدن لمس کنید",
+        "Toca para despertar",
+        "点击醒来继续",
+        "Нажмите, чтобы проснуться",
+        "터치하여 깨어나기",
+        "タップして目を覚ます",
+        "Tocca per svegliarti",
+        "जागने के लिए टैप करें",
+        "جاگنے کے لیے ٹیپ کریں",
+        "Tippen zum Aufwachen",
+        "Toque para acordar",
+        "Ketuk untuk bangun"
+    )
 }

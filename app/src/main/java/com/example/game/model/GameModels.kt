@@ -160,7 +160,7 @@ enum class DifficultyLevel(
     )
 }
 
-const val MAX_INVENTORY_SIZE = 5
+const val MAX_INVENTORY_SIZE = 1
 
 enum class ItemId(
     val titleAr: String,

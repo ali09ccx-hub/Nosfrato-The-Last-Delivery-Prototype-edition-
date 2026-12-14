@@ -12,22 +12,20 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Legendary Zero-Allocation Multi-Joint Articulated Character & Viewmodel Renderer
+ * High-Detail Zero-Allocation Articulated Character & Viewmodel Renderer
  * for NOSFERATO: LAST DELIVERY — ALPHA 1.
  *
  * Features:
- * - Hierarchical MatrixStack kinematics for all 8 enemies + Bat Swarms
- * - Full flat-on-floor tranquilized collapse pose for all 8 characters
- * - 4 distinct multi-variant INSPECTION animations (look right -> left -> behind over shoulder)
- * - Active role animations:
- *     * Fat Cook: rhythmic butcher-cleaver chopping & food prep at kitchen table
- *     * Mad Scientist: dual glowing chemical flasks pouring & mixing reactions in lab
- *     * Mine Giant: boulder-heaving stomp, blind ear-tilt listening & groping sweeps
- *     * Nosferatu: seamless aristocratic silhouette, 4 inspection stances & sudden left-dash shadow lean
- * - First-person held item viewmodels including the Wooden Tranquilizer Gun with recoil & reload animations
+ * - Imposing, realistic horror character scales (1.96m–2.78m) towering over the player
+ * - Anatomically sculpted multi-ring torsos, organic heads, rounded deltoid shoulder caps,
+ *   spherical elbow/knee joints, sculpted boots, and articulated hands (ZERO shoulder detachment!)
+ * - Grounded soft radial contact drop shadows beneath every standing & tranquilized character
+ * - Full flat-on-floor tranquilized collapse pose + 4-variant inspection & role animations
+ * - Camera-locked first-person hands with smooth responsive look sway & detailed held tools/weapon
  */
 class CharacterModelRenderer(
     private val drawCallback: (Mesh, TextureKind, FloatArray, Float, Float, Float) -> Unit,
+    private val drawAlphaCallback: (Mesh, TextureKind, FloatArray, Float, Float, Float, Float) -> Unit,
     private val setUnlit: (Boolean) -> Unit,
     private val setSpecPower: (Float) -> Unit
 ) {
@@ -39,680 +37,1004 @@ class CharacterModelRenderer(
     private lateinit var anchoredLimb: Mesh
     private lateinit var coatSkirtFlared: Mesh
     private lateinit var taperedTorso: Mesh
+    private lateinit var broadTorso: Mesh
+    private lateinit var sculptedBoot: Mesh
+    private lateinit var sculptedHand: Mesh
+    private lateinit var clawedHand: Mesh
     private lateinit var nosferatuHeadMesh: Mesh
     private lateinit var humanHeadMesh: Mesh
     private lateinit var nosferatuCollar: Mesh
+    private lateinit var sculptedCape: Mesh
+    private lateinit var sculptedToque: Mesh
+    private lateinit var sculptedCleaverBlade: Mesh
+    private lateinit var skeletonRibcageMesh: Mesh
+    private lateinit var skeletonSkullMesh: Mesh
     private lateinit var batWing: Mesh
-    private lateinit var handFlashlightMesh: Mesh
+    private lateinit var contactShadowMesh: Mesh
 
     fun buildMeshes() {
         val c = MeshBuilder(); c.addBox(0f, 0f, 0f, 1f, 1f, 1f); unitCube = c.build()
-        val sp = MeshBuilder(); sp.addSphere(0f, 0f, 0f, 0.5f, 0.5f, 0.5f, stacks = 7, slices = 10); unitSphere = sp.build()
-        val cy = MeshBuilder(); cy.addCylinder(0f, 0f, 0f, 0.5f, 0.5f, 1f, 10); unitCylinder = cy.build()
+        val sp = MeshBuilder(); sp.addSphere(0f, 0f, 0f, 0.5f, 0.5f, 0.5f, stacks = 8, slices = 12); unitSphere = sp.build()
+        val cy = MeshBuilder(); cy.addCylinder(0f, 0f, 0f, 0.5f, 0.5f, 1f, 12); unitCylinder = cy.build()
 
-        val lm = MeshBuilder(); lm.addAnchoredLimb(length = 1.0f, rTop = 0.085f, rBot = 0.068f, sides = 8); anchoredLimb = lm.build()
-        val sk = MeshBuilder(); sk.addCylinder(0f, 0f, 0f, radiusBottom = 0.35f, radiusTop = 0.21f, height = 0.86f, sides = 12); coatSkirtFlared = sk.build()
+        val lm = MeshBuilder(); lm.addAnchoredLimb(length = 1.0f, rTop = 0.088f, rBot = 0.068f, sides = 12); anchoredLimb = lm.build()
+        val sk = MeshBuilder(); sk.addCylinder(0f, 0f, 0f, radiusBottom = 0.36f, radiusTop = 0.22f, height = 0.90f, sides = 14); coatSkirtFlared = sk.build()
 
+        // Smooth anatomically sculpted multi-ring torsos facing +Z with rounded shoulders & pectoral/dorsal relief
         val tt = MeshBuilder()
-        tt.addFrustumBox(0f, 0.33f, 0f, botW = 0.36f, botD = 0.22f, topW = 0.48f, topD = 0.26f, height = 0.66f)
-        tt.addSphere(0f, 0.62f, 0f, 0.25f, 0.11f, 0.145f, stacks = 5, slices = 10)
+        tt.addSculptedTorsoMesh(chestW = 0.50f, waistW = 0.35f, height = 0.68f, chestD = 0.29f, waistD = 0.24f, sides = 16)
         taperedTorso = tt.build()
 
-        val nhSrc = MeshBuilder()
-        nhSrc.addSculptedHeadMesh(width = 0.27f, height = 0.36f, depth = 0.29f, pointedEars = true)
+        val bt = MeshBuilder()
+        bt.addSculptedTorsoMesh(chestW = 0.72f, waistW = 0.76f, height = 0.74f, chestD = 0.48f, waistD = 0.54f, sides = 16)
+        broadTorso = bt.build()
+
+        val boot = MeshBuilder(); boot.addSculptedBootMesh(); sculptedBoot = boot.build()
+        val hand = MeshBuilder(); hand.addSculptedHandMesh(clawed = false); sculptedHand = hand.build()
+        val claw = MeshBuilder(); claw.addSculptedHandMesh(clawed = true); clawedHand = claw.build()
+
+        // Continuous multi-ring lofted organic heads built natively facing +Z (ZERO 180-deg flip or inversion!)
         val nh = MeshBuilder()
-        nh.addTransformedMesh(nhSrc.build(), 0f, 0f, 0f, rotYDeg = 180f)
+        nh.addSculptedHeadMesh(width = 0.28f, height = 0.37f, depth = 0.30f, pointedEars = true)
         nosferatuHeadMesh = nh.build()
 
-        val hhSrc = MeshBuilder()
-        hhSrc.addSculptedHeadMesh(width = 0.26f, height = 0.32f, depth = 0.27f, pointedEars = false)
         val hh = MeshBuilder()
-        hh.addTransformedMesh(hhSrc.build(), 0f, 0f, 0f, rotYDeg = 180f)
+        hh.addSculptedHeadMesh(width = 0.27f, height = 0.33f, depth = 0.28f, pointedEars = false)
         humanHeadMesh = hh.build()
 
+        // High aristocratic standing gothic cloak collar + sculpted draped billowing vampire cape
         val col = MeshBuilder()
-        col.addFrustumBox(0f, 0.10f, -0.095f, botW = 0.26f, botD = 0.045f, topW = 0.32f, topD = 0.04f, height = 0.20f, topZOffset = -0.015f)
-        col.addFrustumBox(-0.14f, 0.09f, -0.02f, botW = 0.045f, botD = 0.16f, topW = 0.04f, topD = 0.14f, height = 0.18f)
-        col.addFrustumBox(0.14f, 0.09f, -0.02f, botW = 0.045f, botD = 0.16f, topW = 0.04f, topD = 0.14f, height = 0.18f)
+        col.addFrustumBox(0f, 0.11f, -0.10f, botW = 0.28f, botD = 0.048f, topW = 0.38f, topD = 0.042f, height = 0.24f, topZOffset = -0.025f)
+        col.addFrustumBox(-0.16f, 0.095f, -0.015f, botW = 0.048f, botD = 0.18f, topW = 0.042f, topD = 0.16f, height = 0.21f)
+        col.addFrustumBox(0.16f, 0.095f, -0.015f, botW = 0.048f, botD = 0.18f, topW = 0.042f, topD = 0.16f, height = 0.21f)
         nosferatuCollar = col.build()
+
+        val cape = MeshBuilder(); cape.addSculptedCapeMesh(); sculptedCape = cape.build()
+        val toque = MeshBuilder(); toque.addSculptedToqueMesh(); sculptedToque = toque.build()
+        val cleaver = MeshBuilder(); cleaver.addSculptedCleaverBladeMesh(); sculptedCleaverBlade = cleaver.build()
+
+        // Unified sculpted Skeleton Ribcage + continuous lofted Gothic Skull (facing +Z)
+        val sRib = MeshBuilder(); sRib.addSkeletonRibcageMesh(sides = 16); skeletonRibcageMesh = sRib.build()
+        val sSku = MeshBuilder(); sSku.addSkeletonSkullMesh(sides = 18); skeletonSkullMesh = sSku.build()
 
         val bw = MeshBuilder()
         bw.addBox(0.12f, 0f, 0f, 0.24f, 0.018f, 0.14f)
         bw.addFrustumBox(0.28f, 0.015f, -0.02f, 0.16f, 0.12f, 0.04f, 0.05f, 0.018f)
         batWing = bw.build()
 
-        val fl = MeshBuilder()
-        fl.addCylinder(0f, 0f, 0f, 0.030f, 0.032f, 0.24f, 10)
-        fl.addCylinder(0f, 0.14f, 0f, 0.035f, 0.050f, 0.065f, 10)
-        handFlashlightMesh = fl.build()
+        val sh = MeshBuilder(); sh.addFloorShadowQuad(); contactShadowMesh = sh.build()
     }
 
     fun drawEnemy(enemy: EnemyEntity, timeSec: Float) {
         val baseY = ManorMap.groundElevationAt(enemy.floor, enemy.x, enemy.z)
+        val scale = characterScale(enemy.type)
+        drawCharacterContactShadow(enemy, baseY, scale)
         when (enemy.type) {
-            EnemyType.NOSFERATU -> drawNosferatu(enemy, baseY, timeSec)
-            EnemyType.OLD_ASSISTANT -> drawOldAssistant(enemy, baseY, timeSec)
+            EnemyType.NOSFERATU -> drawNosferatu(enemy, baseY, scale, timeSec)
+            EnemyType.OLD_ASSISTANT -> drawOldAssistant(enemy, baseY, scale, timeSec)
             EnemyType.SKELETON_MAIN,
             EnemyType.SKELETON_SECOND,
-            EnemyType.SKELETON_GARDEN -> drawSkeleton(enemy, baseY, timeSec)
-            EnemyType.FAT_COOK -> drawFatCook(enemy, baseY, timeSec)
-            EnemyType.MAD_SCIENTIST -> drawMadScientist(enemy, baseY, timeSec)
-            EnemyType.MINE_GIANT -> drawMineGiant(enemy, baseY, timeSec)
+            EnemyType.SKELETON_GARDEN -> drawSkeleton(enemy, baseY, scale, timeSec)
+            EnemyType.FAT_COOK -> drawFatCook(enemy, baseY, scale, timeSec)
+            EnemyType.MAD_SCIENTIST -> drawMadScientist(enemy, baseY, scale, timeSec)
+            EnemyType.MINE_GIANT -> drawMineGiant(enemy, baseY, scale, timeSec)
         }
     }
 
-    private fun applyRootTransform(e: EnemyEntity, baseY: Float, bob: Float, extraY: Float = 0f, timeSec: Float = 0f) {
+    private fun characterScale(type: EnemyType): Float = when (type) {
+        EnemyType.NOSFERATU -> 1.18f       // ~2.28m towering aristocrat
+        EnemyType.OLD_ASSISTANT -> 1.12f   // ~1.98m hunched caretaker
+        EnemyType.SKELETON_MAIN,
+        EnemyType.SKELETON_SECOND,
+        EnemyType.SKELETON_GARDEN -> 1.12f // ~2.06m tall eerie skeleton
+        EnemyType.FAT_COOK -> 1.16f        // ~2.14m broad imposing butcher
+        EnemyType.MAD_SCIENTIST -> 1.12f   // ~1.98m lanky manic scientist
+        EnemyType.MINE_GIANT -> 1.54f      // ~2.78m colossal mine horror
+    }
+
+    private fun drawCharacterContactShadow(e: EnemyEntity, baseY: Float, scale: Float) {
+        ms.loadIdentity()
+        if (e.aiState == EnemyAiState.TRANQUILIZED) {
+            val yawDeg = e.yaw * (180f / PI.toFloat())
+            ms.translate(e.x, baseY + 0.014f, e.z)
+            ms.rotateY(yawDeg)
+            ms.translate(0f, 0f, -0.35f * scale)
+            ms.scale(0.95f * scale, 1f, 1.85f * scale)
+            drawAlphaCallback(contactShadowMesh, TextureKind.CONTACT_SHADOW, ms.current(), 0.02f, 0.02f, 0.04f, 0.62f)
+        } else {
+            val spread = if (e.type == EnemyType.FAT_COOK || e.type == EnemyType.MINE_GIANT) 1.05f else 0.84f
+            ms.translate(e.x, baseY + 0.014f, e.z)
+            ms.scale(spread * scale, 1f, spread * scale)
+            drawAlphaCallback(contactShadowMesh, TextureKind.CONTACT_SHADOW, ms.current(), 0.02f, 0.02f, 0.04f, 0.66f)
+        }
+    }
+
+    private fun applyRootTransform(
+        e: EnemyEntity,
+        baseY: Float,
+        scale: Float,
+        bob: Float,
+        extraY: Float = 0f,
+        timeSec: Float = 0f
+    ) {
         val yawDeg = e.yaw * (180f / PI.toFloat())
         ms.loadIdentity()
         if (e.aiState == EnemyAiState.TRANQUILIZED) {
-            // Knocked flat onto the floor, completely incapacitated until timer expires
-            ms.translate(e.x, baseY + 0.17f, e.z)
+            // Collapsed flat onto the floor until tranquilizer wears off
+            ms.translate(e.x, baseY + 0.16f * scale, e.z)
             ms.rotateY(yawDeg)
             ms.rotateX(-88f)
+            ms.scale(scale, scale, scale)
             ms.translate(0f, -0.82f, 0f)
         } else {
-            ms.translate(e.x, baseY + bob + extraY, e.z)
+            ms.translate(e.x, baseY + (bob + extraY) * scale, e.z)
             ms.rotateY(yawDeg)
             if (e.aiState == EnemyAiState.STUNNED) {
                 ms.rotateZ(sin(timeSec * 18f) * 6f)
             }
+            ms.scale(scale, scale, scale)
         }
     }
 
     /**
-     * 1. COUNT ORLOK / NOSFERATU
-     * Seamless aristocratic silhouette, 4 distinct inspection stances (look right/left/behind, crouch-sniff,
-     * raised-claw threat scan), sudden shadow-evasion left dash pose, and tranquilized collapse pose!
+     * Computes distinct multi-variant INSPECTION head/torso/arm choreography:
+     * Variant 0: Sharp look right -> left -> glance over right shoulder
+     * Variant 1: Slow wary lean forward -> sweep left -> behind over left shoulder
+     * Variant 2: High alert chin-up sniff/listen -> rapid double check left/right
+     * Variant 3: Stalker crouch-hunch peer -> wide 180 over-shoulder sweep
      */
-    private fun drawNosferatu(e: EnemyEntity, baseY: Float, timeSec: Float) {
-        val isTranq = e.aiState == EnemyAiState.TRANQUILIZED
-        val isChasing = e.aiState == EnemyAiState.CHASE
-        val isStunned = e.aiState == EnemyAiState.STUNNED
-        val isInspecting = e.aiState == EnemyAiState.INSPECTING || e.aiState == EnemyAiState.SEARCH
-        val variant = e.inspectionVariant % 4
-
-        val stride = if (isTranq || isInspecting) 0f else sin(e.animPhase)
-        val strideCos = if (isTranq || isInspecting) 1f else cos(e.animPhase)
-        val bob = if (isTranq || isInspecting) 0f else abs(stride) * (if (isChasing) 0.055f else 0.032f)
-        val crouchDrop = if (isInspecting && variant == 2) -0.14f else 0f
-        val breath = sin(timeSec * (if (isTranq) 1.2f else 2.4f)) * 0.015f
-
-        val spineLean = when {
-            isTranq -> 0f
-            isStunned -> -16f
-            isChasing -> 10f + sin(timeSec * 8f) * 2.5f
-            isInspecting && variant == 2 -> 18f + sin(timeSec * 2.8f) * 2.5f
-            isInspecting && variant == 3 -> -5f
-            isInspecting -> 4f + sin(timeSec * 2.2f) * 2f
-            else -> 2.5f
+    private fun inspectionKinematics(
+        e: EnemyEntity,
+        timeSec: Float
+    ): InspectionPose {
+        if (e.aiState != EnemyAiState.INSPECTING) {
+            return InspectionPose(
+                headYawDeg = e.headYaw * (180f / PI.toFloat()),
+                headPitchDeg = 0f,
+                torsoYawDeg = 0f,
+                torsoLeanDeg = 0f,
+                armRaiseDeg = 0f
+            )
         }
-
-        applyRootTransform(e, baseY, bob, crouchDrop, timeSec)
-        if (!isTranq && e.dodgeFlashTimer > 0f) {
-            // Sudden shadow-evasion lean when Nosferatu sidesteps the 1st wooden dart!
-            ms.rotateZ(-18f * (e.dodgeFlashTimer / 0.55f).coerceIn(0f, 1f))
-        }
-
-        setSpecPower(0.28f)
-        val legAmp = if (isChasing) 30f else 20f
-        val inspectKnee = if (isInspecting && variant == 2) 26f else 0f
-        drawTwoSegmentLeg(-0.13f, 0.90f, stride * legAmp - inspectKnee * 0.5f, maxOf(0f, -strideCos) * 28f + inspectKnee, 0.44f, 0.44f, 0.95f, TextureKind.VAMPIRE_COAT, 0.78f, 0.78f, 0.85f)
-        drawTwoSegmentLeg(0.13f, 0.90f, -stride * legAmp - inspectKnee * 0.5f, maxOf(0f, strideCos) * 28f + inspectKnee, 0.44f, 0.44f, 0.95f, TextureKind.VAMPIRE_COAT, 0.78f, 0.78f, 0.85f)
-
-        ms.push()
-        ms.translate(0f, 0.49f, 0f)
-        ms.rotateX(spineLean * 0.35f)
-        ms.scale(1.02f, 1.04f, 0.88f)
-        drawCallback(coatSkirtFlared, TextureKind.VAMPIRE_COAT, ms.current(), 0.90f, 0.90f, 0.96f)
-        ms.pop()
-
-        ms.push()
-        ms.translate(0f, 0.88f, 0f)
-        ms.rotateX(spineLean)
-        val torsoTwist = if (isInspecting) e.headYaw * 24f else stride * (if (isChasing) 5f else 2.5f)
-        ms.rotateY(torsoTwist)
-
-        ms.push()
-        ms.scale(1f + breath, 1.04f, 1f + breath)
-        drawCallback(taperedTorso, TextureKind.VAMPIRE_COAT, ms.current(), 0.95f, 0.95f, 1.0f)
-        ms.pop()
-
-        drawLocalBox(TextureKind.CARPET_CRIMSON, 0f, 0.35f, 0.125f, 0.15f, 0.46f, 0.03f, 0.92f, 0.22f, 0.26f)
-        setSpecPower(0.65f)
-        for (btn in 0..3) {
-            drawLocalBox(TextureKind.SAFE_METAL, 0f, 0.18f + btn * 0.10f, 0.145f, 0.022f, 0.022f, 0.015f, 0.96f, 0.92f, 0.75f)
-        }
-        setSpecPower(0.26f)
-
-        ms.push()
-        ms.translate(0f, 0.65f, 0f)
-        drawCallback(nosferatuCollar, TextureKind.VAMPIRE_COAT, ms.current(), 0.88f, 0.86f, 0.94f)
-        ms.pop()
-
-        val shL: Float
-        val shR: Float
-        val elbL: Float
-        val elbR: Float
-        val rollOut: Float
-        when {
-            isTranq -> { shL = 6f; shR = -4f; elbL = -10f; elbR = -14f; rollOut = 18f }
-            e.dodgeFlashTimer > 0f -> { shL = -72f; shR = -42f; elbL = -44f; elbR = -35f; rollOut = 28f }
-            isChasing -> {
-                shL = -58f + sin(timeSec * 9f) * 10f
-                shR = -58f - sin(timeSec * 9f) * 10f
-                elbL = -38f + cos(timeSec * 9f) * 10f
-                elbR = -38f - cos(timeSec * 9f) * 10f
-                rollOut = 10f
+        val t = timeSec * 1.45f + (e.id.hashCode() and 7) * 0.4f
+        val phase = (t % 4.0f) / 4.0f
+        return when (e.inspectionVariant % 4) {
+            0 -> {
+                val hYaw = when {
+                    phase < 0.28f -> sin(phase / 0.28f * PI.toFloat() * 0.5f) * 60f
+                    phase < 0.58f -> cos((phase - 0.28f) / 0.30f * PI.toFloat()) * 60f
+                    phase < 0.84f -> -60f + ((phase - 0.58f) / 0.26f) * 145f
+                    else -> (1f - (phase - 0.84f) / 0.16f) * 85f
+                }
+                InspectionPose(hYaw, sin(t * 2f) * 6f, hYaw * 0.34f, 4f, 16f)
             }
-            isInspecting && variant == 1 -> {
-                // Raises clawed hands suspiciously while scanning left & right
-                shL = -42f + sin(timeSec * 3.0f) * 8f
-                shR = -36f - sin(timeSec * 3.0f) * 8f
-                elbL = -58f; elbR = -52f; rollOut = 16f
+            1 -> {
+                val hYaw = when {
+                    phase < 0.30f -> -sin(phase / 0.30f * PI.toFloat() * 0.5f) * 66f
+                    phase < 0.65f -> -66f - sin((phase - 0.30f) / 0.35f * PI.toFloat()) * 32f
+                    else -> -66f * (1f - (phase - 0.65f) / 0.35f)
+                }
+                InspectionPose(hYaw, 8f + sin(t * 1.6f) * 5f, hYaw * 0.38f, 10f, 22f)
             }
-            isInspecting && variant == 2 -> {
-                // Predatory crouch-sniff arms hanging forward low
-                shL = -34f; shR = -34f; elbL = -26f; elbR = -26f; rollOut = 12f
-            }
-            isInspecting && variant == 3 -> {
-                // Menacing aristocrat cloak-flare pose checking behind
-                shL = -22f; shR = -22f; elbL = -40f; elbR = -40f; rollOut = 24f
+            2 -> {
+                val hYaw = sin(t * 2.8f) * 56f
+                InspectionPose(hYaw, -10f + sin(t * 1.9f) * 7f, hYaw * 0.26f, -3f, 10f)
             }
             else -> {
-                shL = -10f + stride * 16f
-                shR = -10f - stride * 16f
-                elbL = -24f; elbR = -24f; rollOut = 7f
+                val hYaw = sin(t * 1.3f) * 80f
+                InspectionPose(hYaw, 10f, hYaw * 0.42f, 12f, 26f)
             }
         }
-        drawNosferatuClawedArm(-0.26f, 0.61f, shL, elbL, -rollOut)
-        drawNosferatuClawedArm(0.26f, 0.61f, shR, elbR, rollOut)
+    }
 
+    private data class InspectionPose(
+        val headYawDeg: Float,
+        val headPitchDeg: Float,
+        val torsoYawDeg: Float,
+        val torsoLeanDeg: Float,
+        val armRaiseDeg: Float
+    )
+
+    // =========================================================================
+    // 1. NOSFERATU — Towering 2.28m Aristocratic Vampire (Count Orlok silhouette)
+    // =========================================================================
+    private fun drawNosferatu(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float) {
+        val asleep = e.aiState == EnemyAiState.TRANQUILIZED
+        val chasing = e.aiState == EnemyAiState.CHASE
+        val attacking = e.aiState == EnemyAiState.DETECTED
+        val speedNorm = if (asleep) 0f else if (chasing) 1f else if (e.aiState == EnemyAiState.PATROL || e.aiState == EnemyAiState.INVESTIGATE || e.aiState == EnemyAiState.SEARCH) 0.58f else 0f
+        val stride = sin(e.animPhase) * (if (chasing) 32f else 18f) * speedNorm
+        val bob = if (asleep) 0f else abs(sin(e.animPhase)) * 0.042f * speedNorm
+        val insp = inspectionKinematics(e, timeSec)
+        val dashTilt = (e.dodgeFlashTimer / 0.45f).coerceIn(0f, 1f) * 24f
+
+        applyRootTransform(e, baseY, scale, bob, timeSec = timeSec)
+        if (!asleep && dashTilt > 0.1f) {
+            ms.rotateZ(dashTilt)
+        }
+        setSpecPower(0.32f)
+
+        // Long dark wool legs + realistic gothic leather boots
+        val lHip = if (asleep) 6f else stride
+        val rHip = if (asleep) -4f else -stride
+        val lKnee = if (asleep) 10f else (-stride).coerceAtLeast(0f) * 0.72f
+        val rKnee = if (asleep) 8f else stride.coerceAtLeast(0f) * 0.72f
+        drawTwoSegmentLeg(-0.12f, 0.90f, lHip, lKnee, 0.44f, 0.41f, 0.88f, TextureKind.VAMPIRE_COAT, 0.78f, 0.78f, 0.86f)
+        drawTwoSegmentLeg(0.12f, 0.90f, rHip, rKnee, 0.44f, 0.41f, 0.88f, TextureKind.VAMPIRE_COAT, 0.78f, 0.78f, 0.86f)
+
+        // Continuous pelvis bridge + flared Victorian coat skirt (zero waist seam when leaning!)
+        drawLocalSphere(TextureKind.VAMPIRE_COAT, 0f, 0.88f, 0f, 0.40f, 0.22f, 0.28f, 0.86f, 0.86f, 0.94f)
         ms.push()
-        ms.translate(0f, 0.68f, 0.02f)
-        ms.rotateX(-spineLean * 0.55f)
-        val headDeg = if (isTranq) 10f else (e.headYaw * (180f / PI.toFloat())).coerceIn(-68f, 68f) +
-            (if (!isInspecting) sin(timeSec * 1.4f) * 4f else 0f)
-        ms.rotateY(headDeg)
-        if (isInspecting && variant == 2) ms.rotateZ(sin(timeSec * 2.5f) * 9f)
-        setSpecPower(0.18f)
-        drawLocalCyl(TextureKind.VAMPIRE_SKIN, 0f, 0.04f, 0f, 0.09f, 0.12f, 0.09f, 0.96f, 0.98f, 0.92f)
-        ms.translate(0f, 0.06f, 0.01f)
-        drawCallback(nosferatuHeadMesh, TextureKind.VAMPIRE_SKIN, ms.current(), 1.0f, 1.02f, 0.96f)
-        drawLocalBox(TextureKind.VAMPIRE_COAT, -0.052f, 0.175f, 0.128f, 0.058f, 0.042f, 0.028f, 0.18f, 0.16f, 0.22f)
-        drawLocalBox(TextureKind.VAMPIRE_COAT, 0.052f, 0.175f, 0.128f, 0.058f, 0.042f, 0.028f, 0.18f, 0.16f, 0.22f)
-        if (!isTranq) {
-            setUnlit(true)
-            drawLocalBox(TextureKind.EYE_CRIMSON, -0.052f, 0.175f, 0.144f, 0.028f, 0.022f, 0.016f, 1.0f, 0.16f, 0.16f)
-            drawLocalBox(TextureKind.EYE_CRIMSON, 0.052f, 0.175f, 0.144f, 0.028f, 0.022f, 0.016f, 1.0f, 0.16f, 0.16f)
-            setUnlit(false)
-        }
-        val mouthOpen = when {
-            isChasing || e.dodgeFlashTimer > 0f -> 0.056f
-            isInspecting && variant == 3 -> 0.046f
-            else -> 0.036f
-        }
-        drawLocalBox(TextureKind.VAMPIRE_COAT, 0f, 0.072f, 0.125f, 0.088f, mouthOpen, 0.025f, 0.14f, 0.03f, 0.04f)
-        drawLocalBox(TextureKind.BONE, -0.024f, 0.076f, 0.140f, 0.014f, 0.038f, 0.014f, 1.0f, 1.0f, 0.96f)
-        drawLocalBox(TextureKind.BONE, 0.024f, 0.076f, 0.140f, 0.014f, 0.038f, 0.014f, 1.0f, 1.0f, 0.96f)
+        ms.translate(0f, 0.56f, 0f)
+        ms.scale(0.98f, 0.98f, 0.84f)
+        drawCallback(coatSkirtFlared, TextureKind.VAMPIRE_COAT, ms.current(), 0.88f, 0.88f, 0.96f)
         ms.pop()
 
+        // Smooth anatomically sculpted upper torso (broad rounded shoulders, tapered waist, live breathing + spine twist)
+        val breath = if (asleep) 0f else sin(timeSec * 2.4f + e.x) * 0.026f
+        ms.push()
+        ms.translate(0f, 0.88f + breath * 0.22f, 0f)
+        val torsoLean = if (asleep) 0f else (if (chasing) 14f else 5f) + insp.torsoLeanDeg
+        ms.rotateX(torsoLean)
+        ms.rotateY(if (asleep) 0f else insp.torsoYawDeg - stride * 0.28f)
+        ms.rotateZ(if (asleep) 0f else sin(e.animPhase) * 2.6f * speedNorm)
+
+        // Sculpted main frock coat chest & sloped trapezius + draped nocturnal shoulder mantle
+        ms.push()
+        ms.scale(1.06f + breath * 0.45f, 1.02f + breath * 0.35f, 1.02f + breath * 0.6f)
+        drawCallback(taperedTorso, TextureKind.VAMPIRE_COAT, ms.current(), 0.90f, 0.90f, 0.98f)
+        ms.pop()
+        drawLocalSphere(TextureKind.VAMPIRE_COAT, 0f, 0.57f, -0.02f, 0.54f, 0.22f, 0.30f, 0.82f, 0.82f, 0.90f)
+        // Draped sculpted billowing vampire cape anchored at shoulders with dynamic speed/dash flow
+        ms.push()
+        ms.translate(0f, 0.58f, -0.10f)
+        val capeBillow = if (asleep) -3f else (-6f - speedNorm * 16f - dashTilt * 0.45f + sin(timeSec * 5.8f + e.animPhase) * (2.5f + speedNorm * 4.5f))
+        ms.rotateX(capeBillow)
+        ms.scale(1.06f, 1.04f, 1.0f)
+        drawCallback(sculptedCape, TextureKind.VAMPIRE_COAT, ms.current(), 0.72f, 0.72f, 0.82f)
+        ms.pop()
+
+        // Tailored Victorian coat lapels, inner crimson-black waistcoat & antique brass buttons
+        drawLocalBox(TextureKind.VAMPIRE_HAIR, 0f, 0.34f, 0.132f, 0.11f, 0.46f, 0.03f, 0.38f, 0.08f, 0.12f)
+        drawLocalBox(TextureKind.VAMPIRE_COAT, -0.09f, 0.42f, 0.138f, 0.075f, 0.32f, 0.025f, 0.82f, 0.82f, 0.90f)
+        drawLocalBox(TextureKind.VAMPIRE_COAT, 0.09f, 0.42f, 0.138f, 0.075f, 0.32f, 0.025f, 0.82f, 0.82f, 0.90f)
+        drawLocalBox(TextureKind.DARK_WOOD, 0f, 0.06f, 0f, 0.36f, 0.065f, 0.24f, 0.42f, 0.34f, 0.30f)
+        setSpecPower(0.85f)
+        drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.06f, 0.124f, 0.065f, 0.052f, 0.025f, 0.88f, 0.78f, 0.50f)
+        for (row in 0..2) {
+            val by = 0.22f + row * 0.12f
+            drawLocalSphere(TextureKind.GOLD_BRASS, -0.055f, by, 0.145f, 0.022f, 0.022f, 0.018f, 0.86f, 0.76f, 0.50f)
+            drawLocalSphere(TextureKind.GOLD_BRASS, 0.055f, by, 0.145f, 0.022f, 0.022f, 0.018f, 0.86f, 0.76f, 0.50f)
+        }
+        setSpecPower(0.32f)
+
+        // Regal high flared collar hugging the neck seamlessly
+        ms.push()
+        ms.translate(0f, 0.60f, -0.01f)
+        drawCallback(nosferatuCollar, TextureKind.VAMPIRE_COAT, ms.current(), 0.84f, 0.84f, 0.94f)
+        ms.pop()
+
+        // Anatomically deeply-seated arms with large overlapping deltoid shoulder caps (ZERO separation at any angle!)
+        val armLBase = if (asleep) 12f else if (attacking) -82f else if (chasing) -62f + sin(timeSec * 8f) * 14f else -14f - stride * 0.65f - insp.armRaiseDeg
+        val armRBase = if (asleep) -8f else if (attacking) -82f else if (chasing) -60f - sin(timeSec * 8f) * 14f else -14f + stride * 0.65f - insp.armRaiseDeg * 0.5f
+        val elbowBend = if (asleep) -16f else if (attacking) -26f else if (chasing) -32f else -46f - insp.armRaiseDeg * 0.3f
+
+        for (side in -1..1 step 2) {
+            val isLeft = side < 0
+            drawAnatomicalArm(
+                shX = side * 0.215f,
+                shY = 0.555f,
+                shZ = 0.0f,
+                shPitch = if (isLeft) armLBase else armRBase,
+                shRollOut = side * (if (chasing) 14f else if (attacking) 22f else 7f),
+                elbowPitch = elbowBend,
+                upperLen = 0.35f,
+                foreLen = 0.34f,
+                thick = 0.88f,
+                shoulderRadius = 0.105f,
+                sleeveTex = TextureKind.VAMPIRE_COAT,
+                handTex = TextureKind.VAMPIRE_SKIN,
+                sleeveR = 0.88f, sleeveG = 0.88f, sleeveB = 0.96f,
+                handR = 0.92f, handG = 0.94f, handB = 0.88f,
+                useClaws = true,
+                cuffTex = TextureKind.VAMPIRE_HAIR
+            )
+        }
+
+        // Deeply seated pale cadaverous neck & sculpted organic Count Orlok head (zero neck gap!)
+        drawLocalCyl(TextureKind.VAMPIRE_SKIN, 0f, 0.70f, 0.01f, 0.125f, 0.24f, 0.125f, 0.88f, 0.90f, 0.85f)
+        ms.push()
+        ms.translate(0f, 0.73f, 0.018f)
+        ms.rotateY(if (asleep) 16f else insp.headYawDeg)
+        ms.rotateX(if (asleep) 12f else (if (chasing) -6f else 3f) + insp.headPitchDeg)
+
+        drawCallback(nosferatuHeadMesh, TextureKind.VAMPIRE_SKIN, ms.current(), 0.94f, 0.96f, 0.90f)
+
+        // Deep blackened skeletal eye hollows + sinister narrow crimson glints
+        drawLocalSphere(TextureKind.VAMPIRE_HAIR, -0.056f, 0.188f, 0.114f, 0.078f, 0.058f, 0.048f, 0.16f, 0.14f, 0.18f)
+        drawLocalSphere(TextureKind.VAMPIRE_HAIR, 0.056f, 0.188f, 0.114f, 0.078f, 0.058f, 0.048f, 0.16f, 0.14f, 0.18f)
+        if (!asleep) {
+            setUnlit(true)
+            drawLocalSphere(TextureKind.EYE_CRIMSON, -0.056f, 0.188f, 0.138f, 0.026f, 0.022f, 0.018f, 1.0f, 0.82f, 0.82f)
+            drawLocalSphere(TextureKind.EYE_CRIMSON, 0.056f, 0.188f, 0.138f, 0.026f, 0.022f, 0.018f, 1.0f, 0.82f, 0.82f)
+            setUnlit(false)
+        }
+        // Snarling animated mouth cavity & twin razor-sharp fangs (roars open during chase/attack!)
+        val snarlPulse = if (attacking || chasing) abs(sin(timeSec * 9.5f)) * 0.024f else 0f
+        val mouthOpen = if (attacking) 0.062f + snarlPulse else if (chasing) 0.044f + snarlPulse else 0.018f
+        drawLocalBox(TextureKind.VAMPIRE_HAIR, 0f, 0.088f - mouthOpen * 0.15f, 0.125f, 0.108f, mouthOpen, 0.032f, 0.24f, 0.04f, 0.06f)
+        drawLocalCyl(TextureKind.BONE, -0.027f, 0.092f, 0.135f, 0.012f, 0.038f, 0.012f, 1.0f, 0.98f, 0.94f)
+        drawLocalCyl(TextureKind.BONE, 0.027f, 0.092f, 0.135f, 0.012f, 0.038f, 0.012f, 1.0f, 0.98f, 0.94f)
+        ms.pop() // head
+        ms.pop() // torso
+    }
+
+    // =========================================================================
+    // 2. OLD ASSISTANT — 1.98m Hunched Caretaker with Victorian Coat & Brass Lantern
+    // =========================================================================
+    private fun drawOldAssistant(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float) {
+        val asleep = e.aiState == EnemyAiState.TRANQUILIZED
+        val chasing = e.aiState == EnemyAiState.CHASE
+        val speedNorm = if (asleep) 0f else if (chasing) 1f else if (e.aiState == EnemyAiState.PATROL || e.aiState == EnemyAiState.INVESTIGATE || e.aiState == EnemyAiState.SEARCH) 0.58f else 0f
+        val stride = sin(e.animPhase) * (if (chasing) 26f else 15f) * speedNorm
+        val bob = if (asleep) 0f else abs(sin(e.animPhase)) * 0.036f * speedNorm
+        val insp = inspectionKinematics(e, timeSec)
+
+        applyRootTransform(e, baseY, scale, bob, timeSec = timeSec)
+        setSpecPower(0.24f)
+
+        drawTwoSegmentLeg(-0.115f, 0.84f, if (asleep) 5f else stride, if (asleep) 8f else (-stride).coerceAtLeast(0f) * 0.65f, 0.41f, 0.39f, 0.85f, TextureKind.SERVANT_GARB, 0.72f, 0.68f, 0.65f)
+        drawTwoSegmentLeg(0.115f, 0.84f, if (asleep) -5f else -stride, if (asleep) 6f else stride.coerceAtLeast(0f) * 0.65f, 0.41f, 0.39f, 0.85f, TextureKind.SERVANT_GARB, 0.72f, 0.68f, 0.65f)
+
+        // Continuous pelvis bridge + tailored long caretaker coat skirt
+        drawLocalSphere(TextureKind.SERVANT_GARB, 0f, 0.83f, 0f, 0.38f, 0.20f, 0.26f, 0.84f, 0.80f, 0.74f)
+        ms.push()
+        ms.translate(0f, 0.54f, 0f)
+        ms.scale(0.90f, 0.76f, 0.78f)
+        drawCallback(coatSkirtFlared, TextureKind.SERVANT_GARB, ms.current(), 0.84f, 0.80f, 0.74f)
+        ms.pop()
+
+        val breathA = if (asleep) 0f else sin(timeSec * 2.2f + e.z) * 0.022f
+        ms.push()
+        ms.translate(0f, 0.83f + breathA * 0.2f, 0f)
+        ms.rotateX(if (asleep) 0f else (if (chasing) 24f else 16f) + insp.torsoLeanDeg * 0.65f)
+        ms.rotateY(if (asleep) 0f else insp.torsoYawDeg - stride * 0.26f)
+        ms.rotateZ(if (asleep) 0f else sin(e.animPhase) * 2.4f * speedNorm)
+
+        // Hunched sculpted caretaker torso + shawl collar + buttoned waistcoat
+        ms.push()
+        ms.scale(0.98f + breathA * 0.4f, 0.96f + breathA * 0.3f, 1.02f + breathA * 0.5f)
+        drawCallback(taperedTorso, TextureKind.SERVANT_GARB, ms.current(), 0.88f, 0.84f, 0.78f)
+        ms.pop()
+        // Hunched elderly upper-back shoulder mantle
+        drawLocalSphere(TextureKind.SERVANT_GARB, 0f, 0.54f, -0.05f, 0.50f, 0.26f, 0.30f, 0.76f, 0.72f, 0.68f)
+        // White linen cravat & buttoned waistcoat front
+        drawLocalBox(TextureKind.FABRIC_LINEN, 0f, 0.54f, 0.125f, 0.10f, 0.14f, 0.03f, 0.86f, 0.84f, 0.78f)
+        drawLocalBox(TextureKind.DARK_WOOD, 0f, 0.08f, 0f, 0.35f, 0.06f, 0.23f, 0.40f, 0.30f, 0.22f)
+
+        // Left arm seated deeply INSIDE sculpted shoulder (shX = -0.205f)
+        drawAnatomicalArm(
+            shX = -0.205f, shY = 0.53f, shZ = 0.01f,
+            shPitch = if (asleep) 10f else -stride * 0.75f - insp.armRaiseDeg * 0.4f,
+            shRollOut = -8f,
+            elbowPitch = if (asleep) -15f else -28f,
+            upperLen = 0.32f, foreLen = 0.30f, thick = 0.85f, shoulderRadius = 0.098f,
+            sleeveTex = TextureKind.SERVANT_GARB, handTex = TextureKind.SERVANT_SKIN,
+            sleeveR = 0.86f, sleeveG = 0.82f, sleeveB = 0.78f,
+            handR = 0.90f, handG = 0.82f, handB = 0.74f
+        )
+
+        // Right arm seated deeply INSIDE shoulder (shX = +0.205f) holding rusted brass cage oil lantern
+        ms.push()
+        ms.translate(0.205f, 0.53f, 0.01f)
+        drawLocalSphere(TextureKind.SERVANT_GARB, 0f, 0f, 0f, 0.195f, 0.195f, 0.185f, 0.86f, 0.82f, 0.78f)
+        val lanPitch = if (asleep) 14f else if (e.aiState == EnemyAiState.INSPECTING) -68f + sin(timeSec * 2.4f) * 8f else if (chasing) -60f else -50f
+        ms.rotateX(lanPitch)
+        ms.rotateZ(7f)
+        ms.push()
+        ms.scale(0.85f, 0.32f, 0.85f)
+        drawCallback(anchoredLimb, TextureKind.SERVANT_GARB, ms.current(), 0.86f, 0.82f, 0.78f)
+        ms.pop()
+        ms.translate(0f, -0.32f, 0f)
+        drawLocalSphere(TextureKind.SERVANT_GARB, 0f, 0f, 0f, 0.148f, 0.148f, 0.148f, 0.84f, 0.80f, 0.76f)
+        ms.rotateX(if (asleep) -12f else -42f)
+        ms.push()
+        ms.scale(0.76f, 0.30f, 0.76f)
+        drawCallback(anchoredLimb, TextureKind.SERVANT_GARB, ms.current(), 0.84f, 0.80f, 0.76f)
+        ms.pop()
+        ms.push()
+        ms.translate(0f, -0.30f, 0f)
+        drawCallback(sculptedHand, TextureKind.SERVANT_SKIN, ms.current(), 0.90f, 0.82f, 0.74f)
+        ms.pop()
+        // Detailed Brass Oil Lantern with realistic pendulum inertia swing
+        ms.translate(0f, -0.37f, 0.04f)
+        val lanPendulum = if (asleep) 0f else sin(e.animPhase) * 14f * speedNorm + sin(timeSec * 2.2f) * 3.5f
+        ms.rotateX(-lanPitch + 42f + lanPendulum)
+        ms.rotateZ(if (asleep) 0f else cos(e.animPhase) * 7f * speedNorm)
+        setSpecPower(0.85f)
+        drawLocalCyl(TextureKind.GOLD_BRASS, 0f, 0.05f, 0f, 0.055f, 0.06f, 0.055f, 0.88f, 0.74f, 0.40f)
+        drawLocalCyl(TextureKind.RUSTED_IRON, 0f, -0.02f, 0f, 0.145f, 0.045f, 0.145f, 0.68f, 0.64f, 0.62f)
+        drawLocalCyl(TextureKind.RUSTED_IRON, 0f, -0.22f, 0f, 0.135f, 0.045f, 0.135f, 0.68f, 0.64f, 0.62f)
+        drawLocalCyl(TextureKind.RUSTED_IRON, -0.062f, -0.12f, 0f, 0.015f, 0.18f, 0.015f, 0.52f, 0.48f, 0.46f)
+        drawLocalCyl(TextureKind.RUSTED_IRON, 0.062f, -0.12f, 0f, 0.015f, 0.18f, 0.015f, 0.52f, 0.48f, 0.46f)
+        setSpecPower(0.24f)
+        setUnlit(true)
+        val glow = if (asleep) 0.35f else 0.90f + sin(timeSec * 12f) * 0.10f
+        drawLocalCyl(TextureKind.EYE_AMBER, 0f, -0.12f, 0f, 0.095f, 0.16f, 0.095f, 1.0f * glow, 0.82f * glow, 0.35f * glow)
+        setUnlit(false)
+        ms.pop() // lantern arm
+
+        // Deeply seated neck & aged gaunt horror caretaker head
+        drawLocalCyl(TextureKind.SERVANT_SKIN, 0f, 0.63f, 0.025f, 0.120f, 0.22f, 0.120f, 0.86f, 0.78f, 0.70f)
+        ms.push()
+        ms.translate(0f, 0.66f, 0.042f)
+        ms.rotateY(if (asleep) -18f else insp.headYawDeg)
+        ms.rotateX(if (asleep) 10f else -10f + insp.headPitchDeg)
+        drawCallback(humanHeadMesh, TextureKind.SERVANT_SKIN, ms.current(), 0.92f, 0.86f, 0.80f)
+        // Thinning silver hair wreath + furrowed brows + sunken eye hollows + pale cataract eyes
+        drawLocalSphere(TextureKind.SERVANT_HAIR, 0f, 0.21f, -0.055f, 0.25f, 0.17f, 0.21f, 0.86f, 0.86f, 0.90f)
+        drawLocalSphere(TextureKind.SERVANT_HAIR, -0.125f, 0.17f, -0.01f, 0.06f, 0.11f, 0.14f, 0.84f, 0.84f, 0.88f)
+        drawLocalSphere(TextureKind.SERVANT_HAIR, 0.125f, 0.17f, -0.01f, 0.06f, 0.11f, 0.14f, 0.84f, 0.84f, 0.88f)
+        drawLocalBox(TextureKind.SERVANT_HAIR, -0.052f, 0.195f, 0.132f, 0.065f, 0.022f, 0.025f, 0.86f, 0.86f, 0.90f)
+        drawLocalBox(TextureKind.SERVANT_HAIR, 0.052f, 0.195f, 0.132f, 0.065f, 0.022f, 0.025f, 0.86f, 0.86f, 0.90f)
+        drawLocalBox(TextureKind.SERVANT_HAIR, 0f, 0.095f, 0.136f, 0.10f, 0.026f, 0.028f, 0.82f, 0.82f, 0.86f)
+        drawLocalSphere(TextureKind.VAMPIRE_HAIR, -0.052f, 0.168f, 0.116f, 0.064f, 0.048f, 0.042f, 0.18f, 0.16f, 0.18f)
+        drawLocalSphere(TextureKind.VAMPIRE_HAIR, 0.052f, 0.168f, 0.116f, 0.064f, 0.048f, 0.042f, 0.18f, 0.16f, 0.18f)
+        if (!asleep) {
+            setUnlit(true)
+            drawLocalSphere(TextureKind.EYE_AMBER, -0.052f, 0.168f, 0.132f, 0.022f, 0.020f, 0.016f, 0.95f, 0.90f, 0.72f)
+            drawLocalSphere(TextureKind.EYE_AMBER, 0.052f, 0.168f, 0.132f, 0.022f, 0.020f, 0.016f, 0.95f, 0.90f, 0.72f)
+            setUnlit(false)
+        }
+        ms.pop() // head
+        ms.pop() // torso
+    }
+
+    // =========================================================================
+    // 3. SKELETONS (3 Variants) — 2.06m Anatomically Articulated Bone Guardians
+    // =========================================================================
+    private fun drawSkeleton(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float) {
+        val asleep = e.aiState == EnemyAiState.TRANQUILIZED
+        val chasing = e.aiState == EnemyAiState.CHASE
+        val speedNorm = if (asleep) 0f else if (chasing) 1f else if (e.aiState == EnemyAiState.PATROL || e.aiState == EnemyAiState.INVESTIGATE || e.aiState == EnemyAiState.SEARCH) 0.62f else 0f
+        val stride = sin(e.animPhase) * (if (chasing) 30f else 18f) * speedNorm
+        val rattle = if (asleep) 0f else sin(timeSec * 16f + e.x) * (if (chasing) 4.2f else 1.4f)
+        val bob = if (asleep) 0f else abs(sin(e.animPhase)) * 0.038f * speedNorm
+        val insp = inspectionKinematics(e, timeSec)
+        val isRoyal = e.type == EnemyType.SKELETON_SECOND
+        val isGarden = e.type == EnemyType.SKELETON_GARDEN
+
+        val br = if (isGarden) 0.82f else if (isRoyal) 1.0f else 0.95f
+        val bg = if (isGarden) 0.90f else if (isRoyal) 0.94f else 0.92f
+        val bb = if (isGarden) 0.78f else if (isRoyal) 0.80f else 0.85f
+
+        applyRootTransform(e, baseY, scale, bob, timeSec = timeSec)
+        setSpecPower(0.45f)
+
+        // Bony femur & tibia legs with spherical hip/knee/ankle condyles
+        drawSkeletonLeg(-0.115f, 0.88f, if (asleep) 8f else stride, if (asleep) 12f else (-stride).coerceAtLeast(0f) * 0.7f, br, bg, bb)
+        drawSkeletonLeg(0.115f, 0.88f, if (asleep) -6f else -stride, if (asleep) 10f else stride.coerceAtLeast(0f) * 0.7f, br, bg, bb)
+
+        // Continuous Sculpted Pelvic Iliac Girdle + tattered crypt loin shroud (zero hip gaps!)
+        drawLocalSphere(TextureKind.BONE, 0f, 0.88f, 0f, 0.34f, 0.18f, 0.22f, br * 0.94f, bg * 0.94f, bb * 0.94f)
+        drawLocalSphere(TextureKind.BONE, -0.115f, 0.87f, 0.01f, 0.13f, 0.14f, 0.14f, br, bg, bb)
+        drawLocalSphere(TextureKind.BONE, 0.115f, 0.87f, 0.01f, 0.13f, 0.14f, 0.14f, br, bg, bb)
+        ms.push()
+        ms.translate(0f, 0.64f, 0f)
+        ms.scale(0.66f, 0.56f, 0.58f)
+        drawCallback(coatSkirtFlared, TextureKind.VAMPIRE_COAT, ms.current(), 0.42f, 0.40f, 0.44f)
+        ms.pop()
+
+        // Unified Sculpted Ribcage & Spine (SINGLE continuous mesh with spine counter-twist!)
+        ms.push()
+        ms.translate(0f, 0.88f, 0f)
+        ms.rotateX(if (asleep) 0f else (if (chasing) 16f else 6f) + insp.torsoLeanDeg)
+        ms.rotateY(if (asleep) 0f else insp.torsoYawDeg - stride * 0.30f)
+        ms.rotateZ(rattle * 0.5f)
+
+        drawCallback(skeletonRibcageMesh, TextureKind.BONE, ms.current(), br, bg, bb)
+        // Tattered crypt burial shoulder mantle wrapping seamlessly around upper torso & sockets
+        drawLocalSphere(TextureKind.VAMPIRE_COAT, 0f, 0.57f, -0.025f, 0.48f, 0.19f, 0.27f, 0.38f, 0.36f, 0.42f)
+
+        val reach = if (asleep) 10f else if (chasing) -78f + sin(timeSec * 9f) * 14f else -18f - insp.armRaiseDeg
+        for (side in -1..1 step 2) {
+            ms.push()
+            ms.translate(side * 0.205f, 0.585f, 0.008f)
+            // Rounded humeral shoulder head fused directly inside clavicle socket
+            drawLocalSphere(TextureKind.BONE, 0f, 0f, 0f, 0.125f, 0.125f, 0.125f, br, bg, bb)
+            ms.rotateX(reach + side * stride * 0.48f)
+            ms.rotateZ(side * 6f)
+            ms.push()
+            ms.scale(0.58f, 0.34f, 0.58f)
+            drawCallback(anchoredLimb, TextureKind.BONE, ms.current(), br, bg, bb)
+            ms.pop()
+            ms.translate(0f, -0.34f, 0f)
+            drawLocalSphere(TextureKind.BONE, 0f, 0f, 0f, 0.095f, 0.095f, 0.095f, br, bg, bb)
+            ms.rotateX(if (asleep) -10f else -36f)
+            ms.push()
+            ms.scale(0.50f, 0.32f, 0.50f)
+            drawCallback(anchoredLimb, TextureKind.BONE, ms.current(), br, bg, bb)
+            ms.pop()
+            ms.push()
+            ms.translate(0f, -0.32f, 0f)
+            ms.scale(if (side < 0) -0.92f else 0.92f, 0.96f, 0.78f)
+            drawCallback(clawedHand, TextureKind.BONE, ms.current(), br, bg, bb)
+            ms.pop()
+            ms.pop()
+        }
+
+        // Unified Sculpted Continuous Gothic Skull facing +Z with animated jaw chatter!
+        ms.push()
+        ms.translate(0f, 0.65f, 0.01f)
+        ms.rotateY(if (asleep) 20f else insp.headYawDeg)
+        ms.rotateX(if (asleep) 14f else insp.headPitchDeg)
+        ms.rotateZ(rattle)
+        drawCallback(skeletonSkullMesh, TextureKind.BONE, ms.current(), br, bg, bb)
+        // Hollow nasal cavity & chattering grimacing teeth slit embedded directly into skull mesh
+        val jawChatter = if (!asleep && (chasing || e.aiState == EnemyAiState.INVESTIGATE)) abs(sin(timeSec * 16f)) * 0.024f else 0f
+        drawLocalSphere(TextureKind.VAMPIRE_HAIR, 0f, 0.115f, 0.132f, 0.036f, 0.044f, 0.024f, 0.06f, 0.06f, 0.08f)
+        drawLocalBox(TextureKind.VAMPIRE_HAIR, 0f, 0.065f - jawChatter * 0.3f, 0.128f, 0.105f, 0.022f + jawChatter, 0.024f, 0.06f, 0.06f, 0.08f)
+        // Deep blackened hollow eye orbits + tiny haunting glowing sparks
+        drawLocalSphere(TextureKind.VAMPIRE_HAIR, -0.056f, 0.175f, 0.114f, 0.072f, 0.062f, 0.048f, 0.05f, 0.05f, 0.07f)
+        drawLocalSphere(TextureKind.VAMPIRE_HAIR, 0.056f, 0.175f, 0.114f, 0.072f, 0.062f, 0.048f, 0.05f, 0.05f, 0.07f)
+        if (!asleep) {
+            setUnlit(true)
+            val eyeTex = if (isRoyal) TextureKind.EYE_CRIMSON else TextureKind.EYE_AMBER
+            drawLocalSphere(eyeTex, -0.056f, 0.175f, 0.136f, 0.020f, 0.020f, 0.018f, 1.0f, 0.82f, 0.40f)
+            drawLocalSphere(eyeTex, 0.056f, 0.175f, 0.136f, 0.020f, 0.020f, 0.018f, 1.0f, 0.82f, 0.40f)
+            setUnlit(false)
+        }
+        if (isRoyal) {
+            setSpecPower(0.90f)
+            drawLocalCyl(TextureKind.GOLD_BRASS, 0f, 0.315f, -0.01f, 0.22f, 0.075f, 0.22f, 1.0f, 0.88f, 0.38f)
+            for (pt in 0..3) {
+                val a = pt * PI.toFloat() * 0.5f
+                drawLocalBox(TextureKind.GOLD_BRASS, cos(a) * 0.095f, 0.365f, -0.01f + sin(a) * 0.095f, 0.032f, 0.055f, 0.032f, 1.0f, 0.90f, 0.42f)
+            }
+            setSpecPower(0.45f)
+        }
+        ms.pop() // skull
+        ms.pop() // spine
+    }
+
+    private fun drawSkeletonLeg(hipX: Float, hipY: Float, hipPitch: Float, kneeFlex: Float, br: Float, bg: Float, bb: Float) {
+        ms.push()
+        ms.translate(hipX, hipY, 0f)
+        drawLocalSphere(TextureKind.BONE, 0f, 0f, 0f, 0.115f, 0.115f, 0.115f, br, bg, bb)
+        ms.rotateX(hipPitch)
+        ms.push()
+        ms.scale(0.60f, 0.44f, 0.60f)
+        drawCallback(anchoredLimb, TextureKind.BONE, ms.current(), br, bg, bb)
+        ms.pop()
+        ms.translate(0f, -0.44f, 0f)
+        drawLocalSphere(TextureKind.BONE, 0f, 0f, 0f, 0.102f, 0.102f, 0.102f, br, bg, bb)
+        ms.rotateX(kneeFlex)
+        ms.push()
+        ms.scale(0.52f, 0.42f, 0.52f)
+        drawCallback(anchoredLimb, TextureKind.BONE, ms.current(), br, bg, bb)
+        ms.pop()
+        ms.push()
+        ms.translate(0f, -0.42f + 0.042f, 0f)
+        ms.scale(0.84f, 0.90f, 0.92f)
+        drawCallback(sculptedBoot, TextureKind.BONE, ms.current(), br * 0.88f, bg * 0.88f, bb * 0.88f)
+        ms.pop()
         ms.pop()
     }
 
-    private fun drawNosferatuClawedArm(ox: Float, oy: Float, shoulderPitch: Float, elbowPitch: Float, rollDeg: Float) {
+    // =========================================================================
+    // 4. FAT COOK — 2.14m Broad Butcher with Apron, Pleated Toque & Steel Cleaver
+    // =========================================================================
+    private fun drawFatCook(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float) {
+        val asleep = e.aiState == EnemyAiState.TRANQUILIZED
+        val chasing = e.aiState == EnemyAiState.CHASE
+        val working = e.aiState == EnemyAiState.PASSIVE_WORK
+        val speedNorm = if (asleep || working) 0f else if (chasing) 1f else if (e.aiState == EnemyAiState.PATROL || e.aiState == EnemyAiState.INVESTIGATE || e.aiState == EnemyAiState.SEARCH) 0.55f else 0f
+        val stride = sin(e.animPhase) * (if (chasing) 24f else 14f) * speedNorm
+        val waddle = if (asleep) 0f else sin(e.animPhase) * 5.2f * speedNorm
+        val bob = if (asleep) 0f else abs(sin(e.animPhase)) * 0.034f * speedNorm
+        val insp = inspectionKinematics(e, timeSec)
+        val chopCycle = sin(timeSec * 7.6f)
+        val chopDown = chopCycle.coerceAtLeast(0f)
+
+        applyRootTransform(e, baseY, scale, bob, timeSec = timeSec)
+        setSpecPower(0.24f)
+
+        // Heavy sturdy butcher legs & thick leather boots
+        drawTwoSegmentLeg(-0.18f, 0.78f, if (asleep) 5f else stride, if (asleep) 8f else (-stride).coerceAtLeast(0f) * 0.55f, 0.38f, 0.36f, 1.32f, TextureKind.SERVANT_GARB, 0.42f, 0.40f, 0.44f)
+        drawTwoSegmentLeg(0.18f, 0.78f, if (asleep) -5f else -stride, if (asleep) 6f else stride.coerceAtLeast(0f) * 0.55f, 0.38f, 0.36f, 1.32f, TextureKind.SERVANT_GARB, 0.42f, 0.40f, 0.44f)
+
+        // Continuous broad pelvis bridge so hips fuse seamlessly into heavy butcher torso
+        drawLocalSphere(TextureKind.SERVANT_GARB, 0f, 0.78f, 0f, 0.68f, 0.28f, 0.48f, 0.42f, 0.40f, 0.44f)
+
+        val breathCook = if (asleep) 0f else sin(timeSec * 2.8f + e.x) * 0.028f
         ms.push()
-        ms.translate(ox, oy, 0f)
-        ms.rotateZ(rollDeg)
-        ms.rotateX(shoulderPitch)
+        ms.translate(0f, 0.77f + breathCook * 0.2f, 0f)
+        ms.rotateZ(waddle)
+        ms.rotateX(if (asleep) 0f else if (working) 12f + chopDown * 6f else (if (chasing) 10f else 3f) + insp.torsoLeanDeg * 0.6f)
+        ms.rotateY(if (asleep) 0f else if (working) sin(timeSec * 1.4f) * 8f else insp.torsoYawDeg - stride * 0.24f)
+
+        // Smooth broad sculpted chef torso with live heavy breathing
         ms.push()
-        ms.scale(0.88f, 0.34f, 0.88f)
-        drawCallback(anchoredLimb, TextureKind.VAMPIRE_COAT, ms.current(), 0.92f, 0.92f, 0.98f)
+        ms.scale(1.06f + breathCook * 0.45f, 1.04f + breathCook * 0.35f, 1.06f + breathCook * 0.6f)
+        drawCallback(broadTorso, TextureKind.COOK_APRON, ms.current(), 0.92f, 0.90f, 0.86f)
+        ms.pop()
+        // Round protruding stained butcher apron belly & lower stained apron skirt
+        drawLocalSphere(TextureKind.COOK_APRON, 0f, 0.28f, 0.14f, 0.66f + breathCook * 0.6f, 0.54f, 0.44f + breathCook * 0.8f, 0.94f, 0.92f, 0.88f)
+        drawLocalBox(TextureKind.COOK_APRON, 0f, -0.06f, 0.21f, 0.54f, 0.36f, 0.08f, 0.90f, 0.88f, 0.84f)
+        // Dark crimson butcher stains on apron front
+        drawLocalSphere(TextureKind.ITEM_RED, -0.10f, 0.30f, 0.34f, 0.16f, 0.18f, 0.06f, 0.48f, 0.06f, 0.06f)
+        drawLocalSphere(TextureKind.ITEM_RED, 0.12f, 0.18f, 0.33f, 0.14f, 0.15f, 0.06f, 0.42f, 0.05f, 0.05f)
+        // Dark leather butcher belt + thick continuous neck collar
+        drawLocalCyl(TextureKind.DARK_WOOD, 0f, 0.10f, 0.02f, 0.76f, 0.07f, 0.58f, 0.38f, 0.25f, 0.18f)
+        drawLocalCyl(TextureKind.ITEM_RED, 0f, 0.73f, 0.02f, 0.28f, 0.14f, 0.28f, 0.62f, 0.10f, 0.10f)
+
+        // Left arm seated deeply INSIDE the broad torso shoulder edge (shX = -0.325f)
+        val leftShPitch = if (asleep) 12f else if (working) -52f + sin(timeSec * 3.8f) * 7f else -stride * 0.65f - insp.armRaiseDeg * 0.5f
+        val leftElbPitch = if (asleep) -16f else if (working) -42f else -28f
+        drawAnatomicalArm(
+            shX = -0.325f, shY = 0.61f, shZ = 0.01f,
+            shPitch = leftShPitch, shRollOut = -10f, elbowPitch = leftElbPitch,
+            upperLen = 0.34f, foreLen = 0.31f, thick = 1.24f, shoulderRadius = 0.138f,
+            sleeveTex = TextureKind.COOK_APRON, handTex = TextureKind.SERVANT_SKIN,
+            sleeveR = 0.92f, sleeveG = 0.90f, sleeveB = 0.86f,
+            handR = 0.94f, handG = 0.80f, handB = 0.70f
+        )
+
+        // Right arm seated deeply INSIDE the broad torso shoulder edge (shX = +0.325f) wielding beveled steel cleaver!
+        ms.push()
+        ms.translate(0.325f, 0.61f, 0.01f)
+        drawLocalSphere(TextureKind.COOK_APRON, 0f, 0f, 0f, 0.28f, 0.28f, 0.26f, 0.92f, 0.90f, 0.86f)
+        val cleaverSwing = when {
+            asleep -> 12f
+            working -> -92f + chopDown * 62f
+            chasing -> -82f + sin(timeSec * 10.5f) * 34f
+            else -> -28f - insp.armRaiseDeg
+        }
+        ms.rotateX(cleaverSwing)
+        ms.rotateZ(10f)
+        ms.push()
+        ms.scale(1.24f, 0.34f, 1.24f)
+        drawCallback(anchoredLimb, TextureKind.COOK_APRON, ms.current(), 0.92f, 0.90f, 0.86f)
         ms.pop()
         ms.translate(0f, -0.34f, 0f)
-        ms.rotateX(elbowPitch)
+        drawLocalSphere(TextureKind.SERVANT_SKIN, 0f, 0f, 0f, 0.20f, 0.20f, 0.20f, 0.92f, 0.78f, 0.68f)
+        ms.rotateX(if (asleep) -10f else if (working) -28f + chopDown * 20f else -32f)
         ms.push()
-        ms.scale(0.76f, 0.32f, 0.76f)
-        drawCallback(anchoredLimb, TextureKind.VAMPIRE_COAT, ms.current(), 0.90f, 0.90f, 0.96f)
+        ms.scale(1.08f, 0.30f, 1.08f)
+        drawCallback(anchoredLimb, TextureKind.SERVANT_SKIN, ms.current(), 0.92f, 0.78f, 0.68f)
         ms.pop()
-        drawLocalBox(TextureKind.VAMPIRE_SKIN, 0f, -0.36f, 0.02f, 0.075f, 0.11f, 0.08f, 0.98f, 1.0f, 0.94f)
-        for (c in -1..1) {
-            drawLocalBox(TextureKind.BONE, c * 0.024f, -0.45f, 0.045f, 0.012f, 0.105f, 0.016f, 0.94f, 0.92f, 0.84f)
-        }
-        ms.pop()
-    }
-
-    /**
-     * 2. OLD ASSISTANT — Raises his glowing brass lantern high when inspecting corridors!
-     */
-    private fun drawOldAssistant(e: EnemyEntity, baseY: Float, timeSec: Float) {
-        val isTranq = e.aiState == EnemyAiState.TRANQUILIZED
-        val isChasing = e.aiState == EnemyAiState.CHASE
-        val isInspecting = e.aiState == EnemyAiState.INSPECTING || e.aiState == EnemyAiState.SEARCH
-        val stride = if (isTranq || isInspecting) 0f else sin(e.animPhase)
-        val strideCos = if (isTranq || isInspecting) 1f else cos(e.animPhase)
-        val bob = if (isTranq || isInspecting) 0f else abs(stride) * 0.036f
-
-        applyRootTransform(e, baseY, bob, 0f, timeSec)
-
-        setSpecPower(0.18f)
-        drawTwoSegmentLeg(-0.12f, 0.82f, stride * 22f, maxOf(0f, -strideCos) * 24f, 0.40f, 0.40f, 0.90f, TextureKind.SERVANT_GARB, 0.84f, 0.80f, 0.76f)
-        drawTwoSegmentLeg(0.12f, 0.82f, -stride * 22f, maxOf(0f, strideCos) * 24f, 0.40f, 0.40f, 0.90f, TextureKind.SERVANT_GARB, 0.84f, 0.80f, 0.76f)
-
         ms.push()
-        ms.translate(0f, 0.80f, 0.02f)
-        ms.rotateX(if (isTranq) 0f else if (isChasing) 16f else if (isInspecting) 10f else 13f)
-        if (isInspecting) ms.rotateY(e.headYaw * 20f)
-        ms.push()
-        ms.scale(0.92f, 0.90f, 0.96f)
-        drawCallback(taperedTorso, TextureKind.SERVANT_GARB, ms.current(), 0.92f, 0.88f, 0.82f)
-        ms.pop()
-        drawLocalBox(TextureKind.FABRIC_LINEN, 0f, 0.44f, 0.125f, 0.11f, 0.22f, 0.025f, 0.90f, 0.88f, 0.80f)
-
-        val armL = if (isTranq) 5f else if (isChasing) -44f + sin(timeSec * 8f) * 10f else if (isInspecting) -18f else stride * 18f
-        drawSimpleTwoSegmentArm(-0.23f, 0.54f, armL, -22f, 0.30f, 0.28f, 0.82f, TextureKind.SERVANT_GARB, TextureKind.SERVANT_SKIN, 0.88f, 0.84f, 0.80f)
-
-        // Right arm holding brass lantern — RAISES IT HIGH when inspecting shadows!
-        val lanternLift = if (isTranq) 10f else if (isInspecting) -72f + sin(timeSec * 2.5f) * 6f else -36f + stride * 6f
-        ms.push()
-        ms.translate(0.23f, 0.54f, 0f)
-        ms.rotateX(lanternLift)
-        ms.push(); ms.scale(0.82f, 0.30f, 0.82f); drawCallback(anchoredLimb, TextureKind.SERVANT_GARB, ms.current(), 0.88f, 0.84f, 0.80f); ms.pop()
         ms.translate(0f, -0.30f, 0f)
-        ms.rotateX(if (isInspecting) -32f else -44f)
-        ms.push(); ms.scale(0.74f, 0.26f, 0.74f); drawCallback(anchoredLimb, TextureKind.SERVANT_GARB, ms.current(), 0.88f, 0.84f, 0.80f); ms.pop()
-        ms.translate(0f, -0.28f, 0.04f)
-        ms.rotateX(80f + sin(timeSec * 4.5f) * 8f)
-        setSpecPower(0.60f)
-        drawLocalBox(TextureKind.GOLD_BRASS, 0f, -0.06f, 0f, 0.12f, 0.03f, 0.12f, 0.95f, 0.82f, 0.45f)
-        drawLocalBox(TextureKind.GOLD_BRASS, 0f, -0.22f, 0f, 0.13f, 0.03f, 0.13f, 0.95f, 0.82f, 0.45f)
-        setUnlit(true)
-        drawLocalBox(TextureKind.ITEM_GOLD, 0f, -0.14f, 0f, 0.09f, 0.13f, 0.09f, 1.0f, 0.84f, 0.42f)
-        setUnlit(false)
-        setSpecPower(0.18f)
+        ms.scale(1.18f, 1.10f, 1.18f)
+        drawCallback(sculptedHand, TextureKind.SERVANT_SKIN, ms.current(), 0.92f, 0.78f, 0.68f)
         ms.pop()
-
+        // Sculpted Beveled Heavy Butcher Cleaver
+        ms.translate(0f, -0.34f, 0.08f)
+        drawLocalBox(TextureKind.DARK_WOOD, 0f, 0f, 0f, 0.048f, 0.050f, 0.19f, 0.62f, 0.38f, 0.24f)
+        setSpecPower(1.0f)
         ms.push()
-        ms.translate(0f, 0.62f, 0.04f)
-        ms.rotateX(-10f)
-        val headDeg = if (isTranq) 8f else (e.headYaw * (180f / PI.toFloat())).coerceIn(-64f, 64f) +
-            (if (!isInspecting) sin(timeSec * 1.9f) * 5f else 0f)
-        ms.rotateY(headDeg)
-        drawCallback(humanHeadMesh, TextureKind.SERVANT_SKIN, ms.current(), 0.96f, 0.90f, 0.82f)
-        drawLocalBox(TextureKind.SERVANT_HAIR, -0.125f, 0.18f, -0.02f, 0.06f, 0.13f, 0.15f, 0.84f, 0.84f, 0.88f)
-        drawLocalBox(TextureKind.SERVANT_HAIR, 0.125f, 0.18f, -0.02f, 0.06f, 0.13f, 0.15f, 0.84f, 0.84f, 0.88f)
-        drawLocalBox(TextureKind.SERVANT_HAIR, 0f, 0.19f, -0.11f, 0.22f, 0.12f, 0.07f, 0.84f, 0.84f, 0.88f)
-        if (!isTranq) {
-            setUnlit(true)
-            drawLocalBox(TextureKind.EYE_AMBER, -0.048f, 0.165f, 0.126f, 0.026f, 0.020f, 0.014f, 1.0f, 0.82f, 0.32f)
-            drawLocalBox(TextureKind.EYE_AMBER, 0.048f, 0.165f, 0.126f, 0.026f, 0.020f, 0.014f, 1.0f, 0.82f, 0.32f)
-            setUnlit(false)
-        }
+        ms.translate(0f, 0.04f, 0.06f)
+        drawCallback(sculptedCleaverBlade, TextureKind.SAFE_METAL, ms.current(), 0.92f, 0.95f, 0.98f)
         ms.pop()
-
-        ms.pop()
-    }
-
-    /**
-     * 3, 4, 5. ARTICULATED SKELETONS — Eerie skull-tilt & jaw chatter during inspections!
-     */
-    private fun drawSkeleton(e: EnemyEntity, baseY: Float, timeSec: Float) {
-        val isTranq = e.aiState == EnemyAiState.TRANQUILIZED
-        val isChasing = e.aiState == EnemyAiState.CHASE
-        val isInspecting = e.aiState == EnemyAiState.INSPECTING || e.aiState == EnemyAiState.SEARCH
-        val stride = if (isTranq || isInspecting) 0f else sin(e.animPhase)
-        val strideCos = if (isTranq || isInspecting) 1f else cos(e.animPhase)
-        val bob = if (isTranq || isInspecting) 0f else abs(stride) * 0.04f
-        val (br, bg, bb) = when (e.type) {
-            EnemyType.SKELETON_GARDEN -> Triple(0.84f, 0.94f, 0.80f)
-            EnemyType.SKELETON_SECOND -> Triple(0.98f, 0.92f, 0.82f)
-            else -> Triple(0.95f, 0.93f, 0.88f)
-        }
-
-        applyRootTransform(e, baseY, bob, 0f, timeSec)
-
+        drawLocalBox(TextureKind.ITEM_RED, 0f, -0.105f, 0.22f, 0.016f, 0.022f, 0.25f, 0.62f, 0.06f, 0.06f)
         setSpecPower(0.24f)
-        drawTwoSegmentLeg(-0.11f, 0.88f, stride * 28f, maxOf(0f, -strideCos) * 32f, 0.43f, 0.43f, 0.54f, TextureKind.BONE, br, bg, bb)
-        drawTwoSegmentLeg(0.11f, 0.88f, -stride * 28f, maxOf(0f, strideCos) * 32f, 0.43f, 0.43f, 0.54f, TextureKind.BONE, br, bg, bb)
+        ms.pop() // cleaver arm
 
+        // Deeply-seated Broad Butcher Head + Sunken Horror Eyes + Sculpted Pleated Chef Toque
+        drawLocalCyl(TextureKind.SERVANT_SKIN, 0f, 0.75f, 0.025f, 0.20f, 0.18f, 0.20f, 0.92f, 0.76f, 0.68f)
         ms.push()
-        ms.translate(0f, 0.88f, 0f)
-        ms.rotateX(if (isTranq) 0f else if (isChasing) 10f else 3f)
-        if (isInspecting) ms.rotateY(e.headYaw * 18f)
-        drawLocalBox(TextureKind.BONE, 0f, 0.03f, 0f, 0.28f, 0.11f, 0.15f, br, bg, bb)
-        drawLocalCyl(TextureKind.BONE, 0f, 0.34f, -0.03f, 0.065f, 0.58f, 0.065f, br, bg, bb)
-        for (r in 0..3) {
-            val ry = 0.18f + r * 0.105f
-            val rw = 0.31f - abs(r - 1.5f) * 0.03f
-            drawLocalBox(TextureKind.BONE, 0f, ry, 0.02f, rw, 0.036f, 0.15f, br, bg, bb)
+        ms.translate(0f, 0.75f, 0.03f)
+        ms.rotateY(if (asleep) 14f else if (working) sin(timeSec * 1.4f) * 14f else insp.headYawDeg)
+        ms.rotateX(if (asleep) 10f else if (working) 18f + chopDown * 5f else insp.headPitchDeg)
+        ms.push()
+        ms.scale(1.18f, 1.04f, 1.14f)
+        drawCallback(humanHeadMesh, TextureKind.SERVANT_SKIN, ms.current(), 0.94f, 0.78f, 0.70f)
+        ms.pop()
+        drawLocalSphere(TextureKind.SERVANT_SKIN, 0f, 0.04f, 0.04f, 0.24f, 0.10f, 0.20f, 0.90f, 0.74f, 0.66f)
+        drawLocalBox(TextureKind.VAMPIRE_HAIR, -0.06f, 0.205f, 0.148f, 0.075f, 0.026f, 0.025f, 0.24f, 0.18f, 0.16f)
+        drawLocalBox(TextureKind.VAMPIRE_HAIR, 0.06f, 0.205f, 0.148f, 0.075f, 0.026f, 0.025f, 0.24f, 0.18f, 0.16f)
+        drawLocalBox(TextureKind.VAMPIRE_HAIR, 0f, 0.098f, 0.155f, 0.13f, 0.032f, 0.035f, 0.22f, 0.16f, 0.14f)
+        if (chasing && !asleep) {
+            val roarOpen = 0.036f + abs(sin(timeSec * 8f)) * 0.024f
+            drawLocalBox(TextureKind.VAMPIRE_HAIR, 0f, 0.068f, 0.148f, 0.11f, roarOpen, 0.028f, 0.24f, 0.05f, 0.06f)
         }
-        drawLocalBox(TextureKind.BONE, 0f, 0.36f, 0.09f, 0.055f, 0.26f, 0.03f, br, bg, bb)
-        drawLocalBox(TextureKind.BONE, 0f, 0.58f, 0f, 0.42f, 0.055f, 0.08f, br, bg, bb)
-
-        val armL = if (isTranq) 6f else if (isChasing) -58f + sin(timeSec * 10f) * 12f else if (isInspecting) -26f + sin(timeSec * 4f) * 8f else stride * 24f
-        val armR = if (isTranq) -4f else if (isChasing) -58f - sin(timeSec * 10f) * 12f else if (isInspecting) -18f - sin(timeSec * 4f) * 8f else -stride * 24f
-        drawSimpleTwoSegmentArm(-0.22f, 0.56f, armL, -30f, 0.31f, 0.29f, 0.48f, TextureKind.BONE, TextureKind.BONE, br, bg, bb)
-        drawSimpleTwoSegmentArm(0.22f, 0.56f, armR, -30f, 0.31f, 0.29f, 0.48f, TextureKind.BONE, TextureKind.BONE, br, bg, bb)
-
-        ms.push()
-        ms.translate(0f, 0.66f, 0.02f)
-        val headDeg = if (isTranq) 0f else (e.headYaw * (180f / PI.toFloat())).coerceIn(-68f, 68f) +
-            (if (!isInspecting) sin(timeSec * 2.5f) * 6f else 0f)
-        ms.rotateY(headDeg)
-        if (isInspecting) ms.rotateZ(sin(timeSec * 3.5f) * 14f)
-        drawCallback(humanHeadMesh, TextureKind.BONE, ms.current(), br, bg, bb)
-        val jawDrop = if (isTranq) 0f else if (isChasing || isInspecting) abs(sin(timeSec * 13f)) * 0.038f else abs(sin(timeSec * 3f)) * 0.01f
-        drawLocalBox(TextureKind.BONE, 0f, 0.02f - jawDrop, 0.055f, 0.12f, 0.055f, 0.11f, br * 0.90f, bg * 0.90f, bb * 0.88f)
-        if (!isTranq) {
+        drawLocalSphere(TextureKind.VAMPIRE_HAIR, -0.060f, 0.175f, 0.130f, 0.068f, 0.046f, 0.042f, 0.14f, 0.12f, 0.14f)
+        drawLocalSphere(TextureKind.VAMPIRE_HAIR, 0.060f, 0.175f, 0.130f, 0.068f, 0.046f, 0.042f, 0.14f, 0.12f, 0.14f)
+        if (!asleep) {
             setUnlit(true)
-            drawLocalBox(TextureKind.EYE_AMBER, -0.052f, 0.165f, 0.126f, 0.042f, 0.036f, 0.020f, 1.0f, 0.62f, 0.14f)
-            drawLocalBox(TextureKind.EYE_AMBER, 0.052f, 0.165f, 0.126f, 0.042f, 0.036f, 0.020f, 1.0f, 0.62f, 0.14f)
+            drawLocalSphere(TextureKind.EYE_AMBER, -0.060f, 0.175f, 0.146f, 0.022f, 0.020f, 0.016f, 1.0f, 0.88f, 0.66f)
+            drawLocalSphere(TextureKind.EYE_AMBER, 0.060f, 0.175f, 0.146f, 0.022f, 0.020f, 0.016f, 1.0f, 0.88f, 0.66f)
             setUnlit(false)
         }
+        // Sculpted pleated lofted chef toque hat (ZERO stacked balls!)
+        ms.push()
+        ms.translate(0f, 0.27f, -0.01f)
+        ms.rotateX(-4f)
+        drawCallback(sculptedToque, TextureKind.FABRIC_LINEN, ms.current(), 0.94f, 0.94f, 0.90f)
         ms.pop()
-
-        ms.pop()
+        ms.pop() // head
+        ms.pop() // torso
     }
 
-    /**
-     * 6. FAT COOK — Actively chops & prepares food at kitchen butcher table (PASSIVE_WORK),
-     *    wipes cleaver & glances around during INSPECTING, and NEVER leaves Kitchen & 3 Dining Rooms!
-     */
-    private fun drawFatCook(e: EnemyEntity, baseY: Float, timeSec: Float) {
-        val isTranq = e.aiState == EnemyAiState.TRANQUILIZED
-        val isChasing = e.aiState == EnemyAiState.CHASE
-        val isCooking = e.aiState == EnemyAiState.PASSIVE_WORK
-        val isInspecting = e.aiState == EnemyAiState.INSPECTING || e.aiState == EnemyAiState.SEARCH
-        val stride = if (isTranq || isCooking || isInspecting) 0f else sin(e.animPhase)
-        val strideCos = if (isTranq || isCooking || isInspecting) 1f else cos(e.animPhase)
-        val waddleRoll = if (isCooking) sin(timeSec * 9.5f) * 2.5f else stride * (if (isChasing) 7f else 4.5f)
-        val bellyBreath = 1f + sin(timeSec * (if (isTranq) 1.3f else 2.8f)) * 0.025f
+    // =========================================================================
+    // 5. MAD SCIENTIST — 1.98m Lab Coat, Glowing Brass Goggles & Dual Flasks
+    // =========================================================================
+    private fun drawMadScientist(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float) {
+        val asleep = e.aiState == EnemyAiState.TRANQUILIZED
+        val chasing = e.aiState == EnemyAiState.CHASE
+        val working = e.aiState == EnemyAiState.PASSIVE_WORK
+        val speedNorm = if (asleep || working) 0f else if (chasing) 1f else if (e.aiState == EnemyAiState.PATROL || e.aiState == EnemyAiState.INVESTIGATE || e.aiState == EnemyAiState.SEARCH) 0.56f else 0f
+        val stride = sin(e.animPhase) * (if (chasing) 28f else 16f) * speedNorm
+        val bob = if (asleep) 0f else abs(sin(e.animPhase)) * 0.036f * speedNorm
+        val insp = inspectionKinematics(e, timeSec)
+        val pourWave = sin(timeSec * 2.5f)
+        val swirlWave = cos(timeSec * 5.0f)
 
-        applyRootTransform(e, baseY, abs(stride) * 0.038f, 0f, timeSec)
-        if (!isTranq) ms.rotateZ(waddleRoll)
+        applyRootTransform(e, baseY, scale, bob, timeSec = timeSec)
+        setSpecPower(0.32f)
 
-        setSpecPower(0.16f)
-        drawTwoSegmentLeg(-0.18f, 0.72f, stride * 18f, maxOf(0f, -strideCos) * 18f, 0.35f, 0.35f, 1.38f, TextureKind.VAMPIRE_COAT, 0.52f, 0.50f, 0.48f)
-        drawTwoSegmentLeg(0.18f, 0.72f, -stride * 18f, maxOf(0f, strideCos) * 18f, 0.35f, 0.35f, 1.38f, TextureKind.VAMPIRE_COAT, 0.52f, 0.50f, 0.48f)
+        // Dark laboratory trousers & tall protective rubber boots
+        drawTwoSegmentLeg(-0.115f, 0.85f, if (asleep) 4f else stride, if (asleep) 10f else (-stride).coerceAtLeast(0f) * 0.65f, 0.41f, 0.40f, 0.84f, TextureKind.SERVANT_GARB, 0.42f, 0.46f, 0.44f)
+        drawTwoSegmentLeg(0.115f, 0.85f, if (asleep) -4f else -stride, if (asleep) 8f else stride.coerceAtLeast(0f) * 0.65f, 0.41f, 0.40f, 0.84f, TextureKind.SERVANT_GARB, 0.42f, 0.46f, 0.44f)
 
-        // Rotund breathing belly & stained butcher apron
+        // Continuous pelvis bridge + billowing Victorian lab coat skirt
+        drawLocalSphere(TextureKind.SCIENTIST_COAT, 0f, 0.84f, 0f, 0.38f, 0.20f, 0.26f, 0.92f, 0.95f, 0.91f)
         ms.push()
-        ms.translate(0f, 0.72f, 0f)
-        if (isCooking) ms.rotateX(11f) // Leans forward over kitchen butcher table while chopping!
-        if (isInspecting) ms.rotateY(e.headYaw * 16f)
-
-        ms.push()
-        ms.translate(0f, 0.30f, 0.05f)
-        ms.scale(0.84f * bellyBreath, 0.88f, 0.72f * bellyBreath)
-        drawCallback(unitSphere, TextureKind.COOK_APRON, ms.current(), 1.0f, 0.98f, 0.94f)
+        ms.translate(0f, 0.56f, 0f)
+        ms.scale(0.88f, 0.76f, 0.76f)
+        drawCallback(coatSkirtFlared, TextureKind.SCIENTIST_COAT, ms.current(), 0.92f, 0.96f, 0.92f)
         ms.pop()
-        drawLocalBox(TextureKind.COOK_APRON, 0f, 0.56f, 0.02f, 0.72f, 0.38f, 0.50f, 0.98f, 0.96f, 0.92f)
-        drawLocalBox(TextureKind.COOK_APRON, 0f, -0.10f, 0.08f, 0.68f, 0.34f, 0.48f, 0.95f, 0.92f, 0.88f)
 
-        // Left arm — holds ingredients steady on butcher board when cooking!
-        val leftArmPitch = when {
-            isTranq -> 5f
-            isCooking -> -52f + sin(timeSec * 4.5f) * 6f
-            isInspecting -> -22f
-            else -> stride * 16f
-        }
-        val leftElbow = if (isCooking) -44f else -20f
-        drawSimpleTwoSegmentArm(-0.42f, 0.64f, leftArmPitch, leftElbow, 0.32f, 0.28f, 1.18f, TextureKind.COOK_APRON, TextureKind.SERVANT_SKIN, 0.96f, 0.94f, 0.90f)
-
-        // Right arm — active rhythmic meat-cleaver chopping when cooking at kitchen table!
-        val chopPitch = when {
-            isTranq -> 8f
-            isCooking -> -38f - abs(sin(timeSec * 9.5f)) * 46f
-            isChasing -> -78f + sin(timeSec * 10f) * 26f
-            isInspecting -> -46f + sin(timeSec * 3.0f) * 10f
-            else -> -24f - stride * 14f
-        }
-        val chopElbow = if (isCooking) -22f - abs(sin(timeSec * 9.5f)) * 28f else -34f
+        val breathSci = if (asleep) 0f else sin(timeSec * 3.4f + e.z) * 0.024f
         ms.push()
-        ms.translate(0.42f, 0.64f, 0f)
-        ms.rotateX(chopPitch)
-        if (isCooking) ms.rotateZ(12f) // Angled inward over cutting board
-        ms.push(); ms.scale(1.18f, 0.32f, 1.18f); drawCallback(anchoredLimb, TextureKind.COOK_APRON, ms.current(), 0.96f, 0.94f, 0.90f); ms.pop()
+        ms.translate(0f, 0.84f + breathSci * 0.2f, 0f)
+        ms.rotateX(if (asleep) 0f else if (working) 11f else (if (chasing) 16f else 6f) + insp.torsoLeanDeg * 0.7f)
+        ms.rotateY(if (asleep) 0f else if (working) pourWave * 10f else insp.torsoYawDeg - stride * 0.26f)
+
+        // Smooth sculpted lab coat torso + folded lapel + chemical reagent belt
+        ms.push()
+        ms.scale(0.98f + breathSci * 0.4f, 0.98f + breathSci * 0.3f, 0.98f + breathSci * 0.5f)
+        drawCallback(taperedTorso, TextureKind.SCIENTIST_COAT, ms.current(), 0.93f, 0.97f, 0.92f)
+        ms.pop()
+        drawLocalBox(TextureKind.DARK_WOOD, 0f, 0.09f, 0f, 0.35f, 0.06f, 0.24f, 0.40f, 0.28f, 0.20f)
+        setUnlit(true)
+        drawLocalCyl(TextureKind.ITEM_CYAN, -0.14f, 0.09f, 0.11f, 0.032f, 0.095f, 0.032f, 0.25f, 0.95f, 0.75f)
+        drawLocalCyl(TextureKind.EYE_AMBER, 0.14f, 0.09f, 0.11f, 0.032f, 0.095f, 0.032f, 0.95f, 0.65f, 0.20f)
+        setUnlit(false)
+
+        // Left arm seated deeply inside shoulder socket (shX = -0.205f) — holds glowing emerald conical flask
+        ms.push()
+        ms.translate(-0.205f, 0.54f, 0f)
+        drawLocalSphere(TextureKind.SCIENTIST_COAT, 0f, 0f, 0f, 0.195f, 0.195f, 0.185f, 0.93f, 0.97f, 0.92f)
+        ms.rotateX(if (asleep) 12f else if (working) -62f - pourWave * 14f else if (chasing) -72f else -22f - insp.armRaiseDeg * 0.6f)
+        ms.rotateZ(if (working) 18f else -8f)
+        ms.push()
+        ms.scale(0.84f, 0.32f, 0.84f)
+        drawCallback(anchoredLimb, TextureKind.SCIENTIST_COAT, ms.current(), 0.93f, 0.97f, 0.92f)
+        ms.pop()
         ms.translate(0f, -0.32f, 0f)
-        ms.rotateX(chopElbow)
-        ms.push(); ms.scale(1.02f, 0.26f, 1.02f); drawCallback(anchoredLimb, TextureKind.SERVANT_SKIN, ms.current(), 0.96f, 0.86f, 0.78f); ms.pop()
-        setSpecPower(0.70f)
-        drawLocalBox(TextureKind.DARK_WOOD, 0f, -0.28f, 0.08f, 0.042f, 0.055f, 0.16f, 0.9f, 0.8f, 0.7f)
-        drawLocalBox(TextureKind.SAFE_METAL, 0f, -0.30f, 0.28f, 0.024f, 0.16f, 0.29f, 1.0f, 1.0f, 1.06f)
-        setSpecPower(0.16f)
-        ms.pop()
-
-        // Round chef head + tall pleated white toque hat
+        drawLocalSphere(TextureKind.SCIENTIST_COAT, 0f, 0f, 0f, 0.148f, 0.148f, 0.148f, 0.91f, 0.95f, 0.90f)
+        ms.rotateX(if (asleep) -10f else if (working) -42f else -28f)
         ms.push()
-        ms.translate(0f, 0.82f, 0.04f)
-        if (isCooking) ms.rotateX(16f) // Looks down at chopping board
-        val headDeg = if (isTranq) 6f else (e.headYaw * (180f / PI.toFloat())).coerceIn(-60f, 60f) +
-            (if (!isInspecting) sin(timeSec * 2.0f) * 5f else 0f)
-        ms.rotateY(headDeg)
-        ms.push(); ms.scale(1.15f, 1.02f, 1.12f); drawCallback(humanHeadMesh, TextureKind.SERVANT_SKIN, ms.current(), 0.96f, 0.84f, 0.76f); ms.pop()
-        drawLocalCyl(TextureKind.FABRIC_LINEN, 0f, 0.38f, 0f, 0.30f, 0.22f, 0.30f, 1.0f, 1.0f, 0.98f)
-        drawLocalSphere(TextureKind.FABRIC_LINEN, 0f, 0.54f, 0f, 0.42f, 0.24f, 0.42f, 1.0f, 1.0f, 0.98f)
-        if (!isTranq) {
+        ms.scale(0.75f, 0.29f, 0.75f)
+        drawCallback(anchoredLimb, TextureKind.SCIENTIST_COAT, ms.current(), 0.91f, 0.95f, 0.90f)
+        ms.pop()
+        ms.push()
+        ms.translate(0f, -0.29f, 0f)
+        drawCallback(sculptedHand, TextureKind.VAMPIRE_HAIR, ms.current(), 0.26f, 0.30f, 0.28f)
+        ms.pop()
+        if (working && !asleep) {
             setUnlit(true)
-            drawLocalBox(TextureKind.EYE_AMBER, -0.062f, 0.17f, 0.155f, 0.028f, 0.022f, 0.016f, 0.98f, 0.78f, 0.32f)
-            drawLocalBox(TextureKind.EYE_AMBER, 0.062f, 0.17f, 0.155f, 0.028f, 0.022f, 0.016f, 0.98f, 0.78f, 0.32f)
+            drawLocalCyl(TextureKind.ITEM_CYAN, 0f, -0.34f, 0.06f, 0.105f, 0.11f, 0.105f, 0.22f, 0.98f, 0.66f)
+            drawLocalCyl(TextureKind.SAFE_METAL, 0f, -0.26f, 0.06f, 0.042f, 0.075f, 0.042f, 0.85f, 0.95f, 0.95f)
             setUnlit(false)
         }
         ms.pop()
 
-        ms.pop() // cook torso
-    }
-
-    /**
-     * 7. OLD MAD SCIENTIST — Actively prepares chemical reactions using TWO glowing flasks
-     *    (emerald beaker in left hand + amber/crimson flask in right hand, pouring & swirling while calm!).
-     */
-    private fun drawMadScientist(e: EnemyEntity, baseY: Float, timeSec: Float) {
-        val isTranq = e.aiState == EnemyAiState.TRANQUILIZED
-        val provoked = e.isProvoked
-        val isMixing = !provoked && !isTranq && e.aiState == EnemyAiState.PASSIVE_WORK
-        val isInspecting = e.aiState == EnemyAiState.INSPECTING || e.aiState == EnemyAiState.SEARCH
-        val stride = if (isTranq || isInspecting || e.workActivityTimer > 0f) 0f else sin(e.animPhase)
-        val strideCos = if (isTranq || isInspecting || e.workActivityTimer > 0f) 1f else cos(e.animPhase)
-
-        applyRootTransform(e, baseY, abs(stride) * 0.036f, 0f, timeSec)
-
-        setSpecPower(0.22f)
-        drawTwoSegmentLeg(-0.12f, 0.82f, stride * 24f, maxOf(0f, -strideCos) * 24f, 0.40f, 0.40f, 0.85f, TextureKind.VAMPIRE_COAT, 0.58f, 0.58f, 0.64f)
-        drawTwoSegmentLeg(0.12f, 0.82f, -stride * 24f, maxOf(0f, strideCos) * 24f, 0.40f, 0.40f, 0.85f, TextureKind.VAMPIRE_COAT, 0.58f, 0.58f, 0.64f)
+        // Right arm seated deeply inside shoulder socket (shX = +0.205f) — holds glowing violet-amber flask
         ms.push()
-        ms.translate(0f, 0.46f, 0f)
-        ms.scale(0.92f, 0.92f, 0.86f)
-        drawCallback(coatSkirtFlared, TextureKind.SCIENTIST_COAT, ms.current(), 0.94f, 1.0f, 0.92f)
+        ms.translate(0.205f, 0.54f, 0f)
+        drawLocalSphere(TextureKind.SCIENTIST_COAT, 0f, 0f, 0f, 0.195f, 0.195f, 0.185f, 0.93f, 0.97f, 0.92f)
+        ms.rotateX(if (asleep) -8f else if (working) -56f + pourWave * 18f else if (chasing) -72f else -24f - insp.armRaiseDeg * 0.5f)
+        ms.rotateZ(if (working) -22f + swirlWave * 10f else 8f)
+        ms.push()
+        ms.scale(0.84f, 0.32f, 0.84f)
+        drawCallback(anchoredLimb, TextureKind.SCIENTIST_COAT, ms.current(), 0.93f, 0.97f, 0.92f)
         ms.pop()
-
+        ms.translate(0f, -0.32f, 0f)
+        drawLocalSphere(TextureKind.SCIENTIST_COAT, 0f, 0f, 0f, 0.148f, 0.148f, 0.148f, 0.91f, 0.95f, 0.90f)
+        ms.rotateX(if (asleep) -10f else if (working) -48f else -28f)
         ms.push()
-        ms.translate(0f, 0.84f, 0.02f)
-        ms.rotateX(if (isTranq) 0f else if (provoked) 14f else if (isMixing) 15f else 9f)
-        if (isInspecting) ms.rotateY(e.headYaw * 18f)
-        ms.push(); ms.scale(0.90f, 0.92f, 0.92f); drawCallback(taperedTorso, TextureKind.SCIENTIST_COAT, ms.current(), 0.96f, 1.0f, 0.94f); ms.pop()
-
-        // Chemical reaction phase: pours & swirls both flasks together!
-        val mixPhase = sin(timeSec * 3.4f)
-        val pourWave = sin(timeSec * 1.7f)
-
-        // Left arm holding glowing emerald reagent flask
-        val armL = when {
-            isTranq -> 5f
-            provoked -> -62f + sin(timeSec * 12f) * 16f
-            isMixing -> -54f + pourWave * 16f
-            else -> -36f + sin(timeSec * 2.5f) * 8f
-        }
-        ms.push()
-        ms.translate(-0.23f, 0.56f, 0f)
-        ms.rotateX(armL)
-        if (isMixing) ms.rotateZ(-18f - pourWave * 10f) // Angled inward toward center mixing zone
-        ms.push(); ms.scale(0.80f, 0.30f, 0.80f); drawCallback(anchoredLimb, TextureKind.SCIENTIST_COAT, ms.current(), 0.94f, 1.0f, 0.92f); ms.pop()
-        ms.translate(0f, -0.30f, 0f)
-        ms.rotateX(if (isMixing) -48f else -38f)
-        ms.push(); ms.scale(0.72f, 0.26f, 0.72f); drawCallback(anchoredLimb, TextureKind.SERVANT_SKIN, ms.current(), 0.96f, 0.92f, 0.86f); ms.pop()
-        setUnlit(true)
-        val flaskGlow = 0.78f + abs(mixPhase) * 0.22f
-        drawLocalCyl(TextureKind.ITEM_CYAN, 0f, -0.28f, 0.04f, 0.075f, 0.19f, 0.075f, if (provoked) 1.0f else 0.24f, if (provoked) 0.42f else flaskGlow, 0.58f)
-        setUnlit(false)
+        ms.scale(0.75f, 0.29f, 0.75f)
+        drawCallback(anchoredLimb, TextureKind.SCIENTIST_COAT, ms.current(), 0.91f, 0.95f, 0.90f)
         ms.pop()
-
-        // Right arm holding glowing amber/crimson catalyst flask (pours & swirls chemical reaction!)
-        val armR = when {
-            isTranq -> -5f
-            provoked -> -62f - sin(timeSec * 12f) * 16f
-            isMixing -> -48f - pourWave * 14f
-            else -> -28f - sin(timeSec * 2.5f) * 8f
-        }
         ms.push()
-        ms.translate(0.23f, 0.56f, 0f)
-        ms.rotateX(armR)
-        if (isMixing) ms.rotateZ(18f + mixPhase * 8f)
-        ms.push(); ms.scale(0.80f, 0.30f, 0.80f); drawCallback(anchoredLimb, TextureKind.SCIENTIST_COAT, ms.current(), 0.94f, 1.0f, 0.92f); ms.pop()
-        ms.translate(0f, -0.30f, 0f)
-        ms.rotateX(if (isMixing) -52f + mixPhase * 12f else -32f)
-        ms.push(); ms.scale(0.72f, 0.26f, 0.72f); drawCallback(anchoredLimb, TextureKind.SERVANT_SKIN, ms.current(), 0.96f, 0.92f, 0.86f); ms.pop()
-        setUnlit(true)
-        drawLocalCyl(TextureKind.ITEM_GOLD, 0f, -0.27f, 0.04f, 0.068f, 0.17f, 0.068f, 1.0f, 0.55f + abs(pourWave) * 0.35f, 0.22f)
-        setUnlit(false)
+        ms.translate(0f, -0.29f, 0f)
+        drawCallback(sculptedHand, TextureKind.VAMPIRE_HAIR, ms.current(), 0.26f, 0.30f, 0.28f)
         ms.pop()
-
-        // Head + wild white hair + glowing goggles
-        ms.push()
-        ms.translate(0f, 0.62f, 0.03f)
-        ms.rotateX(if (isMixing) 10f else -8f) // Peers closely into bubbling flasks!
-        val headDeg = if (isTranq) 0f else (e.headYaw * (180f / PI.toFloat())).coerceIn(-64f, 64f) +
-            (if (!isInspecting) sin(timeSec * (if (provoked) 7.5f else 2.8f)) * (if (provoked) 10f else 6f) else 0f)
-        ms.rotateY(headDeg)
-        drawCallback(humanHeadMesh, TextureKind.SERVANT_SKIN, ms.current(), 0.98f, 0.92f, 0.86f)
-        drawLocalSphere(TextureKind.SERVANT_HAIR, -0.17f, 0.20f, -0.01f, 0.16f, 0.18f, 0.18f, 0.96f, 0.96f, 1.0f)
-        drawLocalSphere(TextureKind.SERVANT_HAIR, 0.17f, 0.20f, -0.01f, 0.16f, 0.18f, 0.18f, 0.96f, 0.96f, 1.0f)
-        drawLocalSphere(TextureKind.SERVANT_HAIR, 0f, 0.24f, -0.12f, 0.28f, 0.18f, 0.15f, 0.96f, 0.96f, 1.0f)
-        drawLocalBox(TextureKind.RUSTED_IRON, 0f, 0.17f, 0.12f, 0.22f, 0.072f, 0.05f, 0.42f, 0.44f, 0.48f)
-        if (!isTranq) {
+        if (!asleep) {
             setUnlit(true)
-            val gr = if (provoked) 1.0f else 0.32f
-            val gg = if (provoked) 0.40f else 1.0f
-            val gb = if (provoked) 0.18f else 0.58f
-            drawLocalCyl(TextureKind.ITEM_CYAN, -0.056f, 0.17f, 0.152f, 0.056f, 0.056f, 0.032f, gr, gg, gb)
-            drawLocalCyl(TextureKind.ITEM_CYAN, 0.056f, 0.17f, 0.152f, 0.056f, 0.056f, 0.032f, gr, gg, gb)
+            val reactPulse = 0.78f + abs(sin(timeSec * 6f)) * 0.22f
+            drawLocalCyl(TextureKind.EYE_AMBER, 0f, -0.34f, 0.06f, 0.095f, 0.12f, 0.095f, 0.88f * reactPulse, 0.32f, 0.98f * reactPulse)
+            drawLocalCyl(TextureKind.SAFE_METAL, 0f, -0.25f, 0.06f, 0.040f, 0.07f, 0.040f, 0.85f, 0.95f, 0.95f)
             setUnlit(false)
         }
         ms.pop()
 
-        ms.pop()
+        // Deeply seated neck + Sculpted Head + Wild Shock-White Hair + Brass-Rimmed Glowing Lab Goggles
+        drawLocalCyl(TextureKind.SERVANT_SKIN, 0f, 0.64f, 0.01f, 0.118f, 0.22f, 0.118f, 0.88f, 0.82f, 0.76f)
+        ms.push()
+        ms.translate(0f, 0.67f, 0.018f)
+        ms.rotateY(if (asleep) -15f else if (working) pourWave * 16f else insp.headYawDeg)
+        ms.rotateX(if (asleep) 12f else if (working) 18f else insp.headPitchDeg)
+        drawCallback(humanHeadMesh, TextureKind.SERVANT_SKIN, ms.current(), 0.92f, 0.88f, 0.82f)
+        drawLocalSphere(TextureKind.SERVANT_HAIR, -0.145f, 0.23f, -0.02f, 0.13f, 0.15f, 0.17f, 0.94f, 0.94f, 0.98f)
+        drawLocalSphere(TextureKind.SERVANT_HAIR, 0.145f, 0.23f, -0.02f, 0.13f, 0.15f, 0.17f, 0.94f, 0.94f, 0.98f)
+        drawLocalSphere(TextureKind.SERVANT_HAIR, 0f, 0.27f, -0.075f, 0.24f, 0.14f, 0.18f, 0.94f, 0.94f, 0.98f)
+        setSpecPower(0.88f)
+        drawLocalBox(TextureKind.DARK_WOOD, 0f, 0.18f, 0f, 0.295f, 0.042f, 0.27f, 0.40f, 0.28f, 0.18f)
+        drawLocalCyl(TextureKind.GOLD_BRASS, -0.058f, 0.18f, 0.132f, 0.088f, 0.048f, 0.088f, 0.90f, 0.76f, 0.38f)
+        drawLocalCyl(TextureKind.GOLD_BRASS, 0.058f, 0.18f, 0.132f, 0.088f, 0.048f, 0.088f, 0.90f, 0.76f, 0.38f)
+        setSpecPower(0.32f)
+        if (!asleep) {
+            setUnlit(true)
+            drawLocalSphere(TextureKind.ITEM_CYAN, -0.058f, 0.18f, 0.148f, 0.054f, 0.054f, 0.024f, 0.28f, 0.96f, 0.82f)
+            drawLocalSphere(TextureKind.ITEM_CYAN, 0.058f, 0.18f, 0.148f, 0.054f, 0.054f, 0.024f, 0.28f, 0.96f, 0.82f)
+            setUnlit(false)
+        }
+        ms.pop() // head
+        ms.pop() // torso
     }
 
-    /**
-     * 8. MINE GIANT — Upgraded lumbering subterranean brute: heavy shoulder-heaving ground stomps,
-     *    dramatic blind listening head tilts, groping arm sweeps when inspecting sounds, and roaring lunge!
-     */
-    private fun drawMineGiant(e: EnemyEntity, baseY: Float, timeSec: Float) {
-        val isTranq = e.aiState == EnemyAiState.TRANQUILIZED
-        val alert = e.aiState == EnemyAiState.INVESTIGATE || e.aiState == EnemyAiState.CHASE
-        val isInspecting = e.aiState == EnemyAiState.INSPECTING || e.aiState == EnemyAiState.SEARCH
-        val stride = if (isTranq || isInspecting) 0f else sin(e.animPhase)
-        val strideCos = if (isTranq || isInspecting) 1f else cos(e.animPhase)
-        val stomp = if (isTranq || isInspecting) 0f else abs(stride) * 0.092f
+    // =========================================================================
+    // 6. MINE GIANT — 2.78m Towering Blind Subterranean Colossus
+    // =========================================================================
+    private fun drawMineGiant(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float) {
+        val asleep = e.aiState == EnemyAiState.TRANQUILIZED
+        val chasing = e.aiState == EnemyAiState.CHASE
+        val investigating = e.aiState == EnemyAiState.INVESTIGATE
+        val speedNorm = if (asleep) 0f else if (chasing) 1f else if (e.aiState == EnemyAiState.PATROL || investigating || e.aiState == EnemyAiState.SEARCH) 0.56f else 0f
+        val stride = sin(e.animPhase) * (if (chasing) 28f else 15f) * speedNorm
+        val stompBob = if (asleep) 0f else abs(sin(e.animPhase)) * 0.068f * speedNorm
+        val insp = inspectionKinematics(e, timeSec)
+        val listenTilt = if (asleep) 0f else if (e.aiState == EnemyAiState.INSPECTING) sin(timeSec * 2.2f) * 20f else if (investigating) sin(timeSec * 3.8f) * 15f else 0f
 
-        applyRootTransform(e, baseY, stomp, 0f, timeSec)
-        if (!isTranq) ms.rotateZ(stride * (if (alert) 6.5f else 4.2f))
-        ms.scale(1.36f, 1.36f, 1.36f)
+        applyRootTransform(e, baseY, scale, stompBob, timeSec = timeSec)
+        setSpecPower(0.20f)
 
-        setSpecPower(0.14f)
-        drawTwoSegmentLeg(-0.20f, 0.86f, stride * 24f, maxOf(0f, -strideCos) * 28f, 0.42f, 0.42f, 1.52f, TextureKind.GIANT_SKIN, 0.88f, 0.86f, 0.84f)
-        drawTwoSegmentLeg(0.20f, 0.86f, -stride * 24f, maxOf(0f, strideCos) * 28f, 0.42f, 0.42f, 1.52f, TextureKind.GIANT_SKIN, 0.88f, 0.86f, 0.84f)
-        drawLocalBox(TextureKind.SERVANT_GARB, 0f, 0.78f, 0f, 0.58f, 0.32f, 0.42f, 0.46f, 0.40f, 0.34f)
+        // Massive pillar legs with tattered chain wraps & heavy boots
+        drawTwoSegmentLeg(-0.185f, 0.84f, if (asleep) 4f else stride, if (asleep) 10f else (-stride).coerceAtLeast(0f) * 0.58f, 0.42f, 0.38f, 1.38f, TextureKind.GIANT_SKIN, 0.80f, 0.78f, 0.74f)
+        drawTwoSegmentLeg(0.185f, 0.84f, if (asleep) -4f else -stride, if (asleep) 8f else stride.coerceAtLeast(0f) * 0.58f, 0.42f, 0.38f, 1.38f, TextureKind.GIANT_SKIN, 0.80f, 0.78f, 0.74f)
 
+        // Continuous broad pelvis + tattered mining loincloth & iron chain belt
+        drawLocalSphere(TextureKind.SERVANT_GARB, 0f, 0.83f, 0f, 0.66f, 0.28f, 0.46f, 0.48f, 0.42f, 0.38f)
+        drawLocalBox(TextureKind.SERVANT_GARB, 0f, 0.77f, 0f, 0.56f, 0.24f, 0.38f, 0.48f, 0.42f, 0.36f)
+        drawLocalBox(TextureKind.RUSTED_IRON, 0f, 0.86f, 0f, 0.58f, 0.072f, 0.40f, 0.58f, 0.56f, 0.60f)
+
+        val breathGiant = if (asleep) 0f else sin(timeSec * 1.9f + e.x) * 0.032f
         ms.push()
-        ms.translate(0f, 0.88f, 0.04f)
-        val torsoPitch = when {
-            isTranq -> 0f
-            alert -> 18f + sin(timeSec * 8f) * 3.5f
-            isInspecting -> 14f + sin(timeSec * 2.6f) * 4f
-            else -> 11f
-        }
-        ms.rotateX(torsoPitch)
-        ms.rotateY(if (isInspecting) e.headYaw * 24f else stride * 7f)
-        ms.push(); ms.scale(1.52f, 1.12f, 1.62f); drawCallback(taperedTorso, TextureKind.GIANT_SKIN, ms.current(), 0.94f, 0.92f, 0.88f); ms.pop()
-        drawLocalSphere(TextureKind.MINE_ROCK, -0.32f, 0.66f, -0.02f, 0.34f, 0.28f, 0.34f, 0.84f, 0.82f, 0.80f)
-        drawLocalSphere(TextureKind.MINE_ROCK, 0.32f, 0.66f, -0.02f, 0.34f, 0.28f, 0.34f, 0.84f, 0.82f, 0.80f)
+        ms.translate(0f, 0.84f + breathGiant * 0.25f, 0f)
+        ms.rotateX(if (asleep) 0f else (if (chasing) 18f else 10f) + insp.torsoLeanDeg * 0.5f)
+        ms.rotateY(if (asleep) 0f else insp.torsoYawDeg * 0.75f - stride * 0.30f)
+        ms.rotateZ(if (asleep) 0f else sin(e.animPhase) * 4.2f * speedNorm)
 
-        // Blind groping sweeps when inspecting, ferocious overhead slams when charging sounds!
-        val armL: Float
-        val armR: Float
-        val elb: Float
-        when {
-            isTranq -> { armL = 8f; armR = -6f; elb = -14f }
-            alert -> {
-                armL = -72f + sin(timeSec * 9f) * 24f
-                armR = -72f - sin(timeSec * 9f) * 24f
-                elb = -34f
-            }
-            isInspecting -> {
-                // Reaches blindly outward sweeping air for sound sources!
-                armL = -58f + sin(timeSec * 3.2f) * 18f
-                armR = -48f - cos(timeSec * 3.2f) * 18f
-                elb = -22f
-            }
-            else -> {
-                armL = -12f + stride * 22f
-                armR = -12f - stride * 22f
-                elb = -28f
-            }
-        }
-        drawSimpleTwoSegmentArm(-0.44f, 0.62f, armL, elb, 0.40f, 0.38f, 1.38f, TextureKind.GIANT_SKIN, TextureKind.MINE_ROCK, 0.92f, 0.90f, 0.86f)
-        drawSimpleTwoSegmentArm(0.44f, 0.62f, armR, elb, 0.40f, 0.38f, 1.38f, TextureKind.GIANT_SKIN, TextureKind.MINE_ROCK, 0.92f, 0.90f, 0.86f)
-
-        // Bandaged eyeless head cocking sharply side-to-side listening for vibrations!
-        val listenTilt = when {
-            isTranq -> 0f
-            isInspecting -> (e.headYaw * (180f / PI.toFloat())).coerceIn(-62f, 62f)
-            alert -> sin(timeSec * 5.8f) * 20f
-            else -> sin(timeSec * 1.9f) * 12f
-        }
+        // Colossal sculpted muscular torso with deep subterranean breathing
         ms.push()
-        ms.translate(0f, 0.72f, 0.08f)
-        ms.rotateX(if (alert) -14f else -8f)
-        ms.rotateY(listenTilt)
-        ms.rotateZ(listenTilt * 0.48f)
-        ms.push(); ms.scale(1.18f, 1.08f, 1.16f); drawCallback(humanHeadMesh, TextureKind.GIANT_SKIN, ms.current(), 0.94f, 0.92f, 0.88f); ms.pop()
-        drawLocalCyl(TextureKind.FABRIC_LINEN, 0f, 0.20f, 0.01f, 0.34f, 0.14f, 0.34f, 0.74f, 0.70f, 0.60f)
-        val roar = if (isTranq) 0f else if (alert) abs(sin(timeSec * 8f)) * 0.055f else if (isInspecting) 0.022f else 0f
-        drawLocalBox(TextureKind.VAMPIRE_COAT, 0f, 0.06f, 0.155f, 0.16f, 0.065f + roar, 0.04f, 0.16f, 0.03f, 0.04f)
+        ms.scale(1.08f + breathGiant * 0.5f, 1.06f + breathGiant * 0.4f, 0.98f + breathGiant * 0.7f)
+        drawCallback(broadTorso, TextureKind.GIANT_SKIN, ms.current(), 0.86f, 0.84f, 0.80f)
         ms.pop()
+        drawLocalSphere(TextureKind.GIANT_SKIN, 0f, 0.66f, -0.05f, 0.60f, 0.30f, 0.38f, 0.80f, 0.78f, 0.74f)
+        drawLocalSphere(TextureKind.GIANT_SKIN, -0.15f, 0.50f, 0.14f, 0.24f, 0.22f, 0.18f, 0.88f, 0.86f, 0.82f)
+        drawLocalSphere(TextureKind.GIANT_SKIN, 0.15f, 0.50f, 0.14f, 0.24f, 0.22f, 0.18f, 0.88f, 0.86f, 0.82f)
+        setSpecPower(0.75f)
+        drawLocalCyl(TextureKind.RUSTED_IRON, 0f, 0.74f, 0.02f, 0.30f, 0.10f, 0.30f, 0.58f, 0.56f, 0.60f)
+        setSpecPower(0.20f)
 
+        // Massive boulder-deltoid arms seated DEEPLY INSIDE the muscular shoulders (shX = ±0.335f)
+        val sweepL = when {
+            asleep -> 12f
+            chasing -> -76f + sin(timeSec * 8.5f) * 28f
+            e.aiState == EnemyAiState.INSPECTING -> -56f + sin(timeSec * 2.4f) * 22f
+            else -> -20f - stride * 0.65f
+        }
+        val sweepR = when {
+            asleep -> -10f
+            chasing -> -76f - sin(timeSec * 8.5f) * 28f
+            e.aiState == EnemyAiState.INSPECTING -> -56f - sin(timeSec * 2.4f) * 22f
+            else -> -20f + stride * 0.65f
+        }
+        for (side in -1..1 step 2) {
+            ms.push()
+            ms.translate(side * 0.335f, 0.61f, 0.01f)
+            drawLocalSphere(TextureKind.GIANT_SKIN, 0f, 0f, 0f, 0.30f, 0.29f, 0.27f, 0.86f, 0.84f, 0.80f)
+            ms.rotateX(if (side < 0) sweepL else sweepR)
+            ms.rotateZ(side * 12f)
+            ms.push()
+            ms.scale(1.32f, 0.42f, 1.32f)
+            drawCallback(anchoredLimb, TextureKind.GIANT_SKIN, ms.current(), 0.86f, 0.84f, 0.80f)
+            ms.pop()
+            ms.translate(0f, -0.42f, 0f)
+            drawLocalSphere(TextureKind.GIANT_SKIN, 0f, 0f, 0f, 0.22f, 0.22f, 0.22f, 0.84f, 0.82f, 0.78f)
+            ms.rotateX(if (asleep) -10f else -30f)
+            ms.push()
+            ms.scale(1.18f, 0.39f, 1.18f)
+            drawCallback(anchoredLimb, TextureKind.GIANT_SKIN, ms.current(), 0.84f, 0.82f, 0.78f)
+            ms.pop()
+            setSpecPower(0.75f)
+            drawLocalCyl(TextureKind.RUSTED_IRON, 0f, -0.34f, 0f, 0.19f, 0.075f, 0.19f, 0.64f, 0.62f, 0.66f)
+            setSpecPower(0.20f)
+            // Huge sculpted clawed giant hands (NOT primitive ball fists!)
+            ms.push()
+            ms.translate(0f, -0.39f, 0.01f)
+            ms.scale(if (side < 0) -1.65f else 1.65f, 1.55f, 1.65f)
+            drawCallback(clawedHand, TextureKind.GIANT_SKIN, ms.current(), 0.82f, 0.80f, 0.76f)
+            ms.pop()
+            ms.pop()
+        }
+
+        // Deeply seated thick muscular neck + Scarred Blindfolded Head + animated roaring jaw
+        drawLocalCyl(TextureKind.GIANT_SKIN, 0f, 0.76f, 0.03f, 0.22f, 0.22f, 0.22f, 0.84f, 0.82f, 0.78f)
+        ms.push()
+        ms.translate(0f, 0.76f, 0.04f)
+        ms.rotateY(if (asleep) 12f else insp.headYawDeg * 0.65f)
+        ms.rotateZ(listenTilt)
+        ms.push()
+        ms.scale(1.16f, 1.08f, 1.14f)
+        drawCallback(humanHeadMesh, TextureKind.GIANT_SKIN, ms.current(), 0.84f, 0.82f, 0.78f)
         ms.pop()
+        drawLocalCyl(TextureKind.FABRIC_LINEN, 0f, 0.19f, 0.01f, 0.32f, 0.095f, 0.32f, 0.78f, 0.74f, 0.66f)
+        val giantRoar = if (!asleep && (chasing || investigating)) 0.068f + abs(sin(timeSec * 7.5f)) * 0.028f else 0.026f
+        drawLocalBox(TextureKind.VAMPIRE_HAIR, 0f, 0.078f, 0.145f, 0.14f, giantRoar, 0.03f, 0.20f, 0.06f, 0.06f)
+        ms.pop() // head
+        ms.pop() // torso
     }
 
-    /**
-     * 9. BAT SWARMS
-     */
+    // =========================================================================
+    // BAT SWARMS
+    // =========================================================================
     fun drawBatSwarm(swarm: BatSwarm, timeSec: Float) {
-        val count = if (swarm.active) 5 else 3
+        val baseY = ManorMap.groundElevationAt(swarm.floor, swarm.x, swarm.z)
+        setSpecPower(0.18f)
+        val count = if (swarm.active) 7 else 4
         for (i in 0 until count) {
-            val ang = timeSec * (if (swarm.active) 6.5f else 1.2f) + i * 1.26f
-            val rad = if (swarm.active) 0.55f + (i % 2) * 0.28f else 0.22f
+            val ang = timeSec * (4.2f + (i % 3)) + i * 1.1f
+            val rad = if (swarm.active) 0.55f + (i % 3) * 0.28f else 0.26f + (i % 2) * 0.15f
             val bx = swarm.x + cos(ang) * rad
-            val by = swarm.y + sin(ang * 1.7f) * (if (swarm.active) 0.28f else 0.05f)
             val bz = swarm.z + sin(ang) * rad
-            val flap = if (swarm.active) sin(timeSec * 24f + i * 1.7f) * 44f else -65f
+            val by = baseY + (if (swarm.active) 1.55f + sin(timeSec * 5f + i) * 0.38f else 2.85f + sin(timeSec * 2f + i) * 0.08f)
+            val flap = sin(timeSec * 20f + i * 1.4f) * 44f
 
             ms.loadIdentity()
             ms.translate(bx, by, bz)
-            ms.rotateY(-ang * (180f / PI.toFloat()))
-            drawLocalSphere(TextureKind.VAMPIRE_COAT, 0f, 0f, 0f, 0.09f, 0.08f, 0.15f, 0.22f, 0.20f, 0.26f)
-            ms.push(); ms.translate(0.04f, 0f, 0f); ms.rotateZ(flap); ms.scale(0.78f, 0.78f, 0.78f); drawCallback(batWing, TextureKind.VAMPIRE_COAT, ms.current(), 0.24f, 0.22f, 0.28f); ms.pop()
-            ms.push(); ms.translate(-0.04f, 0f, 0f); ms.rotateY(180f); ms.rotateZ(flap); ms.scale(0.78f, 0.78f, 0.78f); drawCallback(batWing, TextureKind.VAMPIRE_COAT, ms.current(), 0.24f, 0.22f, 0.28f); ms.pop()
+            ms.rotateY((-ang * (180f / PI.toFloat())) + 90f)
+
+            drawLocalSphere(TextureKind.VAMPIRE_HAIR, 0f, 0f, 0f, 0.10f, 0.075f, 0.14f, 0.35f, 0.30f, 0.38f)
+            setUnlit(true)
+            drawLocalSphere(TextureKind.EYE_CRIMSON, -0.025f, 0.01f, 0.06f, 0.018f, 0.018f, 0.018f, 1f, 0.25f, 0.25f)
+            drawLocalSphere(TextureKind.EYE_CRIMSON, 0.025f, 0.01f, 0.06f, 0.018f, 0.018f, 0.018f, 1f, 0.25f, 0.25f)
+            setUnlit(false)
+
+            ms.push()
+            ms.rotateZ(flap)
+            drawCallback(batWing, TextureKind.VAMPIRE_COAT, ms.current(), 0.40f, 0.35f, 0.44f)
+            ms.pop()
+            ms.push()
+            ms.scale(-1f, 1f, 1f)
+            ms.rotateZ(flap)
+            drawCallback(batWing, TextureKind.VAMPIRE_COAT, ms.current(), 0.40f, 0.35f, 0.44f)
+            ms.pop()
         }
     }
 
-    /**
-     * First-Person Left Hand (Flashlight) + Right Hand (Equipped Item / Wooden Tranquilizer Gun)
-     * with smooth walking sway, recoil kick, and reload tilt animations!
-     */
+    // =========================================================================
+    // FIRST-PERSON PLAYER HANDS — 100% LOCKED TO CAMERA YAW/PITCH + SMOOTH SWAY
+    // =========================================================================
     fun drawFirstPersonHands(
-        camX: Float, camY: Float, camZ: Float,
-        yawRad: Float, pitchRad: Float,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        yawRad: Float,
+        pitchRad: Float,
         bobPhase: Float,
         timeSec: Float,
         hasFlashlight: Boolean,
@@ -720,143 +1042,138 @@ class CharacterModelRenderer(
         heldItem: ItemId?,
         gunRecoil: Float = 0f,
         gunReload: Float = 0f,
-        loadedDarts: Int = 0
+        loadedDarts: Int = 2,
+        swayYawDeg: Float = 0f,
+        swayPitchDeg: Float = 0f
     ) {
-        val idleBreath = sin(timeSec * 2.2f) * 0.005f
-        val bobX = cos(bobPhase) * 0.011f
-        val bobY = abs(sin(bobPhase)) * 0.013f + idleBreath
-        val yawDeg = -yawRad * (180f / PI.toFloat())
+        // POSITIVE +yawRad matches OpenGL camera forward (-sin(yaw), +sin(pitch), -cos(yaw)) 100% accurately!
+        val yawDeg = yawRad * (180f / PI.toFloat())
         val pitchDeg = pitchRad * (180f / PI.toFloat())
+        val bobX = cos(bobPhase) * 0.016f
+        val bobY = abs(sin(bobPhase)) * 0.018f
+        val breathe = sin(timeSec * 2.1f) * 0.005f
 
-        ms.loadIdentity()
-        ms.translate(camX, camY, camZ)
-        ms.rotateY(yawDeg)
-        ms.rotateX(pitchDeg)
+        setSpecPower(0.38f)
 
-        if (hasFlashlight) {
+        // Flashlight removed — right hand holds equipped tools/keys/wooden tranquilizer gun cleanly!
+        @Suppress("UNUSED_EXPRESSION")
+        hasFlashlight
+        @Suppress("UNUSED_EXPRESSION")
+        flashlightOn
+
+        // RIGHT HAND + SLEEVE + HELD TOOL / WOODEN TRANQUILIZER GUN
+        if (heldItem != null) {
+            val recoilBack = gunRecoil * 0.14f
+            val recoilKickDeg = gunRecoil * 24f
+            val reloadDip = sin(gunReload * PI.toFloat()) * 0.16f
+            val reloadTiltDeg = sin(gunReload * PI.toFloat()) * -36f
+
+            ms.loadIdentity()
+            ms.translate(camX, camY, camZ)
+            ms.rotateY(yawDeg)
+            ms.rotateX(pitchDeg)
+            ms.rotateY(swayYawDeg)
+            ms.rotateX(swayPitchDeg)
+            ms.translate(0.26f - bobX, -0.23f - bobY - reloadDip + breathe, -0.45f + recoilBack)
+            ms.rotateX(10f + recoilKickDeg + reloadTiltDeg)
+            ms.rotateY(-9f)
+
+            // Sleeve forearm & cuff
+            drawLocalCyl(TextureKind.PLAYER_SLEEVE, 0.02f, -0.06f, 0.22f, 0.095f, 0.34f, 0.095f, 0.90f, 0.92f, 0.96f)
+            drawLocalCyl(TextureKind.DARK_WOOD, 0.01f, -0.02f, 0.08f, 0.088f, 0.04f, 0.088f, 0.45f, 0.36f, 0.30f)
+            // Sculpted right hand gripping item/pistol
             ms.push()
-            ms.translate(-0.27f + bobX, -0.24f - bobY, -0.42f)
-            ms.rotateY(6f)
-            ms.rotateX(-82f)
-            setSpecPower(0.38f)
-            drawLocalCyl(TextureKind.PLAYER_SLEEVE, 0f, -0.18f, 0f, 0.095f, 0.24f, 0.095f, 0.85f, 0.85f, 0.90f)
-            drawLocalSphere(TextureKind.PLAYER_SKIN, 0f, -0.02f, 0.01f, 0.088f, 0.105f, 0.088f, 1.0f, 0.96f, 0.92f)
-            ms.push()
-            ms.translate(0f, 0.04f, 0f)
-            drawCallback(handFlashlightMesh, TextureKind.RUSTED_IRON, ms.current(), 0.88f, 0.88f, 0.94f)
+            ms.translate(-0.01f, 0.02f, 0.03f)
+            ms.rotateX(-92f)
+            ms.scale(0.92f, 0.92f, 0.92f)
+            drawCallback(sculptedHand, TextureKind.PLAYER_SKIN, ms.current(), 0.96f, 0.92f, 0.88f)
             ms.pop()
-            if (flashlightOn) {
-                setUnlit(true)
-                drawLocalCyl(TextureKind.ITEM_GOLD, 0f, 0.175f, 0f, 0.076f, 0.014f, 0.076f, 1.0f, 0.96f, 0.82f)
-                setUnlit(false)
-            }
-            ms.pop()
-        }
 
-        if (heldItem != null && heldItem != ItemId.FLASHLIGHT) {
-            val isGun = heldItem == ItemId.WOODEN_TRANQ_GUN
-            val recoilFrac = (gunRecoil / 0.28f).coerceIn(0f, 1f)
-            val reloadWave = if (gunReload > 0f) sin(PI.toFloat() * (gunReload / 0.95f).coerceIn(0f, 1f)) else 0f
-
-            ms.push()
-            val posX = if (isGun) 0.24f - bobX * 0.7f else 0.28f - bobX
-            val posY = if (isGun) -0.20f - bobY * 0.7f - reloadWave * 0.12f else -0.24f - bobY
-            val posZ = if (isGun) -0.42f + recoilFrac * 0.07f else -0.44f
-            ms.translate(posX, posY, posZ)
-            ms.rotateY(if (isGun) -5f + reloadWave * 28f else -12f)
-            ms.rotateX(if (isGun) recoilFrac * 18f - reloadWave * 30f else -12f)
-            setSpecPower(0.45f)
-            drawLocalBox(TextureKind.PLAYER_SLEEVE, 0.04f, -0.14f, 0.14f, 0.09f, 0.09f, 0.26f, 0.85f, 0.85f, 0.90f)
-            drawLocalSphere(TextureKind.PLAYER_SKIN, 0f, -0.04f, 0.02f, 0.092f, 0.090f, 0.108f, 1.0f, 0.96f, 0.92f)
-            drawHeldItemProp(heldItem, loadedDarts, gunRecoil)
-            ms.pop()
+            drawHeldItemModel(heldItem, loadedDarts)
         }
     }
 
-    private fun drawHeldItemProp(item: ItemId, loadedDarts: Int, gunRecoil: Float = 0f) {
+    private fun drawHeldItemModel(item: ItemId, loadedDarts: Int) {
         when (item) {
             ItemId.WOODEN_TRANQ_GUN -> {
-                // Masterwork Carved-Walnut & Brass Pneumatic Wooden-Dart Tranquilizer Pistol (2-dart breech)
-                // Ergonomic contoured walnut pistol grip + brass pommel cap
-                drawLocalBox(TextureKind.DARK_WOOD, 0f, -0.025f, 0.015f, 0.052f, 0.125f, 0.068f, 0.86f, 0.72f, 0.58f)
-                setSpecPower(0.72f)
-                drawLocalBox(TextureKind.GOLD_BRASS, 0f, -0.092f, 0.018f, 0.056f, 0.018f, 0.072f, 1.0f, 0.88f, 0.46f)
-                // Brass trigger guard & curved trigger
-                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.008f, -0.055f, 0.016f, 0.044f, 0.070f, 0.96f, 0.82f, 0.42f)
-                drawLocalBox(TextureKind.SAFE_METAL, 0f, 0.020f, -0.046f, 0.010f, 0.032f, 0.014f, 0.92f, 0.94f, 0.98f)
-                // Engraved brass breech & receiver frame + rear iron sight
-                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.058f, -0.055f, 0.066f, 0.072f, 0.175f, 0.98f, 0.86f, 0.44f)
-                drawLocalBox(TextureKind.SAFE_METAL, 0f, 0.102f, 0.012f, 0.042f, 0.018f, 0.018f, 0.92f, 0.94f, 0.98f)
-                // Side brass pressure gauge dial (left side of receiver)
+                // Detailed gothic mahogany & brass double-barrel Wooden Tranquilizer Pistol
+                drawLocalBox(TextureKind.DARK_WOOD, 0f, -0.02f, 0.01f, 0.048f, 0.135f, 0.068f, 0.82f, 0.54f, 0.34f)
+                setSpecPower(0.88f)
+                drawLocalBox(TextureKind.SAFE_METAL, 0f, 0.062f, -0.085f, 0.062f, 0.056f, 0.25f, 0.86f, 0.90f, 0.95f)
+                // Brass breach block, trigger guard & rear iron sight
+                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.052f, 0.01f, 0.068f, 0.048f, 0.075f, 0.98f, 0.84f, 0.42f)
+                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.005f, -0.045f, 0.018f, 0.042f, 0.060f, 0.95f, 0.80f, 0.38f)
+                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.098f, -0.195f, 0.016f, 0.026f, 0.016f, 1.0f, 0.88f, 0.45f)
+                // Twin tranquilizer barrels
                 ms.push()
-                ms.translate(-0.038f, 0.064f, -0.055f)
-                ms.rotateZ(90f)
-                drawLocalCyl(TextureKind.GOLD_BRASS, 0f, 0f, 0f, 0.028f, 0.016f, 0.028f, 1.0f, 0.88f, 0.45f)
-                ms.pop()
-                // Twin over-under steel pneumatic barrel tubes + brass barrel clamp band
-                ms.push()
-                ms.translate(0f, 0.076f, -0.195f)
+                ms.translate(-0.016f, 0.072f, -0.145f)
                 ms.rotateX(90f)
-                drawLocalCyl(TextureKind.SAFE_METAL, 0f, 0f, 0f, 0.034f, 0.25f, 0.034f, 0.84f, 0.88f, 0.94f)
+                drawLocalCyl(TextureKind.RUSTED_IRON, 0f, 0f, 0f, 0.024f, 0.25f, 0.024f, 0.78f, 0.82f, 0.88f)
                 ms.pop()
                 ms.push()
-                ms.translate(0f, 0.042f, -0.185f)
+                ms.translate(0.016f, 0.072f, -0.145f)
                 ms.rotateX(90f)
-                drawLocalCyl(TextureKind.RUSTED_IRON, 0f, 0f, 0f, 0.028f, 0.23f, 0.028f, 0.72f, 0.76f, 0.82f)
+                drawLocalCyl(TextureKind.RUSTED_IRON, 0f, 0f, 0f, 0.024f, 0.25f, 0.024f, 0.78f, 0.82f, 0.88f)
                 ms.pop()
-                // Carved walnut forearm guard + brass barrel collar
-                drawLocalBox(TextureKind.BARREL_WOOD, 0f, 0.022f, -0.165f, 0.048f, 0.032f, 0.17f, 0.92f, 0.76f, 0.56f)
-                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.056f, -0.255f, 0.052f, 0.078f, 0.024f, 1.0f, 0.88f, 0.46f)
-                // Crisp front iron sight blade
-                drawLocalBox(TextureKind.SAFE_METAL, 0f, 0.108f, -0.305f, 0.012f, 0.028f, 0.018f, 0.96f, 0.98f, 1.0f)
-                // Visible wooden tranquilizer darts loaded in the chamber (up to 2!)
+                setSpecPower(0.38f)
+                // Visible wooden sedative darts tipped in glowing cyan inside chambers
                 if (loadedDarts >= 1) {
-                    drawLocalBox(TextureKind.BARREL_WOOD, 0f, 0.076f, -0.345f, 0.018f, 0.018f, 0.11f, 0.98f, 0.84f, 0.56f)
+                    ms.push()
+                    ms.translate(-0.016f, 0.072f, -0.275f)
+                    ms.rotateX(90f)
+                    drawLocalCyl(TextureKind.DARK_WOOD, 0f, 0f, 0f, 0.014f, 0.085f, 0.014f, 0.98f, 0.74f, 0.42f)
                     setUnlit(true)
-                    drawLocalBox(TextureKind.ITEM_CYAN, 0f, 0.076f, -0.41f, 0.015f, 0.015f, 0.034f, 0.24f, 1.0f, 0.54f)
+                    drawLocalSphere(TextureKind.ITEM_CYAN, 0f, -0.042f, 0f, 0.018f, 0.022f, 0.018f, 0.25f, 1.0f, 0.72f)
                     setUnlit(false)
+                    ms.pop()
                 }
                 if (loadedDarts >= 2) {
-                    // Second ready dart seated in right side-feed brass rack
-                    drawLocalBox(TextureKind.BARREL_WOOD, 0.042f, 0.072f, -0.12f, 0.017f, 0.017f, 0.14f, 0.98f, 0.84f, 0.56f)
+                    ms.push()
+                    ms.translate(0.016f, 0.072f, -0.275f)
+                    ms.rotateX(90f)
+                    drawLocalCyl(TextureKind.DARK_WOOD, 0f, 0f, 0f, 0.014f, 0.085f, 0.014f, 0.98f, 0.74f, 0.42f)
                     setUnlit(true)
-                    drawLocalBox(TextureKind.ITEM_CYAN, 0.042f, 0.072f, -0.195f, 0.014f, 0.014f, 0.030f, 0.24f, 1.0f, 0.54f)
+                    drawLocalSphere(TextureKind.ITEM_CYAN, 0f, -0.042f, 0f, 0.018f, 0.022f, 0.018f, 0.25f, 1.0f, 0.72f)
                     setUnlit(false)
-                }
-                // Brief pneumatic emerald-white firing flash at muzzle when firing!
-                if (gunRecoil > 0.16f) {
-                    val flashScale = ((gunRecoil - 0.16f) / 0.12f).coerceIn(0.2f, 1f)
-                    setUnlit(true)
-                    drawLocalSphere(TextureKind.ITEM_CYAN, 0f, 0.076f, -0.36f, 0.055f * flashScale, 0.055f * flashScale, 0.08f * flashScale, 0.55f, 1.0f, 0.82f)
-                    setUnlit(false)
+                    ms.pop()
                 }
             }
             ItemId.WOODEN_DART -> {
-                drawLocalBox(TextureKind.BARREL_WOOD, 0f, 0.04f, -0.07f, 0.022f, 0.022f, 0.22f, 0.96f, 0.82f, 0.56f)
-                drawLocalBox(TextureKind.ITEM_RED, 0f, 0.04f, 0.04f, 0.048f, 0.014f, 0.045f, 0.96f, 0.22f, 0.22f)
+                ms.push()
+                ms.translate(0f, 0.05f, -0.10f)
+                ms.rotateX(90f)
+                drawLocalCyl(TextureKind.DARK_WOOD, 0f, 0f, 0f, 0.020f, 0.24f, 0.020f, 0.96f, 0.72f, 0.38f)
                 setUnlit(true)
-                drawLocalBox(TextureKind.ITEM_CYAN, 0f, 0.04f, -0.19f, 0.016f, 0.016f, 0.045f, 0.26f, 1.0f, 0.54f)
+                drawLocalSphere(TextureKind.ITEM_CYAN, 0f, -0.12f, 0f, 0.026f, 0.036f, 0.026f, 0.25f, 1.0f, 0.72f)
                 setUnlit(false)
+                drawLocalBox(TextureKind.ITEM_RED, 0f, 0.11f, 0f, 0.052f, 0.042f, 0.010f, 0.96f, 0.24f, 0.24f)
+                ms.pop()
             }
-            ItemId.CELL_KEY, ItemId.RUSTY_KEY, ItemId.OFFICE_KEY,
-            ItemId.SAFE_KEY, ItemId.ROAD_KEY, ItemId.MOUNTAIN_GATE_KEY,
-            ItemId.MINE_KEY, ItemId.MINE_CONTROL_KEY, ItemId.DEFENSE_KEY -> {
+            ItemId.CELL_KEY, ItemId.RUSTY_KEY, ItemId.OFFICE_KEY, ItemId.SAFE_KEY,
+            ItemId.MOUNTAIN_GATE_KEY, ItemId.ROAD_KEY, ItemId.MINE_KEY,
+            ItemId.MINE_CONTROL_KEY, ItemId.DEFENSE_KEY -> {
                 val (tex, r, g, b) = keyVisual(item)
-                drawLocalBox(tex, 0f, 0.04f, -0.06f, 0.024f, 0.024f, 0.18f, r, g, b)
-                drawLocalCyl(tex, 0f, 0.04f, 0.035f, 0.072f, 0.024f, 0.072f, r, g, b)
-                drawLocalBox(tex, 0f, 0.01f, -0.13f, 0.02f, 0.055f, 0.028f, r, g, b)
-                drawLocalBox(tex, 0f, 0.016f, -0.095f, 0.02f, 0.042f, 0.024f, r, g, b)
+                setSpecPower(0.92f)
+                drawLocalCyl(tex, 0f, 0.05f, 0.015f, 0.072f, 0.018f, 0.072f, r, g, b)
+                drawLocalBox(tex, 0f, 0.05f, -0.095f, 0.022f, 0.018f, 0.18f, r, g, b)
+                drawLocalBox(tex, 0.024f, 0.05f, -0.16f, 0.032f, 0.018f, 0.022f, r, g, b)
+                drawLocalBox(tex, 0.020f, 0.05f, -0.125f, 0.024f, 0.018f, 0.018f, r, g, b)
+                setSpecPower(0.38f)
             }
             ItemId.PLIERS -> {
                 drawLocalBox(TextureKind.ITEM_RED, -0.025f, 0.01f, 0.02f, 0.024f, 0.024f, 0.16f, 0.95f, 0.22f, 0.20f)
                 drawLocalBox(TextureKind.ITEM_RED, 0.025f, 0.01f, 0.02f, 0.024f, 0.024f, 0.16f, 0.95f, 0.22f, 0.20f)
+                setSpecPower(0.88f)
                 drawLocalCyl(TextureKind.SAFE_METAL, 0f, 0.02f, -0.055f, 0.052f, 0.032f, 0.052f, 0.95f, 0.96f, 1.0f)
                 drawLocalBox(TextureKind.SAFE_METAL, -0.015f, 0.02f, -0.115f, 0.024f, 0.028f, 0.085f, 0.95f, 0.96f, 1.0f)
                 drawLocalBox(TextureKind.SAFE_METAL, 0.015f, 0.02f, -0.115f, 0.024f, 0.028f, 0.085f, 0.95f, 0.96f, 1.0f)
+                setSpecPower(0.38f)
             }
             ItemId.MECHANICAL_HANDLE, ItemId.MINECART_HANDLE -> {
+                setSpecPower(0.82f)
                 drawLocalBox(TextureKind.RUSTED_IRON, 0f, 0.05f, -0.04f, 0.035f, 0.035f, 0.24f, 0.9f, 0.85f, 0.8f)
-                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.05f, -0.16f, 0.14f, 0.036f, 0.036f, 1.0f, 0.86f, 0.45f)
+                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.05f, -0.16f, 0.15f, 0.036f, 0.036f, 1.0f, 0.86f, 0.45f)
+                setSpecPower(0.38f)
             }
             ItemId.BLAST_CHARGE -> {
                 drawLocalBox(TextureKind.ITEM_RED, 0f, 0.05f, -0.06f, 0.11f, 0.08f, 0.14f, 0.95f, 0.22f, 0.18f)
@@ -880,7 +1197,9 @@ class CharacterModelRenderer(
         }
     }
 
-    // --- ZERO-ALLOCATION HIERARCHICAL JOINT HELPERS ---
+    // =========================================================================
+    // ZERO-ALLOCATION ANATOMICAL JOINT HELPERS (WITH SPHERICAL SHOULDER/KNEE CAPS!)
+    // =========================================================================
 
     private fun drawTwoSegmentLeg(
         hipX: Float, hipY: Float, hipPitch: Float, kneeFlex: Float,
@@ -889,41 +1208,73 @@ class CharacterModelRenderer(
     ) {
         ms.push()
         ms.translate(hipX, hipY, 0f)
+        // Un-squashed hip joint sphere
+        val hipD = 0.165f * thick
+        drawLocalSphere(tex, 0f, 0f, 0f, hipD, hipD, hipD, r, g, b)
         ms.rotateX(hipPitch)
         ms.push()
         ms.scale(thick, thighLen, thick)
         drawCallback(anchoredLimb, tex, ms.current(), r, g, b)
         ms.pop()
         ms.translate(0f, -thighLen, 0f)
+        // Un-squashed knee joint sphere
+        val kneeD = 0.142f * thick
+        drawLocalSphere(tex, 0f, 0f, 0f, kneeD, kneeD, kneeD, r * 0.96f, g * 0.96f, b * 0.96f)
         ms.rotateX(kneeFlex)
         ms.push()
-        ms.scale(thick * 0.86f, shinLen, thick * 0.86f)
-        drawCallback(anchoredLimb, tex, ms.current(), r * 0.95f, g * 0.95f, b * 0.95f)
+        ms.scale(thick * 0.84f, shinLen, thick * 0.84f)
+        drawCallback(anchoredLimb, tex, ms.current(), r * 0.94f, g * 0.94f, b * 0.94f)
         ms.pop()
-        drawLocalBox(tex, 0f, -shinLen + 0.02f, 0.045f, 0.11f * thick.coerceAtMost(1.25f), 0.07f, 0.20f, r * 0.78f, g * 0.78f, b * 0.80f)
+        // Sculpted gothic leather boot pointing forward (+Z)
+        ms.push()
+        ms.translate(0f, -shinLen + 0.042f, 0f)
+        val bootScale = thick.coerceIn(0.85f, 1.32f)
+        ms.scale(bootScale, 0.95f, bootScale)
+        drawCallback(sculptedBoot, TextureKind.VAMPIRE_HAIR, ms.current(), 0.48f, 0.44f, 0.46f)
+        ms.pop()
         ms.pop()
     }
 
-    private fun drawSimpleTwoSegmentArm(
-        shX: Float, shY: Float, shPitch: Float, elbowPitch: Float,
-        upperLen: Float, foreLen: Float, thick: Float,
+    private fun drawAnatomicalArm(
+        shX: Float, shY: Float, shZ: Float,
+        shPitch: Float, shRollOut: Float, elbowPitch: Float,
+        upperLen: Float, foreLen: Float, thick: Float, shoulderRadius: Float,
         sleeveTex: TextureKind, handTex: TextureKind,
-        r: Float, g: Float, b: Float
+        sleeveR: Float, sleeveG: Float, sleeveB: Float,
+        handR: Float, handG: Float, handB: Float,
+        useClaws: Boolean = false,
+        cuffTex: TextureKind? = null
     ) {
         ms.push()
-        ms.translate(shX, shY, 0f)
+        ms.translate(shX, shY, shZ)
+        // Un-squashed 1:1 rounded deltoid shoulder cap seated inside the torso — ZERO shoulder gap at ANY angle!
+        val shDiam = shoulderRadius * 2f
+        drawLocalSphere(sleeveTex, 0f, 0f, 0f, shDiam, shDiam * 1.02f, shDiam * 0.96f, sleeveR, sleeveG, sleeveB)
         ms.rotateX(shPitch)
+        ms.rotateZ(shRollOut)
         ms.push()
         ms.scale(thick, upperLen, thick)
-        drawCallback(anchoredLimb, sleeveTex, ms.current(), r, g, b)
+        drawCallback(anchoredLimb, sleeveTex, ms.current(), sleeveR, sleeveG, sleeveB)
         ms.pop()
         ms.translate(0f, -upperLen, 0f)
+        // Un-squashed elbow joint sphere
+        val elbD = 0.140f * thick
+        drawLocalSphere(sleeveTex, 0f, 0f, 0f, elbD, elbD, elbD, sleeveR * 0.96f, sleeveG * 0.96f, sleeveB * 0.96f)
         ms.rotateX(elbowPitch)
         ms.push()
-        ms.scale(thick * 0.86f, foreLen, thick * 0.86f)
-        drawCallback(anchoredLimb, sleeveTex, ms.current(), r * 0.96f, g * 0.96f, b * 0.96f)
+        ms.scale(thick * 0.85f, foreLen, thick * 0.85f)
+        drawCallback(anchoredLimb, sleeveTex, ms.current(), sleeveR * 0.95f, sleeveG * 0.95f, sleeveB * 0.95f)
         ms.pop()
-        drawLocalSphere(handTex, 0f, -foreLen - 0.02f, 0.01f, 0.095f * thick, 0.105f * thick, 0.095f * thick, 0.96f, 0.92f, 0.86f)
+        if (cuffTex != null) {
+            drawLocalCyl(cuffTex, 0f, -foreLen + 0.025f, 0f, 0.135f * thick, 0.045f, 0.135f * thick, 0.85f, 0.85f, 0.90f)
+        }
+        // Sculpted articulated hand (or elongated vampire talons)
+        ms.push()
+        ms.translate(0f, -foreLen, 0f)
+        val hs = thick.coerceIn(0.85f, 1.25f)
+        ms.scale(if (shX < 0f) -hs else hs, hs, hs)
+        drawCallback(if (useClaws) clawedHand else sculptedHand, handTex, ms.current(), handR, handG, handB)
+        ms.pop()
         ms.pop()
     }
 
