@@ -1,5 +1,6 @@
 package com.example.game.i18n
 
+import com.example.game.model.DeathCutsceneKind
 import com.example.game.model.DifficultyLevel
 import com.example.game.model.DoorId
 import com.example.game.model.EnemyType
@@ -440,45 +441,120 @@ object GameWorldLocalization {
         )
     }
 
-    fun introSubtitle(lang: GameLanguage, stage: Int): String = if (stage == 0) {
-        pick(
+    fun introSubtitle(lang: GameLanguage, stage: Int): String = when (stage) {
+        0 -> pick(
             lang,
-            "استيقظت داخل الزنزانة الأولى في قبو قصر نوسفراتو...",
-            "You awaken locked inside Cell #1 beneath Nosferatu's Palace...",
-            "Vous vous réveillez enfermé dans la cellule n°1 du palais de Nosferatu...",
-            "Nosferatu Sarayı'nın bodrumundaki 1. hücrede uyandın...",
-            "در سلول اول زیرزمین قصر نوسفراتو بیدار شدید...",
-            "Despiertas encerrado en la Celda #1 bajo el palacio de Nosferatu...",
-            "你在诺斯费拉图宫殿地下室的1号牢房中醒来……",
-            "Вы просыпаетесь в камере №1 под дворцом Носферату...",
-            "당신은 노스페라투 저택 지하 1번 감방에서 깨어났습니다...",
-            "ノスフェラトゥの館の地下、第1独房で目を覚ました……",
-            "Ti risvegli rinchiuso nella Cella #1 sotto il palazzo di Nosferatu...",
-            "आप नोस्फेरातु के महल के तहखाने की कोठरी #1 में जागते हैं...",
-            "آپ نوسفراتو کے محل کے تہہ خانے کے سیل 1 میں جاگے ہیں...",
-            "Du erwachst eingesperrt in Zelle 1 unter Nosferatus Palast...",
-            "Você acorda trancado na Cela #1 sob o palácio de Nosferatu...",
-            "Kamu terbangun terkunci di Sel #1 di bawah Istana Nosferatu..."
+            "ليلة التوصيل الأخيرة... السيارة تقترب من قصر نوسفراتو المنعزل.",
+            "The last delivery of the night... approaching Nosferatu's isolated manor.",
+            "La dernière livraison de la nuit... la voiture approche du manoir de Nosferatu.",
+            "Gecenin son teslimatı... araba Nosferatu'nun ıssız malikanesine yaklaşıyor.",
+            "آخرین تحویل شب... خودرو به عمارت متروک نوسفراتو نزدیک می‌شود.",
+            "La última entrega de la noche... el coche se acerca a la mansión de Nosferatu.",
+            "今夜最后一单派送……汽车正驶向偏僻的诺斯费拉图庄园。",
+            "Последняя доставка этой ночи... машина подъезжает к особняку Носферату.",
+            "오늘 밤 마지막 배달... 차가 외딴 노스페라투 저택에 가까워진다.",
+            "今夜最後の配達……車が人里離れたノスフェラトゥの館へ近づく。",
+            "L'ultima consegna della notte... l'auto si avvicina al maniero di Nosferatu.",
+            "रात की आखिरी डिलीवरी... गाड़ी नोस्फेरातु की सुनसान हवेली की ओर बढ़ रही है।",
+            "رات کی آخری ڈیلیوری... گاڑی نوسفراتو کی سنسان حویلی کے قریب پہنچ رہی ہے۔",
+            "Die letzte Lieferung der Nacht... das Auto nähert sich Nosferatus Anwesen.",
+            "A última entrega da noite... o carro se aproxima da mansão de Nosferatu.",
+            "Pengantaran terakhir malam ini... mobil mendekati puri terpencil Nosferatu."
         )
-    } else {
-        pick(
+        1 -> pick(
             lang,
-            "ابحث عن مفتاح الزنزانة واختر طريق نجاتك: الجبل أم المنجم.",
-            "Find the Cell Key and choose your escape: the Mountain or the Mine.",
-            "Trouvez la clé de cellule et choisissez : la Montagne ou la Mine.",
-            "Hücre anahtarını bul ve kaçış yolunu seç: Dağ ya da Maden.",
-            "کلید سلول را پیدا کن و راه فرار را انتخاب کن: کوه یا معدن.",
-            "Encuentra la llave de celda y elige tu escape: la Montaña o la Mina.",
-            "找到牢房钥匙，选择你的逃生之路：山路还是矿洞。",
-            "Найдите ключ от камеры и выберите путь: Горы или Шахта.",
-            "감방 열쇠를 찾아 탈출 경로를 선택하세요: 산길 또는 광산.",
-            "独房の鍵を見つけ、脱出ルートを選べ：山道か、鉱山か。",
-            "Trova la chiave della cella e scegli la fuga: Montagna o Miniera.",
-            "कोठरी की चाबी खोजें और भागने का रास्ता चुनें: पहाड़ या खान।",
-            "سیل کی چابی ڈھونڈیں اور فرار کا راستہ چنیں: پہاڑ یا کان۔",
-            "Finde den Zellenschlüssel und wähle deine Flucht: Berg oder Mine.",
-            "Encontre a chave da cela e escolha sua fuga: Montanha ou Mina.",
-            "Temukan Kunci Sel dan pilih jalur kaburmu: Gunung atau Tambang."
+            "توقفت السيارة أمام القصر. المكان غارق في صمت مريب...",
+            "The engine dies outside the manor. A chilling silence surrounds the gate...",
+            "La voiture s'arrête devant le manoir. Un silence glacial règne...",
+            "Araba malikanenin önünde durdu. Etrafta ürpertici bir sessizlik var...",
+            "ماشین جلوی عمارت ایستاد. سکوت سرد و ترسناکی همه‌جا را گرفته...",
+            "El coche se detiene frente a la mansión. Un silencio helado lo cubre todo...",
+            "汽车停在庄园前，四周笼罩着令人毛骨悚然的死寂……",
+            "Машина остановилась у особняка. Вокруг стоит зловещая тишина...",
+            "차가 저택 앞에 멈췄다. 소름 끼치는 정적이 감돈다...",
+            "館の前で車が止まった。不気味な静寂が辺りを包んでいる……",
+            "L'auto si ferma davanti al maniero. Un silenzio gelido avvolge tutto...",
+            "गाड़ी हवेली के बाहर रुक गई। चारों ओर भयानक सन्नाटा है...",
+            "گاڑی حویلی کے باہر رک گئی۔ ہر طرف خوفناک سناٹا ہے...",
+            "Der Wagen hält vor dem Anwesen. Eine eisige Stille liegt über dem Tor...",
+            "O carro para diante da mansão. Um silêncio arrepiante toma conta...",
+            "Mobil berhenti di depan puri. Kesunyian mencekam menyelimuti gerbang..."
+        )
+        2 -> pick(
+            lang,
+            "اقتربت من البوابة الرئيسية لتسليم الطرد والرحيل سريعاً...",
+            "Stepping out with the parcel, you walk toward the heavy manor door...",
+            "Vous descendez avec le colis et marchez vers la grande porte...",
+            "Paketi alıp ağır malikane kapısına doğru yürüyorsun...",
+            "با بسته پیاده می‌شوی و به سمت درِ سنگین عمارت قدم برمی‌داری...",
+            "Bajas con el paquete y caminas hacia la pesada puerta principal...",
+            "你拿着包裹下车，一步步走向沉重的庄园大门……",
+            "Взяв посылку, вы выходите и идёте к тяжёлой двери особняка...",
+            "소포를 들고 차에서 내려 무거운 저택 대문으로 걸어간다...",
+            "荷物を抱えて車を降り、重厚な館の扉へと歩み寄る……",
+            "Scendi con il pacco e ti avvii verso il pesante portone del maniero...",
+            "पार्सल लेकर आप भारी मुख्य दरवाज़े की ओर बढ़ते हैं...",
+            "پارسل لے کر آپ بھاری مرکزی دروازے کی طرف بڑھتے ہیں...",
+            "Mit dem Paket gehst du auf das schwere Herrenhaustor zu...",
+            "Você desce com o pacote e caminha até a pesada porta principal...",
+            "Membawa paket, kamu berjalan menuju pintu utama puri yang berat..."
+        )
+        3 -> pick(
+            lang,
+            "طرقت الباب... وانتظرت في الظلام دون أي جواب.",
+            "You knock on the oak door... and wait in the cold dark.",
+            "Vous frappez à la porte... et attendez dans l'obscurité.",
+            "Kapıyı çaldın... soğuk karanlıkta bekliyorsun.",
+            "در زدی... و در تاریکی سرد منتظر ماندی.",
+            "Llamas a la puerta... y esperas en la fría oscuridad.",
+            "你敲响了大门……在冰冷的黑暗中等待回应。",
+            "Вы стучите в дверь... и ждёте в холодной темноте.",
+            "문을 두드리고... 차가운 어둠 속에서 기다린다.",
+            "扉をノックし……冷たい闇の中で返事を待つ。",
+            "Bussi al portone... e attendi nel buio gelido.",
+            "आप दरवाज़ा खटखटाते हैं... और ठंडे अंधेरे में इंतज़ार करते हैं।",
+            "آپ دروازہ کھٹکھٹاتے ہیں... اور سرد اندھیرے میں انتظار کرتے ہیں۔",
+            "Du klopfst an die Eichentür... und wartest in der kalten Dunkelheit.",
+            "Você bate à porta... e aguarda na escuridão gelada.",
+            "Kamu mengetuk pintu kayu... dan menunggu dalam gelap yang dingin."
+        )
+        4 -> pick(
+            lang,
+            "فُتح الباب ببطء... فدخلت إلى القاعة المظلمة...",
+            "The door creaks open on its own... you step inside the dark hall...",
+            "La porte s'ouvre lentement... vous entrez dans le hall obscur...",
+            "Kapı ağır ağır açıldı... karanlık salona adım attın...",
+            "در به آرامی باز شد... وارد تالار تاریک شدی...",
+            "La puerta se abre lentamente... entras en el vestíbulo oscuro...",
+            "大门缓缓吱呀打开……你踏入了漆黑的大厅……",
+            "Дверь со скрипом открывается... вы входите в тёмный зал...",
+            "문이 삐걱거리며 열리고... 어두운 홀 안으로 발을 들인다...",
+            "扉が軋んで開き……暗い広間へと足を踏み入れる……",
+            "Il portone si apre cigolando... entri nell'atrio oscuro...",
+            "दरवाज़ा चरमराकर खुलता है... आप अंधेरे हॉल में कदम रखते हैं...",
+            "دروازہ چرچراتے ہوئے کھلتا ہے... آپ تاریک ہال میں قدم رکھتے ہیں...",
+            "Die Tür knarrt auf... du trittst in die dunkle Halle...",
+            "A porta range ao abrir... você entra no salão escuro...",
+            "Pintu berderit terbuka... kamu melangkah ke dalam aula yang gelap..."
+        )
+        else -> pick(
+            lang,
+            "لقد كان فخاً! سكان القصر يطبقون عليك من الظلال!",
+            "It was a trap! The manor's inhabitants lunge from the shadows!",
+            "C'était un piège ! Les habitants du manoir surgissent de l'ombre !",
+            "Bu bir tuzaktı! Malikanenin sakinleri gölgelerden üzerine atılıyor!",
+            "تله بود! ساکنان عمارت از سایه‌ها به تو حمله می‌کنند!",
+            "¡Era una trampa! ¡Los habitantes de la mansión saltan desde las sombras!",
+            "这是个陷阱！庄园的居民从阴影中扑了出来！",
+            "Это ловушка! Обитатели особняка набрасываются из темноты!",
+            "함정이었다! 저택의 주민들이 그림자 속에서 덮쳐온다!",
+            "罠だった！館の住人たちが闇から襲いかかる！",
+            "Era una trappola! Gli abitanti del maniero balzano dall'ombra!",
+            "यह एक जाल था! हवेली के निवासी अंधेरे से झपट पड़ते हैं!",
+            "یہ ایک جال تھا! حویلی کے مکین سائے سے جھپٹ پڑتے ہیں!",
+            "Eine Falle! Die Bewohner des Anwesens stürzen aus den Schatten!",
+            "Era uma armadilha! Os habitantes da mansão avançam das sombras!",
+            "Itu jebakan! Penghuni puri menerkammu dari bayangan!"
         )
     }
 
@@ -756,4 +832,270 @@ object GameWorldLocalization {
         "Preciso de $itemName",
         "Saya butuh $itemName"
     )
+
+    fun initialSetupTitle(lang: GameLanguage): String = pick(
+        lang,
+        "الإعداد الأولي",
+        "Initial Setup",
+        "Configuration initiale",
+        "İlk Kurulum",
+        "تنظیمات اولیه",
+        "Configuración inicial",
+        "初始设置",
+        "Первоначальная настройка",
+        "초기 설정",
+        "初期設定",
+        "Configurazione iniziale",
+        "प्रारंभिक सेटअप",
+        "ابتدائی سیٹ اپ",
+        "Ersteinrichtung",
+        "Configuração inicial",
+        "Pengaturan Awal"
+    )
+
+    fun initialSetupSubtitle(lang: GameLanguage): String = pick(
+        lang,
+        "اختر لغة اللعبة وإعداد الموسيقى قبل البدء — تُحفظ اختياراتك تلقائياً.",
+        "Choose your language and music preference before entering — saved automatically.",
+        "Choisissez la langue et la musique avant de commencer — sauvegardé automatiquement.",
+        "Başlamadan önce dil ve müzik ayarını seç — otomatik kaydedilir.",
+        "پیش از شروع زبان و موسیقی را انتخاب کنید — به‌صورت خودکار ذخیره می‌شود.",
+        "Elige tu idioma y música antes de empezar — se guarda automáticamente.",
+        "开始前请选择语言和音乐设置——将自动保存。",
+        "Выберите язык и музыку перед началом — настройки сохранятся автоматически.",
+        "시작하기 전에 언어와 음악 설정을 선택하세요 — 자동 저장됩니다.",
+        "開始前に言語と音楽設定を選んでください — 自動保存されます。",
+        "Scegli lingua e musica prima di iniziare — salvato automaticamente.",
+        "शुरू करने से पहले भाषा और संगीत चुनें — अपने आप सहेजा जाएगा।",
+        "شروع کرنے سے پہلے زبان اور موسیقی منتخب کریں — خودکار محفوظ ہوگا۔",
+        "Wähle Sprache und Musik vor dem Start — wird automatisch gespeichert.",
+        "Escolha o idioma e a música antes de entrar — salvo automaticamente.",
+        "Pilih bahasa dan musik sebelum mulai — tersimpan otomatis."
+    )
+
+    fun musicSettingLabel(lang: GameLanguage): String = pick(
+        lang,
+        "الموسيقى",
+        "Music",
+        "Musique",
+        "Müzik",
+        "موسیقی",
+        "Música",
+        "音乐",
+        "Музыка",
+        "음악",
+        "音楽",
+        "Musica",
+        "संगीत",
+        "موسیقی",
+        "Musik",
+        "Música",
+        "Musik"
+    )
+
+    fun musicOnLabel(lang: GameLanguage): String = pick(
+        lang,
+        "تشغيل الموسيقى",
+        "Music On",
+        "Musique activée",
+        "Müzik Açık",
+        "موسیقی روشن",
+        "Música activada",
+        "开启音乐",
+        "Музыка вкл.",
+        "음악 켜기",
+        "音楽オン",
+        "Musica attiva",
+        "संगीत चालू",
+        "موسیقی آن",
+        "Musik an",
+        "Música ligada",
+        "Musik Aktif"
+    )
+
+    fun musicOffLabel(lang: GameLanguage): String = pick(
+        lang,
+        "إخفاء الموسيقى",
+        "Music Off",
+        "Musique désactivée",
+        "Müzik Kapalı",
+        "موسیقی خاموش",
+        "Música desactivada",
+        "关闭音乐",
+        "Музыка выкл.",
+        "음악 끄기",
+        "音楽オフ",
+        "Musica spenta",
+        "संगीत बंद",
+        "موسیقی بند",
+        "Musik aus",
+        "Música desligada",
+        "Musik Mati"
+    )
+
+    fun musicSfxPreservedHint(lang: GameLanguage): String = pick(
+        lang,
+        "لا يؤثر على أصوات الخطوات والأبواب والشخصيات والمؤثرات.",
+        "Does not mute footsteps, doors, voices, or sound effects.",
+        "N'affecte pas les pas, les portes, les voix ni les effets sonores.",
+        "Adım, kapı, karakter sesleri ve efektleri etkilemez.",
+        "بر صدای قدم‌ها، درها، شخصیت‌ها و جلوه‌های صوتی تأثیری ندارد.",
+        "No silencia pasos, puertas, voces ni efectos de sonido.",
+        "不会影响脚步声、开关门、角色声音和音效。",
+        "Не отключает шаги, двери, голоса и звуковые эффекты.",
+        "발소리, 문 소리, 캐릭터 음성 및 효과음에는 영향을 주지 않습니다.",
+        "足音、ドア、キャラクターの声や効果音には影響しません。",
+        "Non disattiva passi, porte, voci ed effetti sonori.",
+        "कदमों, दरवाज़ों, आवाज़ों और ध्वनि प्रभावों को प्रभावित नहीं करता।",
+        "قدموں، دروازوں، آوازوں اور صوتی اثرات کو متاثر نہیں کرتا۔",
+        "Beeinflusst keine Schritte, Türen, Stimmen oder Soundeffekte.",
+        "Não silencia passos, portas, vozes nem efeitos sonoros.",
+        "Tidak mematikan langkah kaki, pintu, suara karakter, atau efek suara."
+    )
+
+    fun confirmAndContinue(lang: GameLanguage): String = pick(
+        lang,
+        "تأكيد والمتابعة",
+        "Confirm & Continue",
+        "Confirmer et continuer",
+        "Onayla ve Devam Et",
+        "تأیید و ادامه",
+        "Confirmar y continuar",
+        "确认并继续",
+        "Подтвердить и продолжить",
+        "확인 및 계속",
+        "確定して続行",
+        "Conferma e continua",
+        "पुष्टि करें और आगे बढ़ें",
+        "تصدیق کریں اور جاری رکھیں",
+        "Bestätigen & Weiter",
+        "Confirmar e continuar",
+        "Konfirmasi & Lanjutkan"
+    )
+
+    fun deathCutsceneSubtitle(lang: GameLanguage, kind: DeathCutsceneKind, stage: Int): String = when (kind) {
+        DeathCutsceneKind.BOMB_EXECUTION -> if (stage == 0) {
+            pick(
+                lang,
+                "لقد انتهت أيامك الخمسة... العبوة الموقوتة تشتعل بجانبك!",
+                "Your five days are over... a ticking explosive charge burns beside you!",
+                "Vos cinq jours sont écoulés... la charge explosive grésille près de vous !",
+                "Beş günün doldu... yanındaki patlayıcı fitili yanıyor!",
+                "پنج روزت تمام شد... بمب ساعتی کنارت در حال شمارش معکوس است!",
+                "Tus cinco días terminaron... ¡la carga explosiva arde junto a ti!",
+                "五天已过……你身旁的定时炸弹正在嘶嘶作响！",
+                "Ваши пять дней истекли... рядом с вами шипит взрывчатка!",
+                "닷새가 끝났다... 네 옆에서 폭탄 도화선이 타들어간다!",
+                "5日間が終わった……隣で爆弾の導火線が燃えている！",
+                "I tuoi cinque giorni sono finiti... la carica esplosiva ticchetta accanto a te!",
+                "तुम्हारे पाँच दिन खत्म हुए... तुम्हारे पास बम की बत्ती जल रही है!",
+                "آپ کے پانچ دن ختم ہوئے... آپ کے پاس بم کی بتی جل رہی ہے!",
+                "Deine fünf Tage sind um... neben dir brennt die Sprengladung!",
+                "Seus cinco dias acabaram... a carga explosiva queima ao seu lado!",
+                "Lima harimu berakhir... bom waktu menyala di sebelahmu!"
+            )
+        } else {
+            pick(
+                lang,
+                "لا مفر من الانفجار...",
+                "There is no escaping the blast...",
+                "Impossible d'échapper à l'explosion...",
+                "Patlamadan kaçış yok...",
+                "راهی برای فرار از انفجار نیست...",
+                "No hay escapatoria de la explosión...",
+                "无处可逃……",
+                "От взрыва не скрыться...",
+                "폭발을 피할 수 없다...",
+                "爆発からは逃げられない……",
+                "Non c'è scampo dall'esplosione...",
+                "धमाके से बचने का कोई रास्ता नहीं...",
+                "دھماکے سے بچنے کا کوئی راستہ نہیں...",
+                "Es gibt kein Entkommen vor der Explosion...",
+                "Não há como escapar da explosão...",
+                "Tidak ada jalan lari dari ledakan..."
+            )
+        }
+        DeathCutsceneKind.GIANT_SWALLOW -> if (stage == 0) {
+            pick(
+                lang,
+                "مارد المنجم يرفعك بقبضته العملاقة نحو فمه المفتوح...",
+                "The Mine Giant hoists you toward its cavernous roaring maw...",
+                "Le Géant de la mine vous soulève vers sa gueule béante...",
+                "Maden Devi seni dev pençesiyle ağzına doğru kaldırıyor...",
+                "غول معدن تو را با پنجه‌اش به سوی دهان گشوده‌اش بالا می‌برد...",
+                "El Gigante de la mina te levanta hacia sus fauces abiertas...",
+                "矿洞巨人把你高高举向它张开的巨口……",
+                "Гигант шахты поднимает вас к своей распахнутой пасти...",
+                "광산 거인이 거대한 손으로 너를 입 쪽으로 들어 올린다...",
+                "鉱山の巨人が巨大な手で君を口元へと持ち上げる……",
+                "Il Gigante della miniera ti solleva verso le sue fauci...",
+                "खान का दैत्य तुम्हें अपने विशाल जबड़े की ओर उठा रहा है...",
+                "کان کا دیو آپ کو اپنے خوفناک جبڑے کی طرف اٹھا رہا ہے...",
+                "Der Minenriese hebt dich zu seinem aufgerissenen Maul...",
+                "O Gigante da Mina ergue você em direção à sua boca escancarada...",
+                "Raksasa Tambang mengangkatmu menuju mulutnya yang menganga..."
+            )
+        } else {
+            pick(
+                lang,
+                "الظلام يبتلعك في أعماق المنجم...",
+                "Darkness swallows you whole in the depths of the mine...",
+                "Les ténèbres vous engloutissent au fond de la mine...",
+                "Karanlık seni madenin derinliklerinde yutuyor...",
+                "تاریکی تو را در اعماق معدن می‌بلعد...",
+                "La oscuridad te devora en lo profundo de la mina...",
+                "矿洞深处的黑暗将你吞噬……",
+                "Тьма поглощает вас в глубинах шахты...",
+                "광산 깊은 어둠이 너를 삼켜버린다...",
+                "鉱山の深い闇が君を飲み込む……",
+                "L'oscurità ti inghiotte nelle profondità della miniera...",
+                "खान की गहराइयों में अंधेरा तुम्हें निगल जाता है...",
+                "کان کی گہرائیوں میں اندھیرا آپ کو نگل جاتا ہے...",
+                "Die Dunkelheit verschlingt dich in den Tiefen der Mine...",
+                "A escuridão engole você nas profundezas da mina...",
+                "Kegelapan menelanmu di kedalaman tambang..."
+            )
+        }
+        DeathCutsceneKind.COOK_FEAST -> if (stage == 0) {
+            pick(
+                lang,
+                "الطباخ السمين يقيّدك على طاولة المطبخ الملكي... الساطور يرتفع!",
+                "The Fat Cook pins you onto the Royal Kitchen table... the cleaver rises!",
+                "Le Gros Cuisinier vous plaque sur la table... le hachoir se lève !",
+                "Şişman Aşçı seni mutfak masasına bağladı... satır havaya kalkıyor!",
+                "آشپز چاق تو را روی میز آشپزخانه بسته است... ساطور بالا می‌رود!",
+                "El Cocinero Gordo te ata a la mesa de la cocina... ¡el cuchillo se alza!",
+                "胖厨师把你按在皇家厨房的案板上……菜刀高高举起！",
+                "Толстый повар прижимает вас к кухонному столу... тесак занесён!",
+                "뚱뚱한 요리사가 너를 주방 식탁 위에 묶었다... 식칼이 올라간다!",
+                "太った料理人が君を厨房の台に押さえつける……包丁が振り上げられる！",
+                "Il Cuoco Grasso ti blocca sul tavolo della cucina... la mannaia si alza!",
+                "मोटा रसोइया तुम्हें रसोई की मेज़ पर जकड़ता है... छुरा ऊपर उठता है!",
+                "موٹا باورچی آپ کو باورچی خانے کی میز پر جکڑتا ہے... چاقو بلند ہوتا ہے!",
+                "Der Fette Koch fesselt dich am Küchentisch... das Hackbeil hebt sich!",
+                "O Cozinheiro Gordo prende você na mesa da cozinha... o cutelo sobe!",
+                "Koki Gemuk mengikatmu di meja dapur kerajaan... golok terangkat!"
+            )
+        } else {
+            pick(
+                lang,
+                "أصبحت وجبة الليلة في مطبخ نوسفراتو...",
+                "Tonight's banquet in Nosferatu's kitchen is served...",
+                "Le festin de ce soir est servi dans la cuisine de Nosferatu...",
+                "Nosferatu'nun mutfağında bu gecenin ziyafeti hazır...",
+                "ضیافت امشب در آشپزخانه نوسفراتو آماده است...",
+                "El banquete de esta noche está servido en la cocina de Nosferatu...",
+                "诺斯费拉图厨房今晚的盛宴开席了……",
+                "Сегодняшний пир на кухне Носферату подан...",
+                "노스페라투 주방의 오늘 밤 만찬이 준비되었다...",
+                "ノスフェラトゥの厨房で今夜の晩餐が始まる……",
+                "Il banchetto di stasera nella cucina di Nosferatu è servito...",
+                "नोस्फेरातु की रसोई में आज रात की दावत तैयार है...",
+                "نوسفراتو کے باورچی خانے میں آج رات کی دعوت تیار ہے...",
+                "Das heutige Festmahl in Nosferatus Küche ist angerichtet...",
+                "O banquete desta noite na cozinha de Nosferatu está servido...",
+                "Jamuan malam ini di dapur Nosferatu telah siap..."
+            )
+        }
+    }
 }

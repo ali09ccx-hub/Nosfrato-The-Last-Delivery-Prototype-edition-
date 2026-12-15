@@ -2,9 +2,12 @@ package com.example
 
 import com.example.game.ai.EnemyAiEngine
 import com.example.game.ai.GridPathfinder
+import com.example.game.audio.SoundEffect
+import com.example.game.audio.SoundEngine
 import com.example.game.i18n.GameStrings
 import com.example.game.i18n.GameWorldLocalization
 import com.example.game.i18n.ToastKey
+import com.example.game.model.DeathCutsceneKind
 import com.example.game.model.DifficultyLevel
 import com.example.game.model.DoorId
 import com.example.game.model.EnemyAiState
@@ -304,12 +307,12 @@ class NosferatuGameTest {
     fun batSwarmAmbushEmitsNoiseAlertingNearbyEnemy() {
         val swarm = ManorMap.initialBatSwarms().first { it.id == "bats_kings_hall" }
         val playerAtSwarm = PlayerState(floor = swarm.floor, x = swarm.homeX + 0.5f, z = swarm.homeZ)
-        val nearbySkel = ManorMap.initialEnemies().first { it.type == EnemyType.SKELETON_SECOND }
-            .copy(x = swarm.homeX - 4.0f, z = swarm.homeZ, yaw = PI.toFloat()) // Facing away so only hears bats!
+        val nearbyEnemy = ManorMap.initialEnemies().first { it.type == EnemyType.OLD_ASSISTANT }
+            .copy(floor = swarm.floor, x = swarm.homeX - 4.0f, z = swarm.homeZ, yaw = PI.toFloat()) // Facing away so only hears bats!
 
         val res = EnemyAiEngine.update(
             dt = 0.05f,
-            enemies = listOf(nearbySkel),
+            enemies = listOf(nearbyEnemy),
             batSwarms = listOf(swarm),
             player = playerAtSwarm,
             doors = ManorMap.initialDoors(),
@@ -668,16 +671,26 @@ class NosferatuGameTest {
     }
 
     @Test
-    fun soundFloorTrapsSpanAllThreeFloorsAndArePlacedOnWalkableTiles() {
-        val traps = ManorMap.initialFloorTraps()
-        assertTrue("Must have >= 12 sound floor traps across palace", traps.size >= 12)
-        val floorsCovered = traps.map { it.floor }.toSet()
-        assertEquals("Sound floor traps must exist on all 3 floors", setOf(0, 1, 2), floorsCovered)
-        for (t in traps) {
-            val (tx, tz) = ManorMap.worldToTile(t.x, t.z)
-            val ch = ManorMap.tileAt(t.floor, tx, tz)
-            assertTrue("Trap ${t.id} at (${t.floor}, $tx, $tz) must sit on walkable tile, found '$ch'", ch != '#' && ch != 'W' && ch != 'R' && ch != 'X')
-        }
+    fun floorNoiseTrapsAndSecondFloorSkeletonAreRemovedWhileOtherEnemiesRemain() {
+        assertTrue("All unwanted floor sound traps must be removed", ManorMap.initialFloorTraps().isEmpty())
+        val enemies = ManorMap.initialEnemies()
+        assertFalse(
+            "Floor 2 wandering skeleton (SKELETON_SECOND) must be removed",
+            enemies.any { it.type == EnemyType.SKELETON_SECOND }
+        )
+        assertEquals(
+            "All 7 remaining palace enemies must remain intact",
+            setOf(
+                EnemyType.NOSFERATU,
+                EnemyType.OLD_ASSISTANT,
+                EnemyType.SKELETON_MAIN,
+                EnemyType.SKELETON_GARDEN,
+                EnemyType.FAT_COOK,
+                EnemyType.MAD_SCIENTIST,
+                EnemyType.MINE_GIANT
+            ),
+            enemies.map { it.type }.toSet()
+        )
     }
 
     @Test
@@ -817,6 +830,78 @@ class NosferatuGameTest {
             }
         }
     }
+
+    @Test
+    fun deathCutsceneKindRoutesEachEnemyToItsDedicatedEndingScene() {
+        assertEquals(DeathCutsceneKind.GIANT_SWALLOW, DeathCutsceneKind.forEnemy(EnemyType.MINE_GIANT))
+        assertEquals(DeathCutsceneKind.COOK_FEAST, DeathCutsceneKind.forEnemy(EnemyType.FAT_COOK))
+        assertEquals(DeathCutsceneKind.BOMB_EXECUTION, DeathCutsceneKind.forEnemy(EnemyType.NOSFERATU))
+        assertEquals(DeathCutsceneKind.BOMB_EXECUTION, DeathCutsceneKind.forEnemy(EnemyType.OLD_ASSISTANT))
+        assertEquals(DeathCutsceneKind.BOMB_EXECUTION, DeathCutsceneKind.forEnemy(EnemyType.MAD_SCIENTIST))
+        assertEquals(DeathCutsceneKind.BOMB_EXECUTION, DeathCutsceneKind.forEnemy(EnemyType.SKELETON_MAIN))
+        assertEquals(DeathCutsceneKind.BOMB_EXECUTION, DeathCutsceneKind.forEnemy(EnemyType.SKELETON_GARDEN))
+    }
+
+    @Test
+    fun firstLaunchSetupOpeningAndDeathCutscenesAreLocalizedInAllSixteenLanguages() {
+        val arabicRegex = Regex("[\u0600-\u06FF]")
+        for (lang in GameLanguage.entries) {
+            val setupStrings = listOf(
+                GameWorldLocalization.initialSetupTitle(lang),
+                GameWorldLocalization.initialSetupSubtitle(lang),
+                GameWorldLocalization.musicSettingLabel(lang),
+                GameWorldLocalization.musicOnLabel(lang),
+                GameWorldLocalization.musicOffLabel(lang),
+                GameWorldLocalization.musicSfxPreservedHint(lang),
+                GameWorldLocalization.confirmAndContinue(lang)
+            )
+            for (txt in setupStrings) {
+                assertTrue("Setup string blank in $lang", txt.isNotBlank())
+                if (lang == GameLanguage.EN) {
+                    assertFalse("Arabic leaked into EN setup string: $txt", arabicRegex.containsMatchIn(txt))
+                }
+            }
+            for (stage in 0..5) {
+                val sub = GameWorldLocalization.introSubtitle(lang, stage)
+                assertTrue("Opening cutscene stage $stage blank in $lang", sub.isNotBlank())
+                if (lang == GameLanguage.EN) {
+                    assertFalse("Arabic leaked into EN intro stage $stage: $sub", arabicRegex.containsMatchIn(sub))
+                }
+            }
+            for (kind in DeathCutsceneKind.entries) {
+                for (stage in 0..2) {
+                    val sub = GameWorldLocalization.deathCutsceneSubtitle(lang, kind, stage)
+                    assertTrue("Death cutscene $kind stage $stage blank in $lang", sub.isNotBlank())
+                    if (lang == GameLanguage.EN) {
+                        assertFalse("Arabic leaked into EN death cutscene $kind/$stage: $sub", arabicRegex.containsMatchIn(sub))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun soundEngineStartsWithMusicDisabledAndSynthesizesAllEffectsCleanly() {
+        val engine = SoundEngine()
+        try {
+            assertFalse(
+                "SoundEngine must initialize with musicEnabled=false so ZERO music plays before first-launch setup",
+                engine.musicEnabled
+            )
+            for (effect in SoundEffect.entries) {
+                val pcm = engine.synthesize(effect)
+                assertTrue("SoundEffect $effect must synthesize non-empty PCM", pcm.size >= 1000)
+                val peak = pcm.maxOf { abs(it.toInt()) }
+                assertTrue("SoundEffect $effect must have audible energy (peak=$peak)", peak >= 800)
+                // Edge fade check ensures zero harsh start/end click artifacts
+                assertTrue("SoundEffect $effect first sample must start near zero", abs(pcm.first().toInt()) < 450)
+                assertTrue("SoundEffect $effect last sample must end near zero", abs(pcm.last().toInt()) < 450)
+            }
+        } finally {
+            engine.release()
+        }
+    }
 }
+
 
 

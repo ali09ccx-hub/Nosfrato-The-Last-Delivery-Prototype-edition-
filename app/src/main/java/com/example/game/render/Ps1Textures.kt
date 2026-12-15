@@ -83,9 +83,11 @@ object Ps1Textures {
             val isAlphaTex = kind == TextureKind.IRON_BARS ||
                 kind == TextureKind.SKY_CLOUDS ||
                 kind == TextureKind.MOONLIGHT_BEAM ||
+                kind == TextureKind.MOON_REALISTIC ||
                 kind == TextureKind.TORCH_FLAME ||
                 kind == TextureKind.CONTACT_SHADOW
             val clampEdges = kind == TextureKind.MOONLIGHT_BEAM ||
+                kind == TextureKind.MOON_REALISTIC ||
                 kind == TextureKind.STAINED_GLASS_WINDOW ||
                 kind == TextureKind.SKYBOX_NIGHT ||
                 kind == TextureKind.CONTACT_SHADOW
@@ -110,13 +112,63 @@ object Ps1Textures {
                 if (decoded != null) {
                     val scaled = Bitmap.createScaledBitmap(decoded, 1024, 512, true)
                     if (scaled !== decoded) decoded.recycle()
-                    return scaled
+                    val mutable = if (scaled.isMutable) scaled else {
+                        val copy = scaled.copy(Bitmap.Config.ARGB_8888, true)
+                        scaled.recycle()
+                        copy
+                    }
+                    // Smoothly paint out the oversized baked-in moon so our properly scaled 3D moon disc shines cleanly
+                    removeOversizedBakedMoon(mutable)
+                    return mutable
                 }
             } catch (_: Throwable) {
                 // Fall back to procedural starry night skybox if resource decode fails
             }
         }
         return generateBitmap(kind)
+    }
+
+    private fun removeOversizedBakedMoon(bmp: Bitmap) {
+        val w = bmp.width
+        val h = bmp.height
+        val pixels = IntArray(w * h)
+        bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+        // Oversized baked moon center in img_skybox_night_1797168480533 is around (0.633, 0.295)
+        val cx = w * 0.633f
+        val cy = h * 0.295f
+        val rx = w * 0.135f
+        val ry = h * 0.225f
+        val xStart = (cx - rx).toInt().coerceAtLeast(0)
+        val xEnd = (cx + rx).toInt().coerceAtMost(w - 1)
+        val yStart = (cy - ry).toInt().coerceAtLeast(0)
+        val yEnd = (cy + ry).toInt().coerceAtMost(h - 1)
+        val srcShiftX = (w * 0.36f).toInt()
+        for (py in yStart..yEnd) {
+            val ny = (py - cy) / ry
+            for (px in xStart..xEnd) {
+                val nx = (px - cx) / rx
+                val dist = sqrt(nx * nx + ny * ny)
+                if (dist >= 1.0f) continue
+                // Smoothstep weight: 1.0 inside core (dist <= 0.58), smoothly fading to 0.0 at dist == 1.0
+                val t = ((1.0f - dist) / 0.42f).coerceIn(0f, 1f)
+                val blend = t * t * (3f - 2f * t)
+                val sx = (px - srcShiftX + w) % w
+                val dstIdx = py * w + px
+                val srcPx = pixels[py * w + sx]
+                val dstPx = pixels[dstIdx]
+                val sr = (srcPx shr 16) and 0xFF
+                val sg = (srcPx shr 8) and 0xFF
+                val sb = srcPx and 0xFF
+                val dr = (dstPx shr 16) and 0xFF
+                val dg = (dstPx shr 8) and 0xFF
+                val db = dstPx and 0xFF
+                val r = (dr + (sr - dr) * blend).toInt().coerceIn(0, 255)
+                val g = (dg + (sg - dg) * blend).toInt().coerceIn(0, 255)
+                val b = (db + (sb - db) * blend).toInt().coerceIn(0, 255)
+                pixels[dstIdx] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+        bmp.setPixels(pixels, 0, w, 0, 0, w, h)
     }
 
     private fun uploadTexture(bitmap: Bitmap, cutoutAlpha: Boolean, clampToEdge: Boolean): Int {
@@ -504,38 +556,51 @@ object Ps1Textures {
                         rgba(silver - 8, silver - 2, silver + 28, alpha)
                     }
                     TextureKind.MOON_REALISTIC -> {
-                        // Realistic full moon with lunar Maria seas, craters, crater rims & highlands
-                        val u = x / 256f
-                        val v = y / 256f
-                        val maria = sin(u * 12.0 + cos(v * 9.0) * 1.2) * 0.5 +
-                            cos(u * 6.5 - v * 8.0) * 0.5
-                        var shade = if (maria > 0.15) 168 else 218
-                        shade += (sin(x * 0.14 + y * 0.11) * 10 + cos(x * 0.27 - y * 0.22) * 6).toInt()
-
-                        // Distinct circular craters with bright rim & darker floor
-                        val craters = arrayOf(
-                            intArrayOf(78, 92, 22),
-                            intArrayOf(154, 114, 28),
-                            intArrayOf(118, 168, 18),
-                            intArrayOf(196, 86, 15),
-                            intArrayOf(58, 158, 16),
-                            intArrayOf(140, 62, 13),
-                            intArrayOf(184, 174, 20),
-                            intArrayOf(96, 128, 11)
-                        )
-                        for (c in craters) {
-                            val cdx = x - c[0]
-                            val cdy = y - c[1]
-                            val cd = sqrt((cdx * cdx + cdy * cdy).toFloat())
-                            val cr = c[2].toFloat()
-                            if (cd < cr * 0.82f) {
-                                shade -= 30
-                            } else if (cd < cr * 1.08f) {
-                                shade += 22
+                        // Crisp circular gothic full moon (lunar maria, craters & limb darkening) + soft nocturnal silver-blue halo
+                        val u = (x + 0.5f) / size - 0.5f
+                        val v = (y + 0.5f) / size - 0.5f
+                        val rad = sqrt(u * u + v * v)
+                        val discR = 0.255f
+                        if (rad > 0.495f) {
+                            rgba(0, 0, 0, 0)
+                        } else if (rad <= discR + 0.012f) {
+                            // Inside lunar sphere: spherical normal projection + maria seas + craters + soft limb darkening
+                            val nr = (rad / discR).coerceIn(0f, 1f)
+                            val limb = (1f - nr * nr * 0.34f).coerceIn(0.62f, 1f)
+                            val edgeAlpha = ((discR + 0.010f - rad) / 0.014f).coerceIn(0f, 1f)
+                            val mu = u / discR
+                            val mv = v / discR
+                            val maria = sin(mu * 4.4 + cos(mv * 3.6) * 1.1) * 0.52 +
+                                cos(mu * 2.8 - mv * 3.2) * 0.48
+                            var shade = if (maria > 0.14) 152f else 212f
+                            shade += (sin(mu * 11.0 + mv * 8.5) * 12.0 + cos(mu * 18.0 - mv * 15.0) * 7.0).toFloat()
+                            val craters = arrayOf(
+                                floatArrayOf(-0.34f, -0.22f, 0.22f),
+                                floatArrayOf(0.24f, -0.10f, 0.26f),
+                                floatArrayOf(-0.08f, 0.32f, 0.18f),
+                                floatArrayOf(0.42f, -0.36f, 0.15f),
+                                floatArrayOf(-0.46f, 0.24f, 0.16f),
+                                floatArrayOf(0.10f, -0.46f, 0.13f),
+                                floatArrayOf(0.32f, 0.36f, 0.19f),
+                                floatArrayOf(-0.18f, 0.04f, 0.12f)
+                            )
+                            for (c in craters) {
+                                val cd = sqrt((mu - c[0]) * (mu - c[0]) + (mv - c[1]) * (mv - c[1]))
+                                val cr = c[2]
+                                if (cd < cr * 0.80f) shade -= 26f
+                                else if (cd < cr * 1.06f) shade += 16f
                             }
+                            val lum = ((shade + n * 0.4f) * limb).toInt().coerceIn(98, 246)
+                            val haloFill = 0.42f
+                            val a = ((edgeAlpha + (1f - edgeAlpha) * haloFill) * 255f).toInt().coerceIn(0, 255)
+                            rgba((lum * 0.94f).toInt(), (lum * 0.96f).toInt(), (lum + 10).coerceAtMost(255), a)
+                        } else {
+                            // Soft atmospheric silver-indigo moonlight corona outside lunar disc
+                            val haloT = ((0.495f - rad) / (0.495f - discR)).coerceIn(0f, 1f)
+                            val glow = haloT * haloT * haloT
+                            val a = (glow * 108f).toInt().coerceIn(0, 255)
+                            rgba(168, 184, 224, a)
                         }
-                        val base = (shade + n / 2).coerceIn(112, 250)
-                        rgb(base, base - 2, (base + 8).coerceAtMost(255))
                     }
                     TextureKind.STAINED_GLASS_WINDOW -> {
                         // Tall Gothic palace stained-glass window: luminous White & Violet diamond lattice + concentric moon rings (ZERO crosses!)

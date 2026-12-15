@@ -1,6 +1,7 @@
 package com.example.game.model
 
 enum class GameScreenMode {
+    FIRST_LAUNCH_SETUP,
     TITLE,
     LOBBY,
     LOADING,
@@ -8,6 +9,7 @@ enum class GameScreenMode {
     DAY_TRANSITION,
     PLAYING,
     CAPTURED,
+    DEATH_CUTSCENE,
     PAUSED,
     INVENTORY,
     GAME_OVER,
@@ -63,6 +65,7 @@ data class GameSettings(
     val masterVolume: Float = 0.85f,
     val brightness: Float = 0.45f,
     val isMuted: Boolean = false,
+    val musicEnabled: Boolean = true,
     val graphicsQuality: GraphicsQuality = GraphicsQuality.STANDARD,
     val shaderQuality: Int = 1, // 0 = Low, 1 = Medium, 2 = High
     val targetFps: Int = 60,    // 30, 45, 60
@@ -576,12 +579,39 @@ data class PlayerState(
     val currentRoomAr: String = "الزنزانة الأولى"
 )
 
+enum class DeathCutsceneKind {
+    BOMB_EXECUTION,
+    GIANT_SWALLOW,
+    COOK_FEAST;
+
+    companion object {
+        fun forEnemy(enemyType: EnemyType): DeathCutsceneKind = when (enemyType) {
+            EnemyType.MINE_GIANT -> GIANT_SWALLOW
+            EnemyType.FAT_COOK -> COOK_FEAST
+            else -> BOMB_EXECUTION
+        }
+    }
+}
+
+data class DeathCutsceneState(
+    val kind: DeathCutsceneKind,
+    val killerType: EnemyType,
+    val killerName: String = "",
+    val timer: Float = 0f,
+    val duration: Float = 4.8f,
+    val stage: Int = 0,
+    val subtitle: String = "",
+    val flashAlpha: Float = 0f,
+    val fadeBlack: Float = 0f
+)
+
 data class IntroState(
     val stage: Int = 0,
     val timer: Float = 0f,
+    val duration: Float = 14.8f,
     val outerDoorOpen: Float = 0f,
     val innerDoorSlam: Float = 1f,
     val skeletonReveal: Float = 0f,
     val fadeBlack: Float = 0f,
-    val promptAr: String = "اضغط «تفاعل» لطرق باب قصر نوسفراتو وتسليم الطرد"
+    val promptAr: String = ""
 )

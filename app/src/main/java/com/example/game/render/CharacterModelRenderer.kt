@@ -40,6 +40,7 @@ class CharacterModelRenderer(
     private lateinit var broadTorso: Mesh
     private lateinit var sculptedBoot: Mesh
     private lateinit var sculptedHand: Mesh
+    private lateinit var firstPersonRightHand: Mesh
     private lateinit var clawedHand: Mesh
     private lateinit var nosferatuHeadMesh: Mesh
     private lateinit var humanHeadMesh: Mesh
@@ -71,6 +72,7 @@ class CharacterModelRenderer(
 
         val boot = MeshBuilder(); boot.addSculptedBootMesh(); sculptedBoot = boot.build()
         val hand = MeshBuilder(); hand.addSculptedHandMesh(clawed = false); sculptedHand = hand.build()
+        val fpHand = MeshBuilder(); fpHand.addFirstPersonRightHandMesh(); firstPersonRightHand = fpHand.build()
         val claw = MeshBuilder(); claw.addSculptedHandMesh(clawed = true); clawedHand = claw.build()
 
         // Continuous multi-ring lofted organic heads built natively facing +Z (ZERO 180-deg flip or inversion!)
@@ -1084,19 +1086,29 @@ class CharacterModelRenderer(
             ms.rotateX(pitchDeg)
             ms.rotateY(swayYawDeg)
             ms.rotateX(swayPitchDeg)
-            ms.translate(0.26f - bobX, -0.23f - bobY - reloadDip + breathe, -0.45f + recoilBack)
-            ms.rotateX(10f + recoilKickDeg + reloadTiltDeg)
-            ms.rotateY(-9f)
+            ms.translate(0.26f - bobX, -0.22f - bobY - reloadDip + breathe, -0.44f + recoilBack)
+            ms.rotateX(6f + recoilKickDeg + reloadTiltDeg)
+            ms.rotateY(-8f)
 
-            // Sleeve forearm & cuff
-            drawLocalCyl(TextureKind.PLAYER_SLEEVE, 0.02f, -0.06f, 0.22f, 0.095f, 0.34f, 0.095f, 0.90f, 0.92f, 0.96f)
-            drawLocalCyl(TextureKind.DARK_WOOD, 0.01f, -0.02f, 0.08f, 0.088f, 0.04f, 0.088f, 0.45f, 0.36f, 0.30f)
-            // Sculpted right hand gripping item/pistol
+            // Properly oriented horizontal forearm sleeve & cuff extending forward from right shoulder to wrist
             ms.push()
-            ms.translate(-0.01f, 0.02f, 0.03f)
-            ms.rotateX(-92f)
-            ms.scale(0.92f, 0.92f, 0.92f)
-            drawCallback(sculptedHand, TextureKind.PLAYER_SKIN, ms.current(), 0.96f, 0.92f, 0.88f)
+            ms.translate(0.055f, -0.042f, 0.225f)
+            ms.rotateY(-10f)
+            ms.rotateX(82f)
+            drawLocalCyl(TextureKind.PLAYER_SLEEVE, 0f, 0f, 0f, 0.088f, 0.34f, 0.088f, 0.90f, 0.92f, 0.96f)
+            ms.pop()
+
+            ms.push()
+            ms.translate(0.036f, -0.014f, 0.072f)
+            ms.rotateY(-10f)
+            ms.rotateX(82f)
+            drawLocalCyl(TextureKind.DARK_WOOD, 0f, 0f, 0f, 0.082f, 0.044f, 0.082f, 0.45f, 0.36f, 0.30f)
+            ms.pop()
+
+            // Anatomically upright, forward-facing RIGHT HAND gripping the held item naturally!
+            ms.push()
+            ms.translate(0.0f, 0.0f, 0.0f)
+            drawCallback(firstPersonRightHand, TextureKind.PLAYER_SKIN, ms.current(), 0.96f, 0.90f, 0.85f)
             ms.pop()
 
             drawHeldItemModel(heldItem, loadedDarts)
@@ -1106,30 +1118,30 @@ class CharacterModelRenderer(
     private fun drawHeldItemModel(item: ItemId, loadedDarts: Int) {
         when (item) {
             ItemId.WOODEN_TRANQ_GUN -> {
-                // Detailed gothic mahogany & brass double-barrel Wooden Tranquilizer Pistol
-                drawLocalBox(TextureKind.DARK_WOOD, 0f, -0.02f, 0.01f, 0.048f, 0.135f, 0.068f, 0.82f, 0.54f, 0.34f)
+                // Detailed gothic mahogany & brass double-barrel Wooden Tranquilizer Pistol seated cleanly in right palm
+                drawLocalBox(TextureKind.DARK_WOOD, 0.005f, -0.010f, -0.020f, 0.044f, 0.125f, 0.062f, 0.82f, 0.54f, 0.34f)
                 setSpecPower(0.88f)
-                drawLocalBox(TextureKind.SAFE_METAL, 0f, 0.062f, -0.085f, 0.062f, 0.056f, 0.25f, 0.86f, 0.90f, 0.95f)
+                drawLocalBox(TextureKind.SAFE_METAL, 0.005f, 0.064f, -0.105f, 0.058f, 0.054f, 0.245f, 0.86f, 0.90f, 0.95f)
                 // Brass breach block, trigger guard & rear iron sight
-                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.052f, 0.01f, 0.068f, 0.048f, 0.075f, 0.98f, 0.84f, 0.42f)
-                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.005f, -0.045f, 0.018f, 0.042f, 0.060f, 0.95f, 0.80f, 0.38f)
-                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.098f, -0.195f, 0.016f, 0.026f, 0.016f, 1.0f, 0.88f, 0.45f)
+                drawLocalBox(TextureKind.GOLD_BRASS, 0.005f, 0.056f, -0.015f, 0.064f, 0.046f, 0.072f, 0.98f, 0.84f, 0.42f)
+                drawLocalBox(TextureKind.GOLD_BRASS, 0.005f, 0.012f, -0.068f, 0.016f, 0.038f, 0.056f, 0.95f, 0.80f, 0.38f)
+                drawLocalBox(TextureKind.GOLD_BRASS, 0.005f, 0.098f, -0.215f, 0.016f, 0.024f, 0.016f, 1.0f, 0.88f, 0.45f)
                 // Twin tranquilizer barrels
                 ms.push()
-                ms.translate(-0.016f, 0.072f, -0.145f)
+                ms.translate(-0.011f, 0.074f, -0.165f)
                 ms.rotateX(90f)
-                drawLocalCyl(TextureKind.RUSTED_IRON, 0f, 0f, 0f, 0.024f, 0.25f, 0.024f, 0.78f, 0.82f, 0.88f)
+                drawLocalCyl(TextureKind.RUSTED_IRON, 0f, 0f, 0f, 0.022f, 0.24f, 0.022f, 0.78f, 0.82f, 0.88f)
                 ms.pop()
                 ms.push()
-                ms.translate(0.016f, 0.072f, -0.145f)
+                ms.translate(0.021f, 0.074f, -0.165f)
                 ms.rotateX(90f)
-                drawLocalCyl(TextureKind.RUSTED_IRON, 0f, 0f, 0f, 0.024f, 0.25f, 0.024f, 0.78f, 0.82f, 0.88f)
+                drawLocalCyl(TextureKind.RUSTED_IRON, 0f, 0f, 0f, 0.022f, 0.24f, 0.022f, 0.78f, 0.82f, 0.88f)
                 ms.pop()
                 setSpecPower(0.38f)
                 // Visible wooden sedative darts tipped in glowing cyan inside chambers
                 if (loadedDarts >= 1) {
                     ms.push()
-                    ms.translate(-0.016f, 0.072f, -0.275f)
+                    ms.translate(-0.011f, 0.074f, -0.290f)
                     ms.rotateX(90f)
                     drawLocalCyl(TextureKind.DARK_WOOD, 0f, 0f, 0f, 0.014f, 0.085f, 0.014f, 0.98f, 0.74f, 0.42f)
                     setUnlit(true)
@@ -1139,7 +1151,7 @@ class CharacterModelRenderer(
                 }
                 if (loadedDarts >= 2) {
                     ms.push()
-                    ms.translate(0.016f, 0.072f, -0.275f)
+                    ms.translate(0.021f, 0.074f, -0.290f)
                     ms.rotateX(90f)
                     drawLocalCyl(TextureKind.DARK_WOOD, 0f, 0f, 0f, 0.014f, 0.085f, 0.014f, 0.98f, 0.74f, 0.42f)
                     setUnlit(true)
@@ -1150,13 +1162,13 @@ class CharacterModelRenderer(
             }
             ItemId.WOODEN_DART -> {
                 ms.push()
-                ms.translate(0f, 0.05f, -0.10f)
+                ms.translate(0.004f, 0.008f, -0.075f)
                 ms.rotateX(90f)
-                drawLocalCyl(TextureKind.DARK_WOOD, 0f, 0f, 0f, 0.020f, 0.24f, 0.020f, 0.96f, 0.72f, 0.38f)
+                drawLocalCyl(TextureKind.DARK_WOOD, 0f, 0f, 0f, 0.018f, 0.24f, 0.018f, 0.96f, 0.72f, 0.38f)
                 setUnlit(true)
-                drawLocalSphere(TextureKind.ITEM_CYAN, 0f, -0.12f, 0f, 0.026f, 0.036f, 0.026f, 0.25f, 1.0f, 0.72f)
+                drawLocalSphere(TextureKind.ITEM_CYAN, 0f, -0.12f, 0f, 0.024f, 0.034f, 0.024f, 0.25f, 1.0f, 0.72f)
                 setUnlit(false)
-                drawLocalBox(TextureKind.ITEM_RED, 0f, 0.11f, 0f, 0.052f, 0.042f, 0.010f, 0.96f, 0.24f, 0.24f)
+                drawLocalBox(TextureKind.ITEM_RED, 0f, 0.11f, 0f, 0.050f, 0.040f, 0.010f, 0.96f, 0.24f, 0.24f)
                 ms.pop()
             }
             ItemId.CELL_KEY, ItemId.RUSTY_KEY, ItemId.OFFICE_KEY, ItemId.SAFE_KEY,
@@ -1164,44 +1176,45 @@ class CharacterModelRenderer(
             ItemId.MINE_CONTROL_KEY, ItemId.DEFENSE_KEY -> {
                 val (tex, r, g, b) = keyVisual(item)
                 setSpecPower(0.92f)
-                drawLocalCyl(tex, 0f, 0.05f, 0.015f, 0.072f, 0.018f, 0.072f, r, g, b)
-                drawLocalBox(tex, 0f, 0.05f, -0.095f, 0.022f, 0.018f, 0.18f, r, g, b)
-                drawLocalBox(tex, 0.024f, 0.05f, -0.16f, 0.032f, 0.018f, 0.022f, r, g, b)
-                drawLocalBox(tex, 0.020f, 0.05f, -0.125f, 0.024f, 0.018f, 0.018f, r, g, b)
+                // Key bow held securely between thumb & index finger, blade extending forward (-Z)
+                drawLocalCyl(tex, 0.005f, 0.012f, -0.012f, 0.068f, 0.016f, 0.068f, r, g, b)
+                drawLocalBox(tex, 0.005f, 0.012f, -0.115f, 0.020f, 0.016f, 0.175f, r, g, b)
+                drawLocalBox(tex, 0.026f, 0.012f, -0.178f, 0.030f, 0.016f, 0.020f, r, g, b)
+                drawLocalBox(tex, 0.022f, 0.012f, -0.145f, 0.022f, 0.016f, 0.018f, r, g, b)
                 setSpecPower(0.38f)
             }
             ItemId.PLIERS -> {
-                drawLocalBox(TextureKind.ITEM_RED, -0.025f, 0.01f, 0.02f, 0.024f, 0.024f, 0.16f, 0.95f, 0.22f, 0.20f)
-                drawLocalBox(TextureKind.ITEM_RED, 0.025f, 0.01f, 0.02f, 0.024f, 0.024f, 0.16f, 0.95f, 0.22f, 0.20f)
+                drawLocalBox(TextureKind.ITEM_RED, -0.014f, 0.004f, -0.012f, 0.022f, 0.022f, 0.145f, 0.95f, 0.22f, 0.20f)
+                drawLocalBox(TextureKind.ITEM_RED, 0.024f, 0.004f, -0.012f, 0.022f, 0.022f, 0.145f, 0.95f, 0.22f, 0.20f)
                 setSpecPower(0.88f)
-                drawLocalCyl(TextureKind.SAFE_METAL, 0f, 0.02f, -0.055f, 0.052f, 0.032f, 0.052f, 0.95f, 0.96f, 1.0f)
-                drawLocalBox(TextureKind.SAFE_METAL, -0.015f, 0.02f, -0.115f, 0.024f, 0.028f, 0.085f, 0.95f, 0.96f, 1.0f)
-                drawLocalBox(TextureKind.SAFE_METAL, 0.015f, 0.02f, -0.115f, 0.024f, 0.028f, 0.085f, 0.95f, 0.96f, 1.0f)
+                drawLocalCyl(TextureKind.SAFE_METAL, 0.005f, 0.008f, -0.088f, 0.050f, 0.030f, 0.050f, 0.95f, 0.96f, 1.0f)
+                drawLocalBox(TextureKind.SAFE_METAL, -0.009f, 0.008f, -0.145f, 0.022f, 0.026f, 0.082f, 0.95f, 0.96f, 1.0f)
+                drawLocalBox(TextureKind.SAFE_METAL, 0.019f, 0.008f, -0.145f, 0.022f, 0.026f, 0.082f, 0.95f, 0.96f, 1.0f)
                 setSpecPower(0.38f)
             }
             ItemId.MECHANICAL_HANDLE, ItemId.MINECART_HANDLE -> {
                 setSpecPower(0.82f)
-                drawLocalBox(TextureKind.RUSTED_IRON, 0f, 0.05f, -0.04f, 0.035f, 0.035f, 0.24f, 0.9f, 0.85f, 0.8f)
-                drawLocalBox(TextureKind.GOLD_BRASS, 0f, 0.05f, -0.16f, 0.15f, 0.036f, 0.036f, 1.0f, 0.86f, 0.45f)
+                drawLocalBox(TextureKind.RUSTED_IRON, 0.005f, 0.008f, -0.065f, 0.034f, 0.034f, 0.24f, 0.9f, 0.85f, 0.8f)
+                drawLocalBox(TextureKind.GOLD_BRASS, 0.005f, 0.008f, -0.185f, 0.15f, 0.036f, 0.036f, 1.0f, 0.86f, 0.45f)
                 setSpecPower(0.38f)
             }
             ItemId.BLAST_CHARGE -> {
-                drawLocalBox(TextureKind.ITEM_RED, 0f, 0.05f, -0.06f, 0.11f, 0.08f, 0.14f, 0.95f, 0.22f, 0.18f)
-                drawLocalBox(TextureKind.RUSTED_IRON, 0f, 0.095f, -0.06f, 0.08f, 0.02f, 0.08f, 0.8f, 0.82f, 0.86f)
+                drawLocalBox(TextureKind.ITEM_RED, -0.005f, 0.016f, -0.052f, 0.105f, 0.076f, 0.132f, 0.95f, 0.22f, 0.18f)
+                drawLocalBox(TextureKind.RUSTED_IRON, -0.005f, 0.058f, -0.052f, 0.076f, 0.020f, 0.076f, 0.8f, 0.82f, 0.86f)
                 setUnlit(true)
-                drawLocalBox(TextureKind.EYE_CRIMSON, 0f, 0.11f, -0.08f, 0.025f, 0.02f, 0.025f, 1.0f, 0.3f, 0.15f)
+                drawLocalBox(TextureKind.EYE_CRIMSON, -0.005f, 0.072f, -0.070f, 0.024f, 0.020f, 0.024f, 1.0f, 0.3f, 0.15f)
                 setUnlit(false)
             }
             ItemId.DETONATOR_TRIGGER -> {
-                drawLocalBox(TextureKind.SAFE_METAL, 0f, 0.04f, -0.05f, 0.09f, 0.12f, 0.07f, 0.82f, 0.86f, 0.92f)
-                drawLocalCyl(TextureKind.RUSTED_IRON, -0.035f, 0.13f, -0.06f, 0.012f, 0.10f, 0.012f, 0.78f, 0.80f, 0.85f)
+                drawLocalBox(TextureKind.SAFE_METAL, 0.002f, 0.018f, -0.045f, 0.084f, 0.112f, 0.066f, 0.82f, 0.86f, 0.92f)
+                drawLocalCyl(TextureKind.RUSTED_IRON, -0.030f, 0.105f, -0.052f, 0.012f, 0.095f, 0.012f, 0.78f, 0.80f, 0.85f)
                 setUnlit(true)
-                drawLocalBox(TextureKind.ITEM_CYAN, 0.01f, 0.115f, -0.05f, 0.04f, 0.035f, 0.04f, 0.25f, 1.0f, 0.62f)
+                drawLocalBox(TextureKind.ITEM_CYAN, 0.012f, 0.088f, -0.045f, 0.038f, 0.032f, 0.038f, 0.25f, 1.0f, 0.62f)
                 setUnlit(false)
             }
             ItemId.BATTERY -> {
-                drawLocalCyl(TextureKind.ITEM_CYAN, 0f, 0.04f, -0.05f, 0.052f, 0.09f, 0.052f, 0.28f, 0.88f, 0.95f)
-                drawLocalCyl(TextureKind.GOLD_BRASS, 0f, 0.092f, -0.05f, 0.028f, 0.02f, 0.028f, 1.0f, 0.88f, 0.4f)
+                drawLocalCyl(TextureKind.ITEM_CYAN, 0.002f, 0.010f, -0.040f, 0.050f, 0.086f, 0.050f, 0.28f, 0.88f, 0.95f)
+                drawLocalCyl(TextureKind.GOLD_BRASS, 0.002f, 0.058f, -0.040f, 0.026f, 0.020f, 0.026f, 1.0f, 0.88f, 0.4f)
             }
             ItemId.FLASHLIGHT -> {}
         }

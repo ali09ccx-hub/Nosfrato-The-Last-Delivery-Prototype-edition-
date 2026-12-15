@@ -12,6 +12,8 @@ import com.example.game.i18n.ToastKey
 import com.example.game.model.AimTarget
 import com.example.game.model.BatSwarm
 import com.example.game.model.CaptureCutsceneState
+import com.example.game.model.DeathCutsceneKind
+import com.example.game.model.DeathCutsceneState
 import com.example.game.model.DifficultyLevel
 import com.example.game.model.DoorId
 import com.example.game.model.DoorState
@@ -97,6 +99,7 @@ data class GameUiState(
     val shovePromptTimer: Float = 0f,
     val shoveCooldown: Float = 0f,
     val captureCutscene: CaptureCutsceneState? = null,
+    val deathCutscene: DeathCutsceneState? = null,
     val completedEnding: EscapeEndingKind? = null,
     val caughtByNameAr: String = "",
     val currentDay: Int = 1,
@@ -146,11 +149,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var hudEmitAccum = 0f
     private var lastHudSignature = 0
     private var loadingJob: Job? = null
+    private var introSfxFlags = 0
+    private var deathSfxFlags = 0
 
     init {
         val loadedSettings = saveStore.loadSettings()
+        val setupDone = saveStore.isInitialSetupCompleted()
         soundEngine.masterVolume = loadedSettings.masterVolume
         soundEngine.isMuted = loadedSettings.isMuted
+        // CRITICAL: Zero music may play before the player completes First-Launch Setup!
+        soundEngine.musicEnabled = if (setupDone) loadedSettings.musicEnabled else false
+        soundEngine.updateMusicState(
+            mode = if (setupDone) GameScreenMode.TITLE else GameScreenMode.FIRST_LAUNCH_SETUP,
+            floor = 1,
+            isChasing = false,
+            nosferatuChasing = false,
+            danger = 0f
+        )
         startGameLoop()
     }
 
@@ -162,14 +177,39 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadInitialUiState(): GameUiState {
         val settings = saveStore.loadSettings()
+        val setupDone = saveStore.isInitialSetupCompleted()
         val hasSave = saveStore.hasSave()
         val endings = saveStore.loadCompletedEndingKinds()
         return GameUiState(
+            mode = if (setupDone) GameScreenMode.TITLE else GameScreenMode.FIRST_LAUNCH_SETUP,
             settings = settings,
             hasSavedGame = hasSave,
             completedEndings = endings,
             currentRoomAr = GameWorldLocalization.roomName(settings.language, "cell_1")
         )
+    }
+
+    fun confirmInitialSetup(language: GameLanguage, musicEnabled: Boolean) {
+        val s = _state.value
+        val updated = s.settings.copy(language = language, musicEnabled = musicEnabled)
+        saveStore.saveSettings(updated)
+        saveStore.markInitialSetupCompleted()
+        soundEngine.masterVolume = updated.masterVolume
+        soundEngine.isMuted = updated.isMuted
+        soundEngine.musicEnabled = updated.musicEnabled
+        soundEngine.updateMusicState(
+            mode = GameScreenMode.TITLE,
+            floor = s.player.floor,
+            isChasing = false,
+            nosferatuChasing = false,
+            danger = 0f
+        )
+        _state.value = s.copy(
+            mode = GameScreenMode.TITLE,
+            settings = updated,
+            currentRoomAr = GameWorldLocalization.roomName(language, "cell_1")
+        )
+        emitHudImmediate()
     }
 
     fun latestRenderSnapshot(): RenderSceneSnapshot {
@@ -190,7 +230,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             heldItem = s.activeHeldItem,
             timeSec = s.elapsedTimeSec,
             settings = s.settings,
-            captureCutscene = s.captureCutscene
+            captureCutscene = s.captureCutscene,
+            deathCutscene = s.deathCutscene
         )
     }
 
@@ -262,6 +303,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         saveStore.saveSettings(updated)
         soundEngine.masterVolume = updated.masterVolume
         soundEngine.isMuted = updated.isMuted
+        soundEngine.musicEnabled = if (s.mode == GameScreenMode.FIRST_LAUNCH_SETUP) false else updated.musicEnabled
         val langChanged = updated.language != s.settings.language
         val nextRoom = if (langChanged) {
             GameWorldLocalization.roomName(updated.language, ManorMap.roomKeyAt(s.player.floor, s.player.x, s.player.z))
@@ -269,14 +311,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             s.currentRoomAr
         }
         val nextIntro = if (langChanged && s.mode == GameScreenMode.INTRO) {
-            s.intro.copy(promptAr = GameWorldLocalization.introSubtitle(updated.language, if (s.intro.timer < 1.9f) 0 else 1))
+            s.intro.copy(promptAr = GameWorldLocalization.introSubtitle(updated.language, s.intro.stage))
         } else {
             s.intro
+        }
+        val nextDeath = if (langChanged && s.deathCutscene != null) {
+            s.deathCutscene.copy(
+                killerName = GameWorldLocalization.enemyName(updated.language, s.deathCutscene.killerType),
+                subtitle = GameWorldLocalization.deathCutsceneSubtitle(updated.language, s.deathCutscene.kind, s.deathCutscene.stage)
+            )
+        } else {
+            s.deathCutscene
         }
         _state.value = s.copy(
             settings = updated,
             currentRoomAr = nextRoom,
             intro = nextIntro,
+            deathCutscene = nextDeath,
             toastMessageAr = if (langChanged) "" else s.toastMessageAr,
             toastTimer = if (langChanged) 0f else s.toastTimer,
             activeNoteTitleAr = if (langChanged) null else s.activeNoteTitleAr,
@@ -410,6 +461,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
         pendingNoises.clear()
         pendingProvokeScientist = false
+        introSfxFlags = 0
+        deathSfxFlags = 0
         _state.value = GameUiState(
             mode = if (skipIntro) GameScreenMode.PLAYING else GameScreenMode.INTRO,
             difficulty = _state.value.difficulty,
@@ -430,15 +483,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             dayTransitionTimer = 0f,
             itemPresetIndex = preset,
             currentRoomAr = GameWorldLocalization.roomName(lang, ManorMap.roomKeyAt(0, sx, sz)),
-            intro = IntroState(timer = 0f, promptAr = GameWorldLocalization.introSubtitle(lang, 0))
+            intro = IntroState(
+                stage = 0,
+                timer = 0f,
+                duration = 14.8f,
+                outerDoorOpen = 0f,
+                fadeBlack = 0f,
+                promptAr = GameWorldLocalization.introSubtitle(lang, 0)
+            ),
+            deathCutscene = null
         )
-        soundEngine.play(SoundEffect.WIND_GUST, 0.55f)
+        if (skipIntro) {
+            soundEngine.play(SoundEffect.WIND_GUST, 0.55f)
+        }
         emitHudImmediate()
     }
 
     fun skipIntro() {
         if (_state.value.mode == GameScreenMode.INTRO) {
-            _state.value = _state.value.copy(mode = GameScreenMode.PLAYING)
+            _state.value = _state.value.copy(
+                mode = GameScreenMode.PLAYING,
+                intro = _state.value.intro.copy(outerDoorOpen = 0f, fadeBlack = 0f)
+            )
             emitHudImmediate()
         }
     }
@@ -1398,6 +1464,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val s = _state.value
         val lang = s.settings.language
 
+        // First-launch setup: strictly ZERO music until player confirms language & music choice!
+        if (s.mode == GameScreenMode.FIRST_LAUNCH_SETUP) {
+            soundEngine.musicEnabled = false
+            soundEngine.updateMusicState(GameScreenMode.FIRST_LAUNCH_SETUP, 1, isChasing = false, nosferatuChasing = false, danger = 0f)
+            _state.value = s.copy(elapsedTimeSec = s.elapsedTimeSec + dt)
+            return
+        }
+
         // Title palace tour camera & Lobby 3D character inspection animation time
         if (s.mode == GameScreenMode.TITLE || s.mode == GameScreenMode.LOBBY) {
             soundEngine.updateMusicState(s.mode, s.player.floor, isChasing = false, nosferatuChasing = false, danger = 0f)
@@ -1410,21 +1484,68 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // Brief awakening intro inside Cell #1
+        // Opening Horror Cutscene (14.8s): Car arrival -> step out -> walk to manor -> knock -> door opens -> ambush capture!
         if (s.mode == GameScreenMode.INTRO) {
-            soundEngine.updateMusicState(s.mode, s.player.floor, isChasing = false, nosferatuChasing = false, danger = 0f)
             val nt = s.intro.timer + dt
-            val subtitle = GameWorldLocalization.introSubtitle(lang, if (nt < 1.9f) 0 else 1)
-            if (nt >= 3.8f) {
-                _state.value = s.copy(mode = GameScreenMode.PLAYING, elapsedTimeSec = s.elapsedTimeSec + dt)
+            val stage = when {
+                nt < 3.2f -> 0
+                nt < 5.0f -> 1
+                nt < 7.8f -> 2
+                nt < 9.8f -> 3
+                nt < 12.0f -> 4
+                else -> 5
+            }
+            val outerDoorOpen = ((nt - 9.6f) / 1.4f).coerceIn(0f, 1f)
+            val fadeBlack = ((nt - 13.4f) / 1.4f).coerceIn(0f, 1f)
+            val dangerVal = if (stage >= 5) 0.92f else if (stage == 4) 0.35f else 0.10f
+            soundEngine.updateMusicState(s.mode, floor = 1, isChasing = stage >= 5, nosferatuChasing = stage >= 5, danger = dangerVal)
+
+            fun triggerIntroSfx(bit: Int, effect: SoundEffect, volume: Float, minGap: Long = 0L) {
+                val mask = 1 shl bit
+                if ((introSfxFlags and mask) == 0) {
+                    introSfxFlags = introSfxFlags or mask
+                    soundEngine.play(effect, volume, minIntervalMs = minGap)
+                }
+            }
+
+            if (nt >= 0.05f) triggerIntroSfx(0, SoundEffect.CAR_ENGINE_ARRIVE, 0.72f)
+            if (nt >= 3.25f) triggerIntroSfx(1, SoundEffect.CAR_DOOR_SHUT, 0.80f)
+            if (nt >= 5.20f) triggerIntroSfx(2, SoundEffect.STEP_GRASS, 0.55f)
+            if (nt >= 5.90f) triggerIntroSfx(3, SoundEffect.STEP_GRASS, 0.56f)
+            if (nt >= 6.60f) triggerIntroSfx(4, SoundEffect.STEP_GRASS, 0.58f)
+            if (nt >= 7.30f) triggerIntroSfx(5, SoundEffect.STEP_GRASS, 0.56f)
+            if (nt >= 7.95f) triggerIntroSfx(6, SoundEffect.KNOCK_DOOR, 0.88f)
+            if (nt >= 9.65f) triggerIntroSfx(7, SoundEffect.DOOR_CREAK, 0.82f)
+            if (nt >= 10.40f) triggerIntroSfx(8, SoundEffect.STEP_WOOD, 0.54f)
+            if (nt >= 11.10f) triggerIntroSfx(9, SoundEffect.STEP_WOOD, 0.54f)
+            if (nt >= 11.95f) triggerIntroSfx(10, SoundEffect.NOSFERATU_SPOT_GROAN, 0.72f)
+            if (nt >= 12.55f) {
+                triggerIntroSfx(11, SoundEffect.CAPTURE_GRAB, 0.88f)
+                triggerIntroSfx(12, SoundEffect.JUMPSCARE, 0.85f)
+            }
+
+            val subtitle = GameWorldLocalization.introSubtitle(lang, stage)
+            if (nt >= s.intro.duration) {
+                _state.value = s.copy(
+                    mode = GameScreenMode.PLAYING,
+                    intro = s.intro.copy(stage = 5, timer = s.intro.duration, outerDoorOpen = 0f, fadeBlack = 0f),
+                    elapsedTimeSec = s.elapsedTimeSec + dt
+                )
                 emitHudImmediate()
             } else {
+                val stageChanged = stage != s.intro.stage
                 _state.value = s.copy(
-                    intro = s.intro.copy(timer = nt, promptAr = subtitle),
+                    intro = s.intro.copy(
+                        stage = stage,
+                        timer = nt,
+                        outerDoorOpen = outerDoorOpen,
+                        fadeBlack = fadeBlack,
+                        promptAr = subtitle
+                    ),
                     elapsedTimeSec = s.elapsedTimeSec + dt
                 )
                 hudEmitAccum += dt
-                if (hudEmitAccum >= 0.12f) {
+                if (stageChanged || fadeBlack > 0.01f || hudEmitAccum >= 0.10f) {
                     hudEmitAccum = 0f
                     _hudState.value = _state.value
                 }
@@ -1445,7 +1566,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // Capture jumpscare cutscene -> Advance to Next Day (Days 1..4) OR Game Over (Day 5)
+        // Capture jumpscare cutscene -> Advance to Next Day (Days 1..4) OR Enemy-Specific Final Death Cutscene (Day 5)
         if (s.mode == GameScreenMode.CAPTURED && s.captureCutscene != null) {
             val nt = s.captureCutscene.timer + dt
             if (nt >= s.captureCutscene.duration) {
@@ -1494,12 +1615,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     soundEngine.play(SoundEffect.WIND_GUST, 0.65f)
                     emitHudImmediate()
                 } else {
-                    saveStore.clearSave()
+                    val killerType = s.captureCutscene.captorType
+                    val deathKind = DeathCutsceneKind.forEnemy(killerType)
+                    deathSfxFlags = 0
+                    moveInputX = 0f; moveInputY = 0f; sprintHeld = false
                     _state.value = s.copy(
-                        mode = GameScreenMode.GAME_OVER,
+                        mode = GameScreenMode.DEATH_CUTSCENE,
                         captureCutscene = null,
                         jumpscareFlash = 0f,
-                        hasSavedGame = false
+                        deathCutscene = DeathCutsceneState(
+                            kind = deathKind,
+                            killerType = killerType,
+                            killerName = s.caughtByNameAr,
+                            timer = 0f,
+                            duration = 4.8f,
+                            stage = 0,
+                            subtitle = GameWorldLocalization.deathCutsceneSubtitle(lang, deathKind, 0),
+                            flashAlpha = 0f,
+                            fadeBlack = 0f
+                        )
                     )
                     emitHudImmediate()
                 }
@@ -1511,6 +1645,92 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 hudEmitAccum += dt
                 if (hudEmitAccum >= 0.10f) {
+                    hudEmitAccum = 0f
+                    _hudState.value = _state.value
+                }
+            }
+            return
+        }
+
+        // Final Loss Enemy-Specific Death Cutscene (4.8s): Bomb Execution / Giant Swallow / Fat Cook Feast -> GAME_OVER
+        if (s.mode == GameScreenMode.DEATH_CUTSCENE && s.deathCutscene != null) {
+            val dc = s.deathCutscene
+            val nt = dc.timer + dt
+            val stage = when {
+                nt < 1.6f -> 0
+                nt < 3.1f -> 1
+                else -> 2
+            }
+            soundEngine.updateMusicState(GameScreenMode.DEATH_CUTSCENE, floor = 0, isChasing = true, nosferatuChasing = dc.killerType == EnemyType.NOSFERATU, danger = 1f)
+
+            fun triggerDeathSfx(bit: Int, effect: SoundEffect, volume: Float) {
+                val mask = 1 shl bit
+                if ((deathSfxFlags and mask) == 0) {
+                    deathSfxFlags = deathSfxFlags or mask
+                    soundEngine.play(effect, volume)
+                }
+            }
+
+            var flashAlpha = 0f
+            var fadeBlack = 0f
+            when (dc.kind) {
+                DeathCutsceneKind.BOMB_EXECUTION -> {
+                    if (nt >= 0.08f) {
+                        triggerDeathSfx(0, SoundEffect.BOMB_TICK_FUSE, 0.85f)
+                        val killerVoice = when (dc.killerType) {
+                            EnemyType.NOSFERATU -> SoundEffect.NOSFERATU_LAUGH
+                            EnemyType.MAD_SCIENTIST -> SoundEffect.SCIENTIST_LAUGH
+                            EnemyType.OLD_ASSISTANT -> SoundEffect.ASSISTANT_MUTTER
+                            else -> SoundEffect.SKELETON_CHATTER
+                        }
+                        triggerDeathSfx(1, killerVoice, 0.78f)
+                    }
+                    if (nt >= 1.70f) triggerDeathSfx(2, SoundEffect.BOMB_TICK_FUSE, 0.94f)
+                    if (nt >= 3.45f) triggerDeathSfx(3, SoundEffect.BLAST_EXPLOSION, 1.0f)
+                    flashAlpha = if (nt in 3.45f..4.20f) (1f - (nt - 3.45f) / 0.75f).coerceIn(0f, 1f) else 0f
+                    fadeBlack = ((nt - 3.85f) / 0.95f).coerceIn(0f, 1f)
+                }
+                DeathCutsceneKind.GIANT_SWALLOW -> {
+                    if (nt >= 0.10f) triggerDeathSfx(0, SoundEffect.GIANT_ROAR, 0.92f)
+                    if (nt >= 1.45f) triggerDeathSfx(1, SoundEffect.GIANT_STOMP, 0.90f)
+                    if (nt >= 2.40f) triggerDeathSfx(2, SoundEffect.GIANT_SWALLOW, 0.98f)
+                    flashAlpha = 0f
+                    fadeBlack = ((nt - 3.30f) / 1.40f).coerceIn(0f, 1f)
+                }
+                DeathCutsceneKind.COOK_FEAST -> {
+                    if (nt >= 0.10f) triggerDeathSfx(0, SoundEffect.COOK_ROAR, 0.90f)
+                    if (nt >= 1.45f) triggerDeathSfx(1, SoundEffect.COOK_GRUNT, 0.85f)
+                    if (nt >= 2.65f) triggerDeathSfx(2, SoundEffect.COOK_CLEAVER_STRIKE, 0.98f)
+                    flashAlpha = if (nt in 2.65f..3.40f) (1f - (nt - 2.65f) / 0.75f).coerceIn(0f, 1f) else 0f
+                    fadeBlack = ((nt - 3.25f) / 1.45f).coerceIn(0f, 1f)
+                }
+            }
+
+            if (nt >= dc.duration) {
+                saveStore.clearSave()
+                _state.value = s.copy(
+                    mode = GameScreenMode.GAME_OVER,
+                    deathCutscene = null,
+                    jumpscareFlash = 0f,
+                    hasSavedGame = false,
+                    elapsedTimeSec = s.elapsedTimeSec + dt
+                )
+                emitHudImmediate()
+            } else {
+                val stageChanged = stage != dc.stage
+                val subtitle = GameWorldLocalization.deathCutsceneSubtitle(lang, dc.kind, stage)
+                _state.value = s.copy(
+                    deathCutscene = dc.copy(
+                        timer = nt,
+                        stage = stage,
+                        subtitle = subtitle,
+                        flashAlpha = flashAlpha,
+                        fadeBlack = fadeBlack
+                    ),
+                    elapsedTimeSec = s.elapsedTimeSec + dt
+                )
+                hudEmitAccum += dt
+                if (stageChanged || flashAlpha > 0.01f || fadeBlack > 0.01f || hudEmitAccum >= 0.08f) {
                     hudEmitAccum = 0f
                     _hudState.value = _state.value
                 }
@@ -1836,18 +2056,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             frameToastTimer = 3.0f
         }
         if (ai.spottedByEnemy != null) {
-            soundEngine.play(SoundEffect.CHASE_STING, 0.78f, minIntervalMs = 3500L)
+            soundEngine.play(SoundEffect.CHASE_STING, 0.72f, minIntervalMs = 3500L)
+            if (ai.spottedByEnemy == EnemyType.NOSFERATU) {
+                // Nosferatu's deep, quiet, menacing spotting groan ("وهياااااا")
+                soundEngine.play(SoundEffect.NOSFERATU_SPOT_GROAN, 0.68f, minIntervalMs = 2400L)
+            }
         }
         for (type in ai.alertSfxEnemies) {
-            val sfx = when (type) {
-                EnemyType.NOSFERATU -> SoundEffect.NOSFERATU_ROAR
-                EnemyType.MAD_SCIENTIST -> SoundEffect.SCIENTIST_LAUGH
-                EnemyType.FAT_COOK -> SoundEffect.COOK_ROAR
-                EnemyType.MINE_GIANT -> SoundEffect.GIANT_ROAR
-                EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN -> SoundEffect.SKELETON_CHATTER
-                EnemyType.OLD_ASSISTANT -> SoundEffect.SERVANT_ALERT
+            when (type) {
+                EnemyType.NOSFERATU -> soundEngine.play(SoundEffect.NOSFERATU_SPOT_GROAN, 0.68f, minIntervalMs = 2400L)
+                EnemyType.MAD_SCIENTIST -> soundEngine.play(SoundEffect.SCIENTIST_LAUGH, 0.86f, minIntervalMs = 1700L)
+                EnemyType.FAT_COOK -> soundEngine.play(SoundEffect.COOK_ROAR, 0.88f, minIntervalMs = 1700L)
+                EnemyType.MINE_GIANT -> soundEngine.play(SoundEffect.GIANT_ROAR, 0.90f, minIntervalMs = 1700L)
+                EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN ->
+                    soundEngine.play(SoundEffect.SKELETON_CHATTER, 0.82f, minIntervalMs = 1600L)
+                EnemyType.OLD_ASSISTANT -> soundEngine.play(SoundEffect.SERVANT_ALERT, 0.84f, minIntervalMs = 1700L)
             }
-            soundEngine.play(sfx, 0.90f, minIntervalMs = 1500L)
         }
         for ((type, vol) in ai.ambientVoiceSfxEnemies) {
             val enemyState = ai.enemies.firstOrNull { it.type == type }?.aiState
@@ -1865,10 +2089,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         for ((type, vol) in ai.stepSfxEnemies) {
             val sfx = when (type) {
                 EnemyType.MINE_GIANT -> SoundEffect.GIANT_STOMP
-                EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN -> SoundEffect.SKELETON_RATTLE
-                else -> SoundEffect.STEP_NOSFERATU
+                EnemyType.NOSFERATU -> SoundEffect.STEP_NOSFERATU
+                EnemyType.OLD_ASSISTANT -> SoundEffect.STEP_ASSISTANT
+                EnemyType.FAT_COOK -> SoundEffect.STEP_COOK
+                EnemyType.MAD_SCIENTIST -> SoundEffect.STEP_SCIENTIST
+                EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN -> SoundEffect.STEP_SKELETON
             }
-            soundEngine.play(sfx, vol, minIntervalMs = 260L)
+            soundEngine.play(sfx, vol, minIntervalMs = 230L)
         }
 
         // Danger pulse & heartbeat
@@ -2025,6 +2252,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun computeHudSignature(s: GameUiState): Int {
         var h = s.mode.ordinal
         h = 31 * h + s.settings.language.ordinal
+        h = 31 * h + (if (s.settings.musicEnabled) 128 else 0)
+        h = 31 * h + (if (s.settings.isMuted) 256 else 0)
         h = 31 * h + s.settings.shaderQuality
         h = 31 * h + s.settings.targetFps
         h = 31 * h + s.settings.graphicsQuality.ordinal

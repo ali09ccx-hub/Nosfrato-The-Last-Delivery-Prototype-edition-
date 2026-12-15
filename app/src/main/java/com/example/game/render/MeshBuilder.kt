@@ -566,6 +566,45 @@ class MeshBuilder {
     }
 
     /**
+     * Anatomically accurate First-Person RIGHT HAND gripping an item along -Z:
+     * - Wrist connects cleanly to sleeve cuff at (+0.020, -0.015, +0.060)
+     * - Back of hand / knuckles face outward-right (+X) & slightly up (+Y)
+     * - Palm faces inward-left (-X) cradling the held item at (0, 0, -0.02)
+     * - Four articulated fingers extend forward (-Z) and curl inward (-X) around the item grip
+     * - Opposable thumb rests naturally on top-inner (-X, +Y) side of the grip!
+     */
+    fun addFirstPersonRightHandMesh() {
+        // Wrist bridge & metacarpal palm body (right side +X, facing inward -X)
+        addBox(0.032f, -0.008f, 0.042f, 0.038f, 0.068f, 0.056f)
+        addBox(0.038f, -0.004f, -0.008f, 0.030f, 0.074f, 0.072f)
+        // Subtle fleshy thumb pad (thenar eminence) on lower-inner wrist
+        addSphere(0.016f, -0.020f, 0.022f, 0.022f, 0.024f, 0.032f, stacks = 5, slices = 7)
+
+        // Four natural fingers (Index = top y=+0.025 -> Pinky = bottom y=-0.027) curling inward (-X) around item!
+        val fingerY = floatArrayOf(0.025f, 0.008f, -0.010f, -0.027f)
+        val fingerForward = floatArrayOf(-0.046f, -0.050f, -0.047f, -0.040f)
+        val fingerThick = floatArrayOf(0.0155f, 0.016f, 0.015f, 0.0135f)
+        for (i in 0..3) {
+            val fy = fingerY[i]
+            val fz = fingerForward[i]
+            val ft = fingerThick[i]
+            // Knuckle joint on outer-front edge (+X, -Z)
+            addSphere(0.035f, fy, fz + 0.012f, ft * 0.65f, ft * 0.65f, ft * 0.65f, stacks = 4, slices = 6)
+            // Proximal phalanx extending forward (-Z) and curving slightly inward (-X)
+            addBox(0.022f, fy, fz - 0.010f, 0.034f, ft, ft * 1.15f)
+            // Distal phalanx curling inward (-X) & slightly back (+Z) to wrap tightly around grip
+            addBox(-0.006f, fy, fz - 0.004f, 0.030f, ft * 0.92f, ft * 1.05f)
+            // Rounded fingertip gripping the inner side of the item
+            addSphere(-0.020f, fy, fz + 0.006f, ft * 0.50f, ft * 0.48f, ft * 0.55f, stacks = 4, slices = 6)
+        }
+
+        // Opposable RIGHT THUMB resting naturally on TOP-INNER (-X, +Y) side of the grip!
+        addBox(0.014f, 0.028f, 0.012f, 0.024f, 0.022f, 0.044f)
+        addBox(-0.006f, 0.034f, -0.018f, 0.024f, 0.019f, 0.038f)
+        addSphere(-0.016f, 0.034f, -0.036f, 0.011f, 0.010f, 0.013f, stacks = 4, slices = 6)
+    }
+
+    /**
      * Curved billowing draped gothic cape anchored at shoulders (y=0) hanging down to -length along -Z.
      * Replaces flat plank boxes with pleated flowing fabric folds!
      */

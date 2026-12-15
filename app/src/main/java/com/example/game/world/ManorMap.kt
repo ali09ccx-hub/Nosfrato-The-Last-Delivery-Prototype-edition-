@@ -944,33 +944,8 @@ object ManorMap {
         )
     }
 
-    // --- FLOOR NOISE TRAPS (15 traps across all 3 floors — crouch to cross silently!) ---
-    fun initialFloorTraps(): List<NoiseFloorTrap> {
-        fun trap(id: String, floor: Int, kind: FloorTrapKind, tx: Int, tz: Int): NoiseFloorTrap {
-            val (cx, cz) = tileCenter(tx, tz)
-            return NoiseFloorTrap(id, floor, kind, cx, cz, 1.02f, 0f, roomNameAt(floor, cx, cz))
-        }
-        return listOf(
-            // Floor 0 — Basement
-            trap("trap_b_west", 0, FloorTrapKind.LOOSE_GRAVEL, 8, 10),
-            trap("trap_b_north", 0, FloorTrapKind.BROKEN_GLASS, 11, 5),
-            trap("trap_b_lab", 0, FloorTrapKind.BROKEN_GLASS, 15, 7),
-            trap("trap_b_mine", 0, FloorTrapKind.LOOSE_GRAVEL, 5, 4),
-            // Floor 1 — Main Floor & Garden
-            trap("trap_m_hall_w", 1, FloorTrapKind.CREAKY_PLANKS, 9, 8),
-            trap("trap_m_hall_e", 1, FloorTrapKind.CREAKY_PLANKS, 13, 11),
-            trap("trap_m_lib", 1, FloorTrapKind.CREAKY_PLANKS, 5, 8),
-            trap("trap_m_lounge", 1, FloorTrapKind.BROKEN_GLASS, 18, 9),
-            trap("trap_m_manager", 1, FloorTrapKind.CREAKY_PLANKS, 17, 15),
-            trap("trap_m_garden", 1, FloorTrapKind.LOOSE_GRAVEL, 11, 3),
-            // Floor 2 — Kings' Floor
-            trap("trap_k_prom_w", 2, FloorTrapKind.CREAKY_PLANKS, 7, 7),
-            trap("trap_k_prom_e", 2, FloorTrapKind.BROKEN_GLASS, 15, 7),
-            trap("trap_k_dining", 2, FloorTrapKind.BROKEN_GLASS, 11, 5),
-            trap("trap_k_nosf", 2, FloorTrapKind.CREAKY_PLANKS, 18, 10),
-            trap("trap_k_south", 2, FloorTrapKind.CREAKY_PLANKS, 8, 13)
-        )
-    }
+    // --- FLOOR NOISE TRAPS (Disabled per Alpha 1 polish — zero unwanted step-on trap sounds) ---
+    fun initialFloorTraps(): List<NoiseFloorTrap> = emptyList()
 
     // --- 8 DISTINCT MOBILE ENEMIES (all spawn FAR from Cell #1; smooth obstacle-free patrols!) ---
     fun initialEnemies(): List<EnemyEntity> {
@@ -1027,17 +1002,7 @@ object ManorMap {
                     FloorWaypoint(1, 13, 15), FloorWaypoint(1, 8, 16)
                 )
             ),
-            // 4. SKELETON #2 — Kings' Floor Guard
-            enemy(
-                id = "skeleton_second", type = EnemyType.SKELETON_SECOND, floor = 2, tx = 8, tz = 12,
-                patrolSpd = 1.80f, chaseSpd = 2.55f, sight = 12.5f, hear = 13.0f, minNoise = 0.30f,
-                catchR = 0.92f, canChangeFloors = false,
-                waypoints = listOf(
-                    FloorWaypoint(2, 8, 12), FloorWaypoint(2, 8, 7), FloorWaypoint(2, 13, 7),
-                    FloorWaypoint(2, 13, 17), FloorWaypoint(2, 8, 17)
-                )
-            ),
-            // 5. SKELETON #3 — Moonlit Backyard Garden Guard
+            // 4. SKELETON #2 — Moonlit Backyard Garden Guard
             enemy(
                 id = "skeleton_garden", type = EnemyType.SKELETON_GARDEN, floor = 1, tx = 17, tz = 2,
                 patrolSpd = 1.80f, chaseSpd = 2.55f, sight = 13.5f, hear = 14.0f, minNoise = 0.28f,

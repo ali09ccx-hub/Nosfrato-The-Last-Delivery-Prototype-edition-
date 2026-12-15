@@ -70,12 +70,20 @@ class GameSaveStore(context: Context) {
         return chosen
     }
 
+    fun isInitialSetupCompleted(): Boolean =
+        settingsPrefs.getBoolean("initial_setup_completed", false)
+
+    fun markInitialSetupCompleted() {
+        settingsPrefs.edit().putBoolean("initial_setup_completed", true).apply()
+    }
+
     fun saveSettings(settings: GameSettings) {
         settingsPrefs.edit()
             .putFloat("look_sensitivity", settings.lookSensitivity)
             .putFloat("master_volume", settings.masterVolume)
             .putFloat("brightness", settings.brightness)
             .putBoolean("is_muted", settings.isMuted)
+            .putBoolean("music_enabled", settings.musicEnabled)
             .putString("graphics_quality", settings.graphicsQuality.name)
             .putInt("shader_quality", settings.shaderQuality.coerceIn(0, 2))
             .putInt("target_fps", settings.targetFps)
@@ -97,6 +105,7 @@ class GameSaveStore(context: Context) {
             masterVolume = settingsPrefs.getFloat("master_volume", 0.85f).coerceIn(0f, 1f),
             brightness = settingsPrefs.getFloat("brightness", 0.45f).coerceIn(0.1f, 1.0f),
             isMuted = settingsPrefs.getBoolean("is_muted", false),
+            musicEnabled = settingsPrefs.getBoolean("music_enabled", true),
             graphicsQuality = qual,
             shaderQuality = settingsPrefs.getInt("shader_quality", 2).coerceIn(0, 2),
             targetFps = fps,

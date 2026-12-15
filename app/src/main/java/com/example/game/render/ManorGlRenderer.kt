@@ -6,6 +6,9 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import com.example.game.model.BatSwarm
 import com.example.game.model.CaptureCutsceneState
+import com.example.game.model.DeathCutsceneKind
+import com.example.game.model.DeathCutsceneState
+import com.example.game.model.DoorId
 import com.example.game.model.DoorState
 import com.example.game.model.EnemyAiState
 import com.example.game.model.EnemyEntity
@@ -25,6 +28,7 @@ import com.example.game.model.WorldItem
 import com.example.game.world.ManorMap
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -46,7 +50,8 @@ data class RenderSceneSnapshot(
     val heldItem: ItemId?,
     val timeSec: Float,
     val settings: GameSettings = GameSettings(),
-    val captureCutscene: CaptureCutsceneState? = null
+    val captureCutscene: CaptureCutsceneState? = null,
+    val deathCutscene: DeathCutsceneState? = null
 )
 
 /**
@@ -258,8 +263,19 @@ class ManorGlRenderer(
                 val p = (snap.captureCutscene.timer / snap.captureCutscene.duration).coerceIn(0f, 1f)
                 68f - p * 15f
             }
+            snap.mode == GameScreenMode.DEATH_CUTSCENE && snap.deathCutscene != null -> {
+                val p = (snap.deathCutscene.timer / snap.deathCutscene.duration).coerceIn(0f, 1f)
+                when (snap.deathCutscene.kind) {
+                    DeathCutsceneKind.GIANT_SWALLOW -> 66f - p * 14f
+                    DeathCutsceneKind.COOK_FEAST -> 62f - p * 10f
+                    DeathCutsceneKind.BOMB_EXECUTION -> 64f - p * 8f
+                }
+            }
+            snap.mode == GameScreenMode.INTRO -> {
+                if (snap.intro.timer < 3.4f) 66f else 62f
+            }
             snap.mode == GameScreenMode.LOBBY -> 56f
-            snap.mode == GameScreenMode.TITLE -> 62f
+            snap.mode == GameScreenMode.TITLE || snap.mode == GameScreenMode.FIRST_LAUNCH_SETUP -> 62f
             else -> 68f
         }
         if (abs(targetFov - cachedFov) > 0.2f) {
@@ -287,7 +303,19 @@ class ManorGlRenderer(
 
         var showTitleSky = false
 
-        if (snap.mode == GameScreenMode.TITLE) {
+        if (snap.mode == GameScreenMode.FIRST_LAUNCH_SETUP) {
+            // Subtle atmospheric dark gothic backdrop behind First-Launch Setup (zero spoilers, zero audio!)
+            activeFloor = 1
+            showTitleSky = true
+            val (gx, gz) = ManorMap.tileCenter(11, 3)
+            val fy = ManorMap.floorBaseY(1)
+            camX = gx
+            camZ = gz + 0.5f
+            eyeY = fy + 1.80f
+            lookX = gx
+            lookY = fy + 3.20f
+            lookZ = gz - 8.0f
+        } else if (snap.mode == GameScreenMode.TITLE) {
             // 5-Stop Cinematic Live Palace Camera Tour gliding slowly through REAL palace rooms!
             val segmentDuration = 8.5f
             val totalCycle = segmentDuration * 5f
@@ -372,14 +400,135 @@ class ManorGlRenderer(
             lookY = fy + 1.50f
             lookZ = hz - 2.0f
         } else if (snap.mode == GameScreenMode.INTRO) {
-            activeFloor = 0
-            val p = (snap.intro.timer / 3.8f).coerceIn(0f, 1f)
-            camX = player.x
-            camZ = player.z
-            eyeY = ManorMap.floorBaseY(0) + 0.68f + p * 0.94f
-            lookX = camX + 4.5f
-            lookY = eyeY + (p - 0.5f) * 0.15f
-            lookZ = camZ + sin(p * 3.1f) * 0.6f
+            // 6-Stage PS1 Horror Opening Cutscene on Floor 1:
+            // Car Drive -> Stop & Exit -> Walk to Manor Door (11,5) -> Knock & Wait -> Door Opens & Enter -> Ambush!
+            activeFloor = 1
+            showTitleSky = true
+            val fy = ManorMap.floorBaseY(1)
+            val (doorX, doorZ) = ManorMap.tileCenter(11, 5)
+            val t = snap.intro.timer
+
+            when {
+                t < 3.2f -> {
+                    // Stage 0: Inside delivery car driving along moonlit approach toward manor entrance
+                    val u = (t / 3.2f).coerceIn(0f, 1f)
+                    val eased = 1f - (1f - u) * (1f - u)
+                    val carZ = (doorZ - 10.6f) + eased * 3.8f
+                    val rumble = sin(t * 28f) * 0.012f * (1f - u * 0.7f)
+                    camX = doorX + 0.34f
+                    camZ = carZ + 0.05f
+                    eyeY = fy + 1.30f + rumble
+                    lookX = doorX + sin(t * 0.6f) * 0.25f
+                    lookY = fy + 1.56f
+                    lookZ = doorZ + 1.2f
+                }
+                t < 5.0f -> {
+                    // Stage 1: Car parked — player opens car door & steps out onto moonlit garden path
+                    val u = ((t - 3.2f) / 1.8f).coerceIn(0f, 1f)
+                    val smooth = u * u * (3f - 2f * u)
+                    val carZ = doorZ - 6.8f
+                    camX = doorX + 0.34f + smooth * 0.92f
+                    camZ = carZ + 0.05f + smooth * 1.15f
+                    eyeY = fy + 1.30f + smooth * 0.34f
+                    lookX = doorX + (1f - smooth) * 0.3f
+                    lookY = fy + 1.58f + sin(smooth * 3.14f) * 0.14f
+                    lookZ = doorZ
+                }
+                t < 7.8f -> {
+                    // Stage 2: Walking up the moonlit garden walkway toward the heavy oak manor door
+                    val u = ((t - 5.0f) / 2.8f).coerceIn(0f, 1f)
+                    val startX = doorX + 1.26f
+                    val startZ = doorZ - 5.60f
+                    val endZ = doorZ - 1.32f
+                    val bob = abs(sin(t * 6.4f)) * 0.045f
+                    camX = startX + (doorX - startX) * (u * 1.35f).coerceAtMost(1f)
+                    camZ = startZ + (endZ - startZ) * u
+                    eyeY = fy + 1.64f + bob
+                    lookX = doorX + sin(t * 1.5f) * 0.14f
+                    lookY = fy + 1.68f + sin(u * 3.14f) * 0.22f
+                    lookZ = doorZ + 0.5f
+                }
+                t < 9.8f -> {
+                    // Stage 3: Standing before the manor door — knocking and waiting in silence
+                    val lt = t - 7.8f
+                    val knockNudge = if (lt < 0.7f) sin(lt * 24f) * 0.025f else 0f
+                    val glance = if (lt > 0.8f) sin((lt - 0.8f) * 2.4f) * 0.55f else 0f
+                    camX = doorX
+                    camZ = doorZ - 1.32f
+                    eyeY = fy + 1.64f + knockNudge
+                    lookX = doorX + glance
+                    lookY = fy + 1.56f
+                    lookZ = doorZ + 1.2f
+                }
+                t < 12.0f -> {
+                    // Stage 4: Door creaks open & player cautiously steps inside the dark Grand Main Hall
+                    val u = ((t - 9.8f) / 2.2f).coerceIn(0f, 1f)
+                    val bob = abs(sin(t * 5.2f)) * 0.036f
+                    camX = doorX
+                    camZ = (doorZ - 1.32f) + u * 3.85f
+                    eyeY = fy + 1.64f + bob
+                    lookX = doorX + sin(u * 4.2f) * 0.45f
+                    lookY = fy + 1.58f
+                    lookZ = doorZ + 6.5f
+                }
+                else -> {
+                    // Stage 5: Ambush! Nosferatu & inhabitants lunge from the dark hall -> recoil & blackout!
+                    val u = ((t - 12.0f) / 2.8f).coerceIn(0f, 1f)
+                    val shake = sin(t * 48f) * (0.04f + u * 0.08f)
+                    camX = doorX + shake
+                    camZ = (doorZ + 2.53f) - u * 0.45f
+                    eyeY = fy + 1.62f - u * 0.55f
+                    lookX = doorX + sin(t * 22f) * 0.14f
+                    lookY = fy + 1.72f - u * 0.25f
+                    lookZ = doorZ + 5.2f
+                }
+            }
+        } else if (snap.mode == GameScreenMode.DEATH_CUTSCENE && snap.deathCutscene != null) {
+            val dc = snap.deathCutscene
+            val p = (dc.timer / dc.duration).coerceIn(0f, 1f)
+            when (dc.kind) {
+                DeathCutsceneKind.BOMB_EXECUTION -> {
+                    // Basement Corridor (9, 14): player bound low on stone floor facing ticking bomb & captor!
+                    activeFloor = 0
+                    val fy = ManorMap.floorBaseY(0)
+                    val (bx, bz) = ManorMap.tileCenter(9, 14)
+                    val blastShake = if (dc.timer > 3.45f) sin(dc.timer * 70f) * 0.14f else sin(dc.timer * 10f) * 0.012f
+                    camX = bx + blastShake
+                    camZ = bz + 1.45f
+                    eyeY = fy + 0.56f + if (dc.timer > 3.45f) sin(dc.timer * 55f) * 0.08f else 0f
+                    lookX = bx
+                    lookY = fy + 0.62f + (1f - p) * 0.55f
+                    lookZ = bz - 0.8f
+                }
+                DeathCutsceneKind.GIANT_SWALLOW -> {
+                    // Mine Cavern (5, 4): player hoisted straight up into the towering blind Mine Giant's jaws!
+                    activeFloor = 0
+                    val fy = ManorMap.floorBaseY(0)
+                    val (mx, mz) = ManorMap.tileCenter(5, 4)
+                    val liftU = ((dc.timer - 1.4f) / 2.4f).coerceIn(0f, 1f)
+                    val smoothLift = liftU * liftU * (3f - 2f * liftU)
+                    val shake = sin(dc.timer * 34f) * (0.02f + smoothLift * 0.07f)
+                    camX = mx + shake
+                    camZ = mz + 1.85f - smoothLift * 1.42f
+                    eyeY = fy + 0.72f + smoothLift * 1.56f
+                    lookX = mx + sin(dc.timer * 18f) * 0.05f
+                    lookY = fy + 2.22f
+                    lookZ = mz - 0.25f
+                }
+                DeathCutsceneKind.COOK_FEAST -> {
+                    // Royal Kitchen (3, 11): player bound on chopping table looking up at Fat Cook swinging cleaver!
+                    activeFloor = 2
+                    val fy = ManorMap.floorBaseY(2)
+                    val (kx, kz) = ManorMap.tileCenter(ManorMap.KITCHEN_TABLE_TILE.first, ManorMap.KITCHEN_TABLE_TILE.second)
+                    val strikeShake = if (dc.timer > 2.75f) sin(dc.timer * 58f) * 0.09f else sin(dc.timer * 14f) * 0.012f
+                    camX = kx + 0.12f + strikeShake
+                    camZ = kz + 0.18f
+                    eyeY = fy + 1.02f
+                    lookX = kx + 1.05f
+                    lookY = fy + 1.82f - ((dc.timer - 2.4f) / 1.2f).coerceIn(0f, 1f) * 0.55f
+                    lookZ = kz - 0.15f
+                }
+            }
         } else {
             activeFloor = player.floor
             val groundY = ManorMap.groundElevationAt(player.floor, player.x, player.z)
@@ -482,12 +631,15 @@ class ManorGlRenderer(
             propRenderer.drawMountainExitMechanisms(snap.puzzle)
         }
 
-        // 3. Doors
+        // 3. Doors (animate main entrance door smoothly open during Opening Cutscene!)
         for (door in snap.doors) {
             if (!containsFloor(visibleFloors, visCount, door.floor)) continue
             val (dx, dz) = ManorMap.tileCenter(door.gridX, door.gridZ)
             if (!isVisibleHoriz(dx, dz, maxPropDist, 2.2f)) continue
-            propRenderer.drawDoor(door)
+            val effectiveDoor = if (snap.mode == GameScreenMode.INTRO && door.id == DoorId.GARDEN_SERVICE_DOOR) {
+                door.copy(isMetalBarred = false, isOpen = snap.intro.outerDoorOpen > 0.05f, openProgress = snap.intro.outerDoorOpen)
+            } else door
+            propRenderer.drawDoor(effectiveDoor)
         }
 
         // 4. Interactive Furniture
@@ -523,8 +675,144 @@ class ManorGlRenderer(
             propRenderer.drawProjectile(proj)
         }
 
-        // 8. Characters: Split into Opaque pass first, then batched Contact Shadows (ZERO mid-frame shader switches!)
-        if (snap.mode == GameScreenMode.LOBBY) {
+        // 8. Characters & Cutscene Props (Opaque pass first, then batched Contact Shadows)
+        if (snap.mode == GameScreenMode.INTRO) {
+            val fy = ManorMap.floorBaseY(1)
+            val (doorX, doorZ) = ManorMap.tileCenter(11, 5)
+            val t = snap.intro.timer
+            // Draw PS1 Delivery Car outside manor gate (driving up in 0..3.2s, parked afterwards)
+            val driveU = (t / 3.2f).coerceIn(0f, 1f)
+            val easedDrive = 1f - (1f - driveU) * (1f - driveU)
+            val carZ = (doorZ - 10.6f) + easedDrive * 3.8f
+            val engVib = if (t < 3.25f) sin(t * 36f) * 0.008f else 0f
+            propRenderer.drawDeliveryCar(doorX, fy, carZ, engVib, headlightsOn = t < 5.5f)
+
+            // Ambush inhabitants inside the dark Grand Main Hall (visible once door opens at t >= 9.6s!)
+            if (t >= 9.4f) {
+                val lungeU = ((t - 11.8f) / 2.2f).coerceIn(0f, 1f)
+                val nosf = EnemyEntity(
+                    id = "intro_nosf",
+                    type = EnemyType.NOSFERATU,
+                    floor = 1,
+                    x = doorX,
+                    z = (doorZ + 6.4f) - lungeU * 2.95f,
+                    yaw = PI.toFloat(),
+                    speedPatrol = 2.0f,
+                    speedChase = 3.2f,
+                    sightRange = 0f,
+                    hearingRange = 0f,
+                    catchRadius = 1.0f,
+                    aiState = if (lungeU > 0.05f) EnemyAiState.CHASE else EnemyAiState.PATROL,
+                    animPhase = t * 7.5f
+                )
+                val assist = EnemyEntity(
+                    id = "intro_assist",
+                    type = EnemyType.OLD_ASSISTANT,
+                    floor = 1,
+                    x = doorX - 1.45f + lungeU * 0.45f,
+                    z = (doorZ + 5.8f) - lungeU * 2.20f,
+                    yaw = PI.toFloat() - 0.28f,
+                    speedPatrol = 1.8f,
+                    speedChase = 2.8f,
+                    sightRange = 0f,
+                    hearingRange = 0f,
+                    catchRadius = 1.0f,
+                    aiState = if (lungeU > 0.05f) EnemyAiState.CHASE else EnemyAiState.PATROL,
+                    animPhase = t * 6.5f
+                )
+                val skel = EnemyEntity(
+                    id = "intro_skel",
+                    type = EnemyType.SKELETON_MAIN,
+                    floor = 1,
+                    x = doorX + 1.45f - lungeU * 0.45f,
+                    z = (doorZ + 5.9f) - lungeU * 2.15f,
+                    yaw = PI.toFloat() + 0.28f,
+                    speedPatrol = 1.6f,
+                    speedChase = 2.4f,
+                    sightRange = 0f,
+                    hearingRange = 0f,
+                    catchRadius = 1.0f,
+                    aiState = if (lungeU > 0.05f) EnemyAiState.CHASE else EnemyAiState.PATROL,
+                    animPhase = t * 7.0f
+                )
+                characterRenderer.drawEnemyOpaque(nosf, t)
+                characterRenderer.drawEnemyOpaque(assist, t)
+                characterRenderer.drawEnemyOpaque(skel, t)
+                characterRenderer.drawEnemyShadow(nosf)
+                characterRenderer.drawEnemyShadow(assist)
+                characterRenderer.drawEnemyShadow(skel)
+            }
+        } else if (snap.mode == GameScreenMode.DEATH_CUTSCENE && snap.deathCutscene != null) {
+            val dc = snap.deathCutscene
+            val t = dc.timer
+            when (dc.kind) {
+                DeathCutsceneKind.BOMB_EXECUTION -> {
+                    val fy = ManorMap.floorBaseY(0)
+                    val (bx, bz) = ManorMap.tileCenter(9, 14)
+                    val urgency = (t / 3.55f).coerceIn(0f, 1f)
+                    propRenderer.drawCutsceneBomb(bx, fy, bz + 0.36f, t, urgency)
+                    // Captor steps back ominously into shadow as fuse burns down!
+                    val backOff = (t / 2.6f).coerceIn(0f, 1f)
+                    val captor = EnemyEntity(
+                        id = "death_captor",
+                        type = dc.killerType,
+                        floor = 0,
+                        x = bx + 0.15f,
+                        z = bz - 0.55f - backOff * 1.15f,
+                        yaw = 0f,
+                        speedPatrol = 1.8f,
+                        speedChase = 2.8f,
+                        sightRange = 0f,
+                        hearingRange = 0f,
+                        catchRadius = 1.0f,
+                        aiState = EnemyAiState.INSPECTING,
+                        animPhase = t * 4.5f
+                    )
+                    characterRenderer.drawEnemyOpaque(captor, t)
+                    characterRenderer.drawEnemyShadow(captor)
+                }
+                DeathCutsceneKind.GIANT_SWALLOW -> {
+                    val (mx, mz) = ManorMap.tileCenter(5, 4)
+                    val giant = EnemyEntity(
+                        id = "death_giant",
+                        type = EnemyType.MINE_GIANT,
+                        floor = 0,
+                        x = mx,
+                        z = mz - 0.20f,
+                        yaw = 0f,
+                        speedPatrol = 2.0f,
+                        speedChase = 3.2f,
+                        sightRange = 0f,
+                        hearingRange = 0f,
+                        catchRadius = 1.2f,
+                        aiState = EnemyAiState.CHASE,
+                        animPhase = t * 5.2f
+                    )
+                    characterRenderer.drawEnemyOpaque(giant, t)
+                    characterRenderer.drawEnemyShadow(giant)
+                }
+                DeathCutsceneKind.COOK_FEAST -> {
+                    val (kx, kz) = ManorMap.tileCenter(ManorMap.KITCHEN_TABLE_TILE.first, ManorMap.KITCHEN_TABLE_TILE.second)
+                    val cook = EnemyEntity(
+                        id = "death_cook",
+                        type = EnemyType.FAT_COOK,
+                        floor = 2,
+                        x = kx + 1.15f,
+                        z = kz - 0.08f,
+                        yaw = -PI.toFloat() * 0.5f,
+                        speedPatrol = 1.8f,
+                        speedChase = 2.8f,
+                        sightRange = 0f,
+                        hearingRange = 0f,
+                        catchRadius = 1.0f,
+                        aiState = if (t < 2.3f) EnemyAiState.PASSIVE_WORK else EnemyAiState.CHASE,
+                        animPhase = t * 8.5f
+                    )
+                    characterRenderer.drawEnemyOpaque(cook, t)
+                    characterRenderer.drawEnemyShadow(cook)
+                }
+            }
+        } else if (snap.mode == GameScreenMode.LOBBY) {
             val t = snap.timeSec
             for ((idx, baseEnemy) in lobbyShowcaseBase.withIndex()) {
                 val lookSweep = sin(t * 0.78f + idx * 1.15f) * 0.72f
@@ -537,7 +825,7 @@ class ManorGlRenderer(
             for (baseEnemy in lobbyShowcaseBase) {
                 characterRenderer.drawEnemyShadow(baseEnemy)
             }
-        } else {
+        } else if (snap.mode != GameScreenMode.FIRST_LAUNCH_SETUP) {
             for (enemy in snap.enemies) {
                 if (!containsFloor(visibleFloors, visCount, enemy.floor)) continue
                 if (!isVisibleHoriz(enemy.x, enemy.z, maxPropDist + 6f, 2.6f)) continue

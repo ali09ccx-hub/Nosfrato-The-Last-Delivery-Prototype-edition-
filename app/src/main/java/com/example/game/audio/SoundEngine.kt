@@ -9,14 +9,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
-import kotlin.math.tanh
 import kotlin.random.Random
 
 enum class SoundEffect {
@@ -33,6 +32,10 @@ enum class SoundEffect {
     STEP_WOOD,
     STEP_GRASS,
     STEP_NOSFERATU,
+    STEP_ASSISTANT,
+    STEP_COOK,
+    STEP_SCIENTIST,
+    STEP_SKELETON,
     PICKUP,
     EQUIP_TOOL,
     LOCK_RATTLE,
@@ -69,55 +72,73 @@ enum class SoundEffect {
     COOK_ROAR,
     NOSFERATU_LAUGH,
     NOSFERATU_ROAR,
+    NOSFERATU_SPOT_GROAN,
     ASSISTANT_MUTTER,
     SKELETON_CHATTER,
     TRANQ_SHOOT,
     TRANQ_RELOAD,
     NOSFERATU_DASH,
-    ENEMY_COLLAPSE
+    ENEMY_COLLAPSE,
+    CAR_ENGINE_ARRIVE,
+    CAR_DOOR_SHUT,
+    BOMB_TICK_FUSE,
+    GIANT_SWALLOW,
+    COOK_CLEAVER_STRIKE
 }
 
 /**
- * Procedural Gothic Horror Audio & Dynamic Multi-Track Music Engine.
+ * Click-Free Unified Software-Mixed Procedural Gothic Horror Audio & Dynamic Music Engine.
  *
- * Features:
- * - Zero-asset synthesized SFX with subtle palace hall reverb & pitch jitter
- * - Material-specific item drop/throw impact acoustics (Key jingle, Heavy Metal clank, Wood knock)
- * - Distinct character vocalizations & workstation Foley (Cook cleaver chop, Scientist bubbling/laugh,
- *   Nosferatu hiss/roar/chuckle, Giant subterranean groan/roar, Caretaker mutter, Skeleton jaw chatter)
- * - Real-time streaming Multi-Track Gothic Horror Music Mixer:
- *     * TITLE/LOBBY: Gothic Pipe Organ + mournful D-minor Piano/Harpsichord Arpeggio
- *     * FLOOR 0 (Basement/Mine): Subterranean bowed cello drone + eerie metallic cavern echoes
- *     * FLOOR 1 (Main Manor): Haunting Victorian music-box theme + dark ambient strings
- *     * FLOOR 2 (Kings' Floor): Oppressive cathedral pipe organ + dark low choir pad
- *     * DYNAMIC CHASE MUSIC: Smoothly fades IN when any enemy spots/chases the player
- *       (driving minor ostinato strings, pounding timpani heartbeat, menacing dissonant brass,
- *       plus gothic shriek swell when Nosferatu himself hunts!) and fades OUT once escaped!
+ * Architecture:
+ * - ONE single persistent streaming AudioTrack (22050 Hz, MODE_STREAM, generous 4x DMA buffer)
+ *   mixing both the multi-track dynamic gothic horror music AND up to 12 polyphonic SFX voices.
+ * - Eliminates Android AudioFlinger per-SFX AudioTrack creation/stop/release hardware clicks & pops!
+ * - Uses continuous phase accumulators + linearly interpolated sine wavetable + smooth attack/release
+ *   envelopes + DC blocker + unified soft-clip limiter so ZERO sudden crackling, zipper noise, or
+ *   chord-boundary pops can ever occur.
  */
 class SoundEngine {
     private val sampleRate = 22050
-    private val musicSampleRate = 16000
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val clips = mutableMapOf<SoundEffect, ShortArray>()
-    private val lastPlayedMs = mutableMapOf<SoundEffect, Long>()
-    private val activeSfxCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private val clips = ConcurrentHashMap<SoundEffect, ShortArray>()
+    private val lastPlayedMs = ConcurrentHashMap<SoundEffect, Long>()
+
+    private class SfxVoice {
+        @Volatile var active: Boolean = false
+        var pcm: ShortArray = EMPTY_PCM
+        var pos: Float = 0f
+        var rate: Float = 1f
+        var gain: Float = 0f
+        var startedSeq: Long = 0L
+    }
+
+    private val voiceLock = Any()
+    private val voices = Array(MAX_SFX_VOICES) { SfxVoice() }
+    private var voiceSeq = 0L
 
     companion object {
+        private const val MAX_SFX_VOICES = 12
+        private val EMPTY_PCM = ShortArray(0)
         private const val SIN_TABLE_BITS = 11
         private const val SIN_TABLE_SIZE = 1 shl SIN_TABLE_BITS // 2048
         private const val SIN_TABLE_MASK = SIN_TABLE_SIZE - 1
-        private val SIN_TABLE = FloatArray(SIN_TABLE_SIZE) { i ->
+        private val SIN_TABLE = FloatArray(SIN_TABLE_SIZE + 1) { i ->
             sin(2.0 * PI * i.toDouble() / SIN_TABLE_SIZE.toDouble()).toFloat()
         }
 
+        // Linearly interpolated wavetable sine for phase in [0, 1) — zero quantization crackle!
         private fun fastSin01(phase01: Float): Float {
-            val idx = (phase01 * SIN_TABLE_SIZE).toInt() and SIN_TABLE_MASK
-            return SIN_TABLE[idx]
+            val wrapped = phase01 - kotlin.math.floor(phase01)
+            val scaled = wrapped * SIN_TABLE_SIZE
+            val idx = scaled.toInt() and SIN_TABLE_MASK
+            val frac = scaled - idx
+            val a = SIN_TABLE[idx]
+            return a + (SIN_TABLE[idx + 1] - a) * frac
         }
 
         private fun fastSoftClip(x: Float): Float {
             val ax = if (x < 0f) -x else x
-            return x / (1f + ax * 0.65f)
+            return x / (1f + ax * 0.72f)
         }
     }
 
@@ -125,11 +146,15 @@ class SoundEngine {
     var isMuted: Boolean = false
 
     @Volatile
+    var musicEnabled: Boolean = false
+
+    @Volatile
     var masterVolume: Float = 0.85f
 
     // Dynamic music state (lock-free volatile reads by streaming audio thread)
+    // Starts in FIRST_LAUNCH_SETUP with musicEnabled=false so ZERO music plays before player confirms setup!
     @Volatile
-    private var musicMode: GameScreenMode = GameScreenMode.TITLE
+    private var musicMode: GameScreenMode = GameScreenMode.FIRST_LAUNCH_SETUP
     @Volatile
     private var musicFloor: Int = 1
     @Volatile
@@ -141,15 +166,17 @@ class SoundEngine {
     @Volatile
     private var released: Boolean = false
 
-    private var musicJob: Job? = null
+    private var audioStreamJob: Job? = null
 
     init {
         scope.launch {
             SoundEffect.entries.forEach { effect ->
-                clips[effect] = synthesize(effect)
+                if (!released) {
+                    clips[effect] = synthesize(effect)
+                }
             }
         }
-        startDynamicMusicStream()
+        startUnifiedAudioStream()
     }
 
     fun updateMusicState(
@@ -168,7 +195,7 @@ class SoundEngine {
 
     fun release() {
         released = true
-        musicJob?.cancel()
+        audioStreamJob?.cancel()
         scope.cancel()
     }
 
@@ -181,54 +208,66 @@ class SoundEngine {
         lastPlayedMs[effect] = now
 
         val pcm = clips[effect] ?: return
-        if (activeSfxCount.get() >= 6) return
+        if (pcm.isEmpty()) return
+
         val varyPitch = effect == SoundEffect.STEP_PLAYER || effect == SoundEffect.STEP_WOOD ||
             effect == SoundEffect.STEP_GRASS || effect == SoundEffect.STEP_NOSFERATU ||
+            effect == SoundEffect.STEP_ASSISTANT || effect == SoundEffect.STEP_COOK ||
+            effect == SoundEffect.STEP_SCIENTIST || effect == SoundEffect.STEP_SKELETON ||
             effect == SoundEffect.GIANT_STOMP || effect == SoundEffect.ITEM_LAND ||
             effect == SoundEffect.KEY_DROP || effect == SoundEffect.METAL_DROP ||
             effect == SoundEffect.WOOD_DROP || effect == SoundEffect.COOK_CHOP ||
-            effect == SoundEffect.SKELETON_CHATTER
-        val rateMult = if (varyPitch) 0.93f + Random.nextFloat() * 0.14f else 1.0f
-        scope.launch {
-            if (activeSfxCount.incrementAndGet() <= 6) {
-                try {
-                    playPcmStatic(pcm, vol, rateMult)
-                } finally {
-                    activeSfxCount.decrementAndGet()
+            effect == SoundEffect.SKELETON_CHATTER || effect == SoundEffect.DOOR_CREAK
+        val rateMult = if (varyPitch) 0.94f + Random.nextFloat() * 0.12f else 1.0f
+
+        synchronized(voiceLock) {
+            var chosen: SfxVoice? = null
+            var oldest: SfxVoice = voices[0]
+            for (v in voices) {
+                if (!v.active) {
+                    chosen = v
+                    break
                 }
-            } else {
-                activeSfxCount.decrementAndGet()
+                if (v.startedSeq < oldest.startedSeq) oldest = v
             }
+            val slot = chosen ?: oldest
+            slot.pcm = pcm
+            slot.pos = 0f
+            slot.rate = rateMult
+            slot.gain = vol
+            slot.startedSeq = ++voiceSeq
+            slot.active = true
         }
     }
 
     // =========================================================================
-    // ULTRA-FAST WAVETABLE PROCEDURAL GOTHIC HORROR & DYNAMIC CHASE MUSIC MIXER
-    // Zero per-sample sin/exp/tanh calls -> <1% CPU usage, silky 60 FPS!
+    // SINGLE UNIFIED STREAMING MIXER (PHASE-CONTINUOUS MUSIC + 12 SFX VOICES)
+    // Zero AudioTrack churn, zero phase jumps, zero clipping, zero crackling!
     // =========================================================================
-    private fun startDynamicMusicStream() {
-        musicJob = scope.launch(Dispatchers.IO) {
+    private fun startUnifiedAudioStream() {
+        audioStreamJob = scope.launch(Dispatchers.IO) {
             var track: AudioTrack? = null
             try {
                 val minBuf = AudioTrack.getMinBufferSize(
-                    musicSampleRate,
+                    sampleRate,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT
                 )
                 if (minBuf <= 0) return@launch
-                val chunkSamples = musicSampleRate / 8 // 125ms chunks (2000 samples)
-                val bufferBytes = maxOf(minBuf * 2, chunkSamples * 4)
+                // 46ms mix chunk (1024 samples @ 22050Hz) into generous 4x hardware ring buffer -> ultra-low latency + ZERO underruns!
+                val chunkSamples = 1024
+                val bufferBytes = maxOf(minBuf * 4, chunkSamples * 8)
 
                 track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                             .build()
                     )
                     .setAudioFormat(
                         AudioFormat.Builder()
-                            .setSampleRate(musicSampleRate)
+                            .setSampleRate(sampleRate)
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build()
@@ -244,7 +283,7 @@ class SoundEngine {
                 var chaseMix = 0f
                 var nosfMix = 0f
                 var smoothGain = 0f
-                var titleMix = 1f
+                var titleMix = 0f
                 var f0Mix = 0f
                 var f1Mix = 0f
                 var f2Mix = 0f
@@ -252,6 +291,34 @@ class SoundEngine {
                 var failMix = 0f
                 var lpChaseNoise = 0f
                 var rngState = 19220304
+
+                // Smooth DC-blocker filter state (prevents any sub-audible DC pop)
+                var dcPrevIn = 0f
+                var dcPrevOut = 0f
+
+                // Continuous phase accumulators (0..1) — NEVER jump phase on chord/note changes!
+                val titleChordPh = FloatArray(4)
+                val titleChordCurFreq = floatArrayOf(73.42f, 146.83f, 174.61f, 220.00f)
+                var titleArpPh = 0f
+                var f0Cello1Ph = 0f
+                var f0Cello2Ph = 0f
+                var f0Cello3Ph = 0f
+                var f0ChimePh = 0f
+                var f1Pad1Ph = 0f
+                var f1Pad2Ph = 0f
+                var f1Pad3Ph = 0f
+                var mbPh = 0f
+                var mbHarmPh = 0f
+                val kingsChordPh = FloatArray(4)
+                val kingsChordCurFreq = floatArrayOf(65.41f, 130.81f, 155.56f, 196.00f)
+                val endPh = FloatArray(4)
+                val failPh = FloatArray(3)
+                var chaseStrPh = 0f
+                var kick1Ph = 0f
+                var kick2Ph = 0f
+                var brassPh = 0f
+                var nosfPh1 = 0f
+                var nosfPh2 = 0f
 
                 val titleChords = arrayOf(
                     floatArrayOf(73.42f, 146.83f, 174.61f, 220.00f),
@@ -280,45 +347,76 @@ class SoundEngine {
                     138.59f, 146.83f, 233.08f, 207.65f
                 )
 
-                val invSr = 1f / musicSampleRate
-                val blockSize = 32 // Update control-rate envelopes every 2ms (32x less CPU!)
+                val invSr = 1f / sampleRate
+                val blockSize = 32
                 val blockDt = blockSize * invSr
+                val invBlock = 1f / blockSize
+                val invShortMax = 1f / Short.MAX_VALUE
+
+                // Previous-block envelopes for silky per-sample linear interpolation (zero zipper noise!)
+                var prevTitlePianoEnv = 0f
+                var prevF0ChimeEnv = 0f
+                var prevMbEnv = 0f
+                var prevBowEnv = 0f
+                var prevKick1Env = 0f
+                var prevKick2Env = 0f
+                var prevBrassEnv = 0f
+                var prevPercEnv = 0f
+                var prevSmoothGain = 0f
+
+                // Reusable snapshot of active SFX voices for current chunk (zero allocation!)
+                val activeVoices = arrayOfNulls<SfxVoice>(MAX_SFX_VOICES)
 
                 while (isActive && !released) {
                     val mutedNow = isMuted || masterVolume <= 0.01f
-                    if (mutedNow) {
-                        delay(140L)
-                        continue
-                    }
-
                     val mode = musicMode
                     val fl = musicFloor
-                    val chasing = musicChasing && mode == GameScreenMode.PLAYING
+                    val musicAllowed = !mutedNow && musicEnabled && mode != GameScreenMode.FIRST_LAUNCH_SETUP
+                    val chasing = musicAllowed && musicChasing && mode == GameScreenMode.PLAYING
                     val nosfChase = musicNosferatuChasing && chasing
                     val danger = if (mode == GameScreenMode.PLAYING) musicDanger else 0f
-                    val targetGain = when (mode) {
+                    val targetGain = if (!musicAllowed) 0f else when (mode) {
                         GameScreenMode.PAUSED -> masterVolume * 0.14f
                         GameScreenMode.LOADING -> masterVolume * 0.18f
+                        GameScreenMode.INTRO -> masterVolume * 0.22f
+                        GameScreenMode.DEATH_CUTSCENE -> masterVolume * 0.28f
                         else -> masterVolume * 0.34f
                     }
 
-                    val wantTitle = if (mode == GameScreenMode.TITLE || mode == GameScreenMode.LOBBY || mode == GameScreenMode.INTRO) 1f else 0f
-                    val wantPlay = if (mode == GameScreenMode.PLAYING || mode == GameScreenMode.PAUSED || mode == GameScreenMode.DAY_TRANSITION) 1f else 0f
+                    val wantTitle = if (musicAllowed && (mode == GameScreenMode.TITLE || mode == GameScreenMode.LOBBY || mode == GameScreenMode.INTRO)) 1f else 0f
+                    val wantPlay = if (musicAllowed && (mode == GameScreenMode.PLAYING || mode == GameScreenMode.PAUSED || mode == GameScreenMode.DAY_TRANSITION)) 1f else 0f
                     val wantF0 = if (wantPlay > 0.5f && fl == 0) 1f else 0f
                     val wantF1 = if (wantPlay > 0.5f && fl == 1) 1f else 0f
                     val wantF2 = if (wantPlay > 0.5f && fl == 2) 1f else 0f
-                    val wantEnd = if (mode == GameScreenMode.ESCAPED) 1f else 0f
-                    val wantFail = if (mode == GameScreenMode.GAME_OVER || mode == GameScreenMode.CAPTURED) 1f else 0f
+                    val wantEnd = if (musicAllowed && mode == GameScreenMode.ESCAPED) 1f else 0f
+                    val wantFail = if (musicAllowed && (mode == GameScreenMode.GAME_OVER || mode == GameScreenMode.CAPTURED || mode == GameScreenMode.DEATH_CUTSCENE)) 1f else 0f
                     val wantChase = if (chasing) 1f else 0f
                     val wantNosf = if (nosfChase) 1f else 0f
+
+                    var activeVoiceCount = 0
+                    synchronized(voiceLock) {
+                        for (v in voices) {
+                            if (v.active) {
+                                activeVoices[activeVoiceCount++] = v
+                            }
+                        }
+                    }
+
+                    // If both music and SFX are silent, still feed clean zero PCM so AudioTrack never starves/pops!
+                    if ((!musicAllowed && smoothGain < 0.0005f) && (mutedNow || activeVoiceCount == 0)) {
+                        pcm.fill(0)
+                        sampleIndex += chunkSamples
+                        val written = track.write(pcm, 0, chunkSamples)
+                        if (written < 0) break
+                        continue
+                    }
 
                     var idx = 0
                     while (idx < chunkSamples) {
                         val end = minOf(idx + blockSize, chunkSamples)
-                        val tBlock = (sampleIndex + idx).toDouble() / musicSampleRate.toDouble()
+                        val tBlock = (sampleIndex + idx).toDouble() / sampleRate.toDouble()
                         val tfB = tBlock.toFloat()
 
-                        // Control-rate crossfade envelopes (every 2ms)
                         chaseMix += (wantChase - chaseMix) * (if (wantChase > chaseMix) 2.25f else 0.38f) * blockDt
                         nosfMix += (wantNosf - nosfMix) * (if (wantNosf > nosfMix) 1.8f else 0.45f) * blockDt
                         titleMix += (wantTitle - titleMix) * 1.4f * blockDt
@@ -327,128 +425,225 @@ class SoundEngine {
                         f2Mix += (wantF2 - f2Mix) * 1.1f * blockDt
                         endMix += (wantEnd - endMix) * 1.2f * blockDt
                         failMix += (wantFail - failMix) * 1.8f * blockDt
-                        smoothGain += (targetGain - smoothGain) * 3.5f * blockDt
+                        prevSmoothGain = smoothGain
+                        smoothGain += (targetGain - smoothGain) * 4.5f * blockDt
 
-                        // Precompute block-level chord & envelope scalars
+                        // Smooth portamento glide on chord tones (ZERO pitch-jump click at chord boundaries!)
                         val titleChord = titleChords[((tBlock / 4.0).toInt()) % titleChords.size]
+                        for (k in 0..3) {
+                            titleChordCurFreq[k] += (titleChord[k] - titleChordCurFreq[k]) * (blockDt * 18f).coerceAtMost(1f)
+                        }
                         val titleChordEnv = 0.72f + 0.28f * fastSin01(((tBlock % 4.0) / 8.0).toFloat())
                         val titleArpFreq = titleArp[((tBlock / 0.50).toInt()) % titleArp.size]
                         val titleArpT = (tBlock % 0.50).toFloat()
-                        val titlePianoEnv = exp(-titleArpT * 4.2f) * (titleArpT / 0.015f).coerceIn(0f, 1f)
+                        val titlePianoEnv = exp(-titleArpT * 4.4f) * (titleArpT / 0.020f).coerceIn(0f, 1f) * ((0.50f - titleArpT) / 0.020f).coerceIn(0f, 1f)
 
                         val f0Breath = 0.65f + 0.35f * fastSin01(0.14f * tfB)
                         val f0ChimeT = (tBlock % 5.5).toFloat()
                         val f0ChimeFreq = if (((tBlock / 5.5).toInt() and 1) == 0) 293.66f else 311.13f
-                        val f0ChimeEnv = exp(-f0ChimeT * 1.4f) * 0.12f
+                        val f0ChimeEnv = exp(-f0ChimeT * 1.4f) * (f0ChimeT / 0.030f).coerceIn(0f, 1f) * ((5.5f - f0ChimeT) / 0.040f).coerceIn(0f, 1f) * 0.12f
 
                         val f1Breath = 0.72f + 0.28f * fastSin01(0.18f * tfB)
                         val mbFreq = manorBox[((tBlock / 0.68).toInt()) % manorBox.size]
                         val mbLocal = (tBlock % 0.68).toFloat()
-                        val mbEnv = if (mbFreq > 1f) exp(-mbLocal * 4.8f) * (mbLocal / 0.008f).coerceIn(0f, 1f) else 0f
+                        val mbEnv = if (mbFreq > 1f) {
+                            exp(-mbLocal * 4.8f) * (mbLocal / 0.015f).coerceIn(0f, 1f) * ((0.68f - mbLocal) / 0.020f).coerceIn(0f, 1f)
+                        } else 0f
 
                         val kingsChord = kingsChords[((tBlock / 4.8).toInt()) % kingsChords.size]
+                        for (k in 0..3) {
+                            kingsChordCurFreq[k] += (kingsChord[k] - kingsChordCurFreq[k]) * (blockDt * 14f).coerceAtMost(1f)
+                        }
                         val kingsSwell = 0.68f + 0.32f * fastSin01(((tBlock % 4.8) / 9.6).toFloat())
 
                         val stepDur = 0.10135f
                         val oFreq = chaseOstinato[((tBlock / stepDur).toInt()) % chaseOstinato.size]
                         val stepT = (tBlock % stepDur).toFloat()
-                        val bowEnv = exp(-stepT * 18f) * (stepT / 0.008f).coerceIn(0f, 1f)
-                        val beatT = (tBlock % (stepDur * 4f)).toFloat()
+                        val bowEnv = exp(-stepT * 18f) * (stepT / 0.012f).coerceIn(0f, 1f) * ((stepDur - stepT) / 0.010f).coerceIn(0f, 1f)
+                        val beatDur = stepDur * 4f
+                        val beatT = (tBlock % beatDur).toFloat()
                         val kick1Freq = (72f - beatT * 110f).coerceAtLeast(36f)
-                        val kick1Env = exp(-beatT * 14f) * 0.62f
-                        val offT = ((tBlock + stepDur * 1.5) % (stepDur * 4f)).toFloat()
+                        val kick1Env = exp(-beatT * 14f) * (beatT / 0.008f).coerceIn(0f, 1f) * 0.60f
+                        val offT = ((tBlock + stepDur * 1.5) % beatDur).toFloat()
                         val kick2Freq = (58f - offT * 80f).coerceAtLeast(34f)
-                        val kick2Env = exp(-offT * 18f) * 0.32f
-                        val barT = (tBlock % (stepDur * 8f)).toFloat()
-                        val brassEnv = exp(-barT * 3.4f) * (barT / 0.025f).coerceIn(0f, 1f)
-                        val brassFreq = if (((tBlock / (stepDur * 8f)).toInt() and 1) == 0) 73.42f else 77.78f
-                        val percEnv = exp(-stepT * 26f) * 0.18f
+                        val kick2Env = exp(-offT * 18f) * (offT / 0.008f).coerceIn(0f, 1f) * 0.30f
+                        val barDur = stepDur * 8f
+                        val barT = (tBlock % barDur).toFloat()
+                        val brassEnv = exp(-barT * 3.4f) * (barT / 0.030f).coerceIn(0f, 1f) * ((barDur - barT) / 0.025f).coerceIn(0f, 1f)
+                        val brassFreq = if (((tBlock / barDur).toInt() and 1) == 0) 73.42f else 77.78f
+                        val percEnv = exp(-stepT * 26f) * (stepT / 0.006f).coerceIn(0f, 1f) * 0.17f
                         val nosfTrem = (0.65f + 0.35f * fastSin01(12f * tfB)) * nosfMix
 
                         val ambientDuck = 1f - chaseMix * 0.78f
 
+                        val dTitlePiano = (titlePianoEnv - prevTitlePianoEnv) * invBlock
+                        val dF0Chime = (f0ChimeEnv - prevF0ChimeEnv) * invBlock
+                        val dMb = (mbEnv - prevMbEnv) * invBlock
+                        val dBow = (bowEnv - prevBowEnv) * invBlock
+                        val dKick1 = (kick1Env - prevKick1Env) * invBlock
+                        val dKick2 = (kick2Env - prevKick2Env) * invBlock
+                        val dBrass = (brassEnv - prevBrassEnv) * invBlock
+                        val dPerc = (percEnv - prevPercEnv) * invBlock
+                        val dGain = (smoothGain - prevSmoothGain) * invBlock
+
+                        var sTitlePiano = prevTitlePianoEnv
+                        var sF0Chime = prevF0ChimeEnv
+                        var sMb = prevMbEnv
+                        var sBow = prevBowEnv
+                        var sKick1 = prevKick1Env
+                        var sKick2 = prevKick2Env
+                        var sBrass = prevBrassEnv
+                        var sPerc = prevPercEnv
+                        var sGain = prevSmoothGain
+
                         for (i in idx until end) {
-                            val tf = (sampleIndex + i).toFloat() * invSr
+                            sTitlePiano += dTitlePiano
+                            sF0Chime += dF0Chime
+                            sMb += dMb
+                            sBow += dBow
+                            sKick1 += dKick1
+                            sKick2 += dKick2
+                            sBrass += dBrass
+                            sPerc += dPerc
+                            sGain += dGain
+
                             var ambientSample = 0f
 
-                            if (titleMix > 0.005f) {
+                            if (titleMix > 0.004f) {
                                 var organ = 0f
                                 for (k in 0..3) {
-                                    val n = titleChord[k]
-                                    val p = n * tf
+                                    var p = titleChordPh[k] + titleChordCurFreq[k] * invSr
+                                    if (p >= 1f) p -= 1f
+                                    titleChordPh[k] = p
                                     organ += fastSin01(p) * 0.20f + fastSin01(p * 2f) * 0.08f
                                 }
-                                val pp = titleArpFreq * tf
-                                val piano = (fastSin01(pp) * 0.30f + fastSin01(pp * 2f) * 0.11f) * titlePianoEnv
+                                titleArpPh += titleArpFreq * invSr
+                                if (titleArpPh >= 1f) titleArpPh -= 1f
+                                val piano = (fastSin01(titleArpPh) * 0.30f + fastSin01(titleArpPh * 2f) * 0.11f) * sTitlePiano
                                 ambientSample += (organ * titleChordEnv + piano * 0.85f) * titleMix
                             }
 
-                            if (f0Mix > 0.005f) {
-                                val cello = (fastSin01(55.0f * tf) * 0.36f +
-                                    fastSin01(58.27f * tf) * (0.14f + danger * 0.18f) +
-                                    fastSin01(110.0f * tf) * 0.14f) * f0Breath
-                                val chime = fastSin01(f0ChimeFreq * tf) * f0ChimeEnv
+                            if (f0Mix > 0.004f) {
+                                f0Cello1Ph += 55.0f * invSr; if (f0Cello1Ph >= 1f) f0Cello1Ph -= 1f
+                                f0Cello2Ph += 58.27f * invSr; if (f0Cello2Ph >= 1f) f0Cello2Ph -= 1f
+                                f0Cello3Ph += 110.0f * invSr; if (f0Cello3Ph >= 1f) f0Cello3Ph -= 1f
+                                f0ChimePh += f0ChimeFreq * invSr; if (f0ChimePh >= 1f) f0ChimePh -= 1f
+                                val cello = (fastSin01(f0Cello1Ph) * 0.36f +
+                                    fastSin01(f0Cello2Ph) * (0.14f + danger * 0.18f) +
+                                    fastSin01(f0Cello3Ph) * 0.14f) * f0Breath
+                                val chime = fastSin01(f0ChimePh) * sF0Chime
                                 ambientSample += (cello + chime) * f0Mix
                             }
 
-                            if (f1Mix > 0.005f) {
-                                val pad = (fastSin01(73.42f * tf) * 0.24f +
-                                    fastSin01(110.0f * tf) * 0.16f +
-                                    fastSin01(146.83f * tf) * 0.10f) * f1Breath
-                                val mb = if (mbEnv > 0.002f) {
-                                    (fastSin01(mbFreq * tf) * 0.17f + fastSin01(mbFreq * 2.01f * tf) * 0.06f) * mbEnv
+                            if (f1Mix > 0.004f) {
+                                f1Pad1Ph += 73.42f * invSr; if (f1Pad1Ph >= 1f) f1Pad1Ph -= 1f
+                                f1Pad2Ph += 110.0f * invSr; if (f1Pad2Ph >= 1f) f1Pad2Ph -= 1f
+                                f1Pad3Ph += 146.83f * invSr; if (f1Pad3Ph >= 1f) f1Pad3Ph -= 1f
+                                val pad = (fastSin01(f1Pad1Ph) * 0.24f +
+                                    fastSin01(f1Pad2Ph) * 0.16f +
+                                    fastSin01(f1Pad3Ph) * 0.10f) * f1Breath
+                                val mb = if (sMb > 0.001f && mbFreq > 1f) {
+                                    mbPh += mbFreq * invSr; if (mbPh >= 1f) mbPh -= 1f
+                                    mbHarmPh += (mbFreq * 2.01f) * invSr; if (mbHarmPh >= 1f) mbHarmPh -= 1f
+                                    (fastSin01(mbPh) * 0.17f + fastSin01(mbHarmPh) * 0.06f) * sMb
                                 } else 0f
                                 ambientSample += (pad + mb) * f1Mix
                             }
 
-                            if (f2Mix > 0.005f) {
+                            if (f2Mix > 0.004f) {
                                 var cathedral = 0f
                                 for (k in 0..3) {
-                                    val p = kingsChord[k] * tf
+                                    var p = kingsChordPh[k] + kingsChordCurFreq[k] * invSr
+                                    if (p >= 1f) p -= 1f
+                                    kingsChordPh[k] = p
                                     cathedral += fastSin01(p) * 0.17f + fastSin01(p * 1.5f) * 0.05f
                                 }
                                 ambientSample += cathedral * kingsSwell * f2Mix
                             }
 
-                            if (endMix > 0.005f) {
-                                val victory = (fastSin01(146.83f * tf) * 0.26f +
-                                    fastSin01(185.00f * tf) * 0.22f +
-                                    fastSin01(220.00f * tf) * 0.20f +
-                                    fastSin01(293.66f * tf) * 0.16f)
+                            if (endMix > 0.004f) {
+                                endPh[0] += 146.83f * invSr; if (endPh[0] >= 1f) endPh[0] -= 1f
+                                endPh[1] += 185.00f * invSr; if (endPh[1] >= 1f) endPh[1] -= 1f
+                                endPh[2] += 220.00f * invSr; if (endPh[2] >= 1f) endPh[2] -= 1f
+                                endPh[3] += 293.66f * invSr; if (endPh[3] >= 1f) endPh[3] -= 1f
+                                val victory = fastSin01(endPh[0]) * 0.26f +
+                                    fastSin01(endPh[1]) * 0.22f +
+                                    fastSin01(endPh[2]) * 0.20f +
+                                    fastSin01(endPh[3]) * 0.16f
                                 ambientSample += victory * endMix
                             }
 
-                            if (failMix > 0.005f) {
-                                val funeral = fastSin01(48.99f * tf) * 0.42f +
-                                    fastSin01(51.91f * tf) * 0.24f +
-                                    fastSin01(73.42f * tf) * 0.18f
+                            if (failMix > 0.004f) {
+                                failPh[0] += 48.99f * invSr; if (failPh[0] >= 1f) failPh[0] -= 1f
+                                failPh[1] += 51.91f * invSr; if (failPh[1] >= 1f) failPh[1] -= 1f
+                                failPh[2] += 73.42f * invSr; if (failPh[2] >= 1f) failPh[2] -= 1f
+                                val funeral = fastSin01(failPh[0]) * 0.42f +
+                                    fastSin01(failPh[1]) * 0.24f +
+                                    fastSin01(failPh[2]) * 0.18f
                                 ambientSample += funeral * failMix
                             }
 
                             var chaseSample = 0f
                             if (chaseMix > 0.004f) {
-                                val op = oFreq * tf
-                                val strings = (fastSin01(op) * 0.42f + fastSin01(op * 2f) * 0.26f + fastSin01(op * 3f) * 0.14f) * bowEnv
-                                val localBeat = beatT + (i - idx) * invSr
-                                val localOff = offT + (i - idx) * invSr
-                                val kick1 = fastSin01(kick1Freq * localBeat) * kick1Env
-                                val kick2 = fastSin01(kick2Freq * localOff) * kick2Env
-                                val bp = brassFreq * tf
-                                val brass = (fastSin01(bp) * 0.34f + fastSin01(bp * 2f) * 0.20f) * brassEnv
+                                chaseStrPh += oFreq * invSr; if (chaseStrPh >= 1f) chaseStrPh -= 1f
+                                kick1Ph += kick1Freq * invSr; if (kick1Ph >= 1f) kick1Ph -= 1f
+                                kick2Ph += kick2Freq * invSr; if (kick2Ph >= 1f) kick2Ph -= 1f
+                                brassPh += brassFreq * invSr; if (brassPh >= 1f) brassPh -= 1f
+
+                                val strings = (fastSin01(chaseStrPh) * 0.42f + fastSin01(chaseStrPh * 2f) * 0.26f + fastSin01(chaseStrPh * 3f) * 0.14f) * sBow
+                                val kick1 = fastSin01(kick1Ph) * sKick1
+                                val kick2 = fastSin01(kick2Ph) * sKick2
+                                val brass = (fastSin01(brassPh) * 0.34f + fastSin01(brassPh * 2f) * 0.20f) * sBrass
                                 rngState = rngState * 1664525 + 1013904223
                                 val rawN = ((rngState ushr 16) and 0xFFFF) * (1f / 32768f) - 1f
                                 lpChaseNoise = lpChaseNoise * 0.78f + rawN * 0.22f
-                                val perc = lpChaseNoise * percEnv
+                                val perc = lpChaseNoise * sPerc
                                 val nosfShriek = if (nosfMix > 0.01f) {
-                                    (fastSin01(587.33f * tf) * 0.12f + fastSin01(622.25f * tf) * 0.14f) * nosfTrem
+                                    nosfPh1 += 587.33f * invSr; if (nosfPh1 >= 1f) nosfPh1 -= 1f
+                                    nosfPh2 += 622.25f * invSr; if (nosfPh2 >= 1f) nosfPh2 -= 1f
+                                    (fastSin01(nosfPh1) * 0.12f + fastSin01(nosfPh2) * 0.14f) * nosfTrem
                                 } else 0f
                                 chaseSample = (strings + kick1 + kick2 + brass + perc + nosfShriek) * chaseMix
                             }
 
-                            val combined = (ambientSample * ambientDuck + chaseSample * 1.18f) * smoothGain
-                            val softLimited = fastSoftClip(combined).coerceIn(-0.96f, 0.96f)
+                            // Mix polyphonic SFX voices with linear pitch interpolation (ZERO AudioTrack pops!)
+                            var sfxSum = 0f
+                            if (activeVoiceCount > 0 && !mutedNow) {
+                                for (vIdx in 0 until activeVoiceCount) {
+                                    val v = activeVoices[vIdx] ?: continue
+                                    if (!v.active) continue
+                                    val arr = v.pcm
+                                    val p = v.pos
+                                    val pi = p.toInt()
+                                    if (pi >= arr.size - 1) {
+                                        v.active = false
+                                    } else {
+                                        val frac = p - pi
+                                        val a = arr[pi].toFloat()
+                                        val b = arr[pi + 1].toFloat()
+                                        sfxSum += (a + (b - a) * frac) * invShortMax * v.gain
+                                        v.pos = p + v.rate
+                                    }
+                                }
+                            }
+
+                            val rawMix = (ambientSample * ambientDuck + chaseSample * 1.15f) * sGain + sfxSum * 0.88f
+                            // Subtle DC-blocking high-pass filter (~14Hz) eliminates any DC offset click
+                            val dcBlocked = rawMix - dcPrevIn + 0.996f * dcPrevOut
+                            dcPrevIn = rawMix
+                            dcPrevOut = dcBlocked
+                            val softLimited = fastSoftClip(dcBlocked).coerceIn(-0.96f, 0.96f)
                             pcm[i] = (softLimited * Short.MAX_VALUE).toInt().toShort()
                         }
+
+                        prevTitlePianoEnv = titlePianoEnv
+                        prevF0ChimeEnv = f0ChimeEnv
+                        prevMbEnv = mbEnv
+                        prevBowEnv = bowEnv
+                        prevKick1Env = kick1Env
+                        prevKick2Env = kick2Env
+                        prevBrassEnv = brassEnv
+                        prevPercEnv = percEnv
                         idx = end
                     }
                     sampleIndex += chunkSamples
@@ -467,109 +662,99 @@ class SoundEngine {
         }
     }
 
-    private fun playPcmStatic(pcm: ShortArray, volume: Float, rateMultiplier: Float = 1.0f) {
-        var track: AudioTrack? = null
-        try {
-            val byteSize = pcm.size * 2
-            track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setSampleRate(sampleRate)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setBufferSizeInBytes(byteSize)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .build()
-
-            track.write(pcm, 0, pcm.size)
-            if (rateMultiplier != 1.0f) {
-                track.playbackRate = (sampleRate * rateMultiplier).toInt().coerceIn(sampleRate / 2, sampleRate * 2)
-            }
-            track.setVolume(volume)
-            track.play()
-            val durationMs = ((pcm.size * 1000L / sampleRate) / rateMultiplier).toLong() + 45L
-            Thread.sleep(durationMs)
-        } catch (_: Throwable) {
-            // Safe fallback on headless test/device audio constraints
-        } finally {
-            try {
-                track?.stop()
-                track?.release()
-            } catch (_: Throwable) {
-            }
+    /** Lightweight 2-pole resonant bandpass filter (Chamberlin SVF) for acoustic wood/iron/vocal formants. */
+    private class BandpassFilter(private val sr: Float) {
+        private var low = 0f
+        private var band = 0f
+        fun process(input: Float, freqHz: Float, q: Float): Float {
+            val f = (2f * sin(PI.toFloat() * (freqHz / sr).coerceIn(0.002f, 0.42f)))
+            val damp = (1f / q.coerceAtLeast(0.6f)).coerceIn(0.08f, 1.8f)
+            val high = input - low - damp * band
+            band += f * high
+            low += f * band
+            return band
         }
     }
 
-    private fun synthesize(effect: SoundEffect): ShortArray {
+    internal fun synthesize(effect: SoundEffect): ShortArray {
         val rng = Random(effect.ordinal * 313 + 7)
         val durationSec = when (effect) {
-            SoundEffect.STEP_PLAYER, SoundEffect.STEP_WOOD -> 0.16f
-            SoundEffect.STEP_GRASS -> 0.19f
-            SoundEffect.STEP_NOSFERATU -> 0.30f
-            SoundEffect.KNOCK_DOOR -> 0.48f
-            SoundEffect.DOOR_CREAK -> 0.96f
-            SoundEffect.DOOR_SLAM -> 0.62f
-            SoundEffect.DRAWER_OPEN -> 0.48f
-            SoundEffect.CHEST_OPEN -> 0.72f
+            SoundEffect.STEP_PLAYER, SoundEffect.STEP_WOOD -> 0.17f
+            SoundEffect.STEP_GRASS -> 0.21f
+            SoundEffect.STEP_NOSFERATU -> 0.34f
+            SoundEffect.STEP_ASSISTANT -> 0.26f
+            SoundEffect.STEP_COOK -> 0.30f
+            SoundEffect.STEP_SCIENTIST -> 0.19f
+            SoundEffect.STEP_SKELETON -> 0.22f
+            SoundEffect.KNOCK_DOOR -> 0.64f
+            SoundEffect.DOOR_CREAK -> 1.12f
+            SoundEffect.DOOR_SLAM -> 0.68f
+            SoundEffect.DRAWER_OPEN -> 0.56f
+            SoundEffect.CHEST_OPEN -> 0.78f
             SoundEffect.GRAMOPHONE_PLAY -> 2.30f
             SoundEffect.TRAIN_ESCAPE -> 2.15f
             SoundEffect.SHOVE_RESIST -> 0.40f
             SoundEffect.HEARTBEAT -> 0.68f
-            SoundEffect.PICKUP -> 0.30f
-            SoundEffect.EQUIP_TOOL -> 0.16f
-            SoundEffect.LOCK_RATTLE -> 0.28f
+            SoundEffect.PICKUP -> 0.26f
+            SoundEffect.EQUIP_TOOL -> 0.18f
+            SoundEffect.LOCK_RATTLE -> 0.34f
             SoundEffect.SPARK_FUSE -> 0.48f
-            SoundEffect.WIRE_CUT -> 0.24f
-            SoundEffect.LEVER_CLUNK -> 0.42f
+            SoundEffect.WIRE_CUT -> 0.26f
+            SoundEffect.LEVER_CLUNK -> 0.44f
             SoundEffect.SKELETON_RATTLE -> 0.52f
             SoundEffect.BAT_SCREECH -> 0.54f
             SoundEffect.CHASE_STING -> 1.40f
-            SoundEffect.NOSFERATU_HISS -> 0.92f
-            SoundEffect.SERVANT_ALERT -> 0.72f
+            SoundEffect.NOSFERATU_HISS -> 0.96f
+            SoundEffect.SERVANT_ALERT -> 0.76f
             SoundEffect.JUMPSCARE -> 1.15f
             SoundEffect.CAPTURE_GRAB -> 0.85f
             SoundEffect.WIND_GUST -> 3.00f
-            SoundEffect.PEBBLE_TOSS -> 0.24f
+            SoundEffect.PEBBLE_TOSS -> 0.26f
             SoundEffect.ESCAPE_CHIME -> 1.45f
-            SoundEffect.FLOOR_CREAK -> 0.72f
+            SoundEffect.FLOOR_CREAK -> 0.74f
             SoundEffect.GLASS_CRUNCH -> 0.48f
-            SoundEffect.ITEM_LAND -> 0.36f
-            SoundEffect.KEY_DROP -> 0.44f
-            SoundEffect.METAL_DROP -> 0.48f
-            SoundEffect.WOOD_DROP -> 0.32f
-            SoundEffect.SAFE_UNLOCK -> 0.85f
+            SoundEffect.ITEM_LAND -> 0.42f
+            SoundEffect.KEY_DROP -> 0.52f
+            SoundEffect.METAL_DROP -> 0.54f
+            SoundEffect.WOOD_DROP -> 0.38f
+            SoundEffect.SAFE_UNLOCK -> 0.88f
             SoundEffect.MINECART_ROLL -> 1.10f
-            SoundEffect.BLAST_EXPLOSION -> 1.65f
+            SoundEffect.BLAST_EXPLOSION -> 1.85f
             SoundEffect.SCIENTIST_SHRIEK -> 0.88f
             SoundEffect.SCIENTIST_LAUGH -> 1.05f
             SoundEffect.SCIENTIST_BUBBLE -> 0.88f
-            SoundEffect.GIANT_STOMP -> 0.34f
-            SoundEffect.GIANT_GROAN -> 1.15f
-            SoundEffect.GIANT_ROAR -> 1.25f
-            SoundEffect.COOK_GRUNT -> 0.62f
-            SoundEffect.COOK_CHOP -> 0.26f
-            SoundEffect.COOK_ROAR -> 0.96f
-            SoundEffect.NOSFERATU_LAUGH -> 1.18f
-            SoundEffect.NOSFERATU_ROAR -> 1.10f
-            SoundEffect.ASSISTANT_MUTTER -> 0.90f
+            SoundEffect.GIANT_STOMP -> 0.38f
+            SoundEffect.GIANT_GROAN -> 1.18f
+            SoundEffect.GIANT_ROAR -> 1.28f
+            SoundEffect.COOK_GRUNT -> 0.66f
+            SoundEffect.COOK_CHOP -> 0.28f
+            SoundEffect.COOK_ROAR -> 0.98f
+            SoundEffect.NOSFERATU_LAUGH -> 1.22f
+            SoundEffect.NOSFERATU_ROAR -> 1.14f
+            SoundEffect.NOSFERATU_SPOT_GROAN -> 1.72f
+            SoundEffect.ASSISTANT_MUTTER -> 0.92f
             SoundEffect.SKELETON_CHATTER -> 0.64f
             SoundEffect.TRANQ_SHOOT -> 0.34f
-            SoundEffect.TRANQ_RELOAD -> 0.44f
-            SoundEffect.NOSFERATU_DASH -> 0.46f
-            SoundEffect.ENEMY_COLLAPSE -> 0.62f
+            SoundEffect.TRANQ_RELOAD -> 0.46f
+            SoundEffect.NOSFERATU_DASH -> 0.48f
+            SoundEffect.ENEMY_COLLAPSE -> 0.64f
+            SoundEffect.CAR_ENGINE_ARRIVE -> 2.75f
+            SoundEffect.CAR_DOOR_SHUT -> 0.58f
+            SoundEffect.BOMB_TICK_FUSE -> 1.45f
+            SoundEffect.GIANT_SWALLOW -> 1.38f
+            SoundEffect.COOK_CLEAVER_STRIKE -> 0.74f
         }
         val count = (sampleRate * durationSec).toInt()
         val dry = FloatArray(count)
         var lpWarm = 0f
         var lpSoft = 0f
+        var lpSub = 0f
+        var contPhase = 0f
+        var contPhase2 = 0f
+        val bp1 = BandpassFilter(sampleRate.toFloat())
+        val bp2 = BandpassFilter(sampleRate.toFloat())
+        val bp3 = BandpassFilter(sampleRate.toFloat())
+        val twoPi = 2f * PI.toFloat()
 
         for (i in 0 until count) {
             val t = i.toFloat() / sampleRate
@@ -577,67 +762,147 @@ class SoundEngine {
             val noise = rng.nextFloat() * 2f - 1f
             lpWarm = lpWarm * 0.86f + noise * 0.14f
             lpSoft = lpSoft * 0.92f + lpWarm * 0.08f
+            lpSub = lpSub * 0.965f + lpSoft * 0.035f
 
             dry[i] = when (effect) {
                 SoundEffect.STEP_PLAYER -> {
-                    val heelAtk = (t / 0.012f).coerceIn(0f, 1f)
-                    val heelThud = sin(2f * PI.toFloat() * 76f * t) * exp(-t * 28f) * heelAtk * 0.38f
-                    val stoneBody = sin(2f * PI.toFloat() * 118f * t) * exp(-t * 42f) * heelAtk * 0.14f
-                    val toeTime = (t - 0.045f).coerceAtLeast(0f)
-                    val toeAtk = if (t > 0.045f) (toeTime / 0.014f).coerceIn(0f, 1f) else 0f
-                    val toeSole = (sin(2f * PI.toFloat() * 64f * toeTime) * 0.16f + lpSoft * 0.34f) * exp(-toeTime * 34f) * toeAtk
-                    val scuff = lpSoft * 0.32f * exp(-t * 32f) * heelAtk
-                    (heelThud + stoneBody + toeSole + scuff) * 0.72f
+                    val heelAtk = (t / 0.010f).coerceIn(0f, 1f)
+                    val heelThud = sin(twoPi * 74f * t) * exp(-t * 28f) * heelAtk * 0.40f
+                    val stoneTap = bp1.process(noise, 380f, 2.2f) * exp(-t * 42f) * heelAtk * 0.24f
+                    val toeTime = (t - 0.048f).coerceAtLeast(0f)
+                    val toeAtk = if (t > 0.048f) (toeTime / 0.012f).coerceIn(0f, 1f) else 0f
+                    val toeSole = (sin(twoPi * 62f * toeTime) * 0.18f + bp2.process(noise, 240f, 1.8f) * 0.26f) * exp(-toeTime * 32f) * toeAtk
+                    (heelThud + stoneTap + toeSole) * 0.78f
                 }
                 SoundEffect.STEP_WOOD -> {
-                    val atk = (t / 0.012f).coerceIn(0f, 1f)
-                    val hollow = sin(2f * PI.toFloat() * 72f * t) * exp(-t * 22f) * 0.42f
-                    val oakTone = sin(2f * PI.toFloat() * 136f * t) * exp(-t * 34f) * 0.14f
-                    val soleSoft = lpSoft * 0.30f * exp(-t * 28f)
-                    (hollow + oakTone + soleSoft) * atk * 0.72f
+                    val atk = (t / 0.010f).coerceIn(0f, 1f)
+                    val hollow = sin(twoPi * 78f * t) * exp(-t * 20f) * 0.42f
+                    val boardRes = bp1.process(noise, 210f, 3.6f) * exp(-t * 24f) * 0.36f
+                    val soleSoft = bp2.process(noise, 520f, 1.8f) * exp(-t * 36f) * 0.14f
+                    (hollow + boardRes + soleSoft) * atk * 0.78f
                 }
                 SoundEffect.STEP_GRASS -> {
                     val swell = sin(PI.toFloat() * (t / durationSec))
-                    val softBrush = lpWarm * 0.24f * swell
-                    val earthThud = sin(2f * PI.toFloat() * 58f * t) * exp(-t * 24f) * (t / 0.015f).coerceIn(0f, 1f) * 0.28f
-                    (softBrush + earthThud) * 0.76f
+                    val grassBrush = bp1.process(noise, 1450f, 1.1f) * 0.20f * swell
+                    val soil = bp2.process(noise, 260f, 1.5f) * 0.24f * swell
+                    val earthThud = sin(twoPi * 56f * t) * exp(-t * 24f) * (t / 0.014f).coerceIn(0f, 1f) * 0.28f
+                    (grassBrush + soil + earthThud) * 0.80f
                 }
                 SoundEffect.STEP_NOSFERATU -> {
-                    val atk = (t / 0.014f).coerceIn(0f, 1f)
-                    val heavy = sin(2f * PI.toFloat() * 48f * t) * exp(-t * 11f) * 0.56f
-                    val sub = sin(2f * PI.toFloat() * 29f * t) * exp(-t * 8.5f) * 0.36f
-                    val cloakSwish = lpSoft * 0.26f * exp(-t * 14f)
-                    (heavy + sub + cloakSwish) * atk
+                    // Heavy echoing aristocratic leather boots + subtle dark cloak swish
+                    val atk = (t / 0.012f).coerceIn(0f, 1f)
+                    val bootHeel = sin(twoPi * 52f * t) * exp(-t * 11f) * 0.56f
+                    val subFloor = sin(twoPi * 31f * t) * exp(-t * 8.5f) * 0.38f
+                    val hardLeather = bp1.process(noise, 290f, 3.0f) * exp(-t * 24f) * 0.30f
+                    val cloakSwish = bp2.process(noise, 680f, 1.4f) * exp(-t * 9f) * 0.14f
+                    (bootHeel + subFloor + hardLeather + cloakSwish) * atk * 0.92f
+                }
+                SoundEffect.STEP_ASSISTANT -> {
+                    // Aged servant shuffling leather slippers on stone/wood + faint robe drag
+                    val swell = sin(PI.toFloat() * (t / durationSec))
+                    val shuffle = bp1.process(noise, 920f, 1.6f) * 0.24f * swell
+                    val softHeel = sin(twoPi * 86f * t) * exp(-t * 26f) * (t / 0.012f).coerceIn(0f, 1f) * 0.32f
+                    val drag = bp2.process(noise, 340f, 1.8f) * 0.20f * swell
+                    (shuffle + softHeel + drag) * 0.86f
+                }
+                SoundEffect.STEP_COOK -> {
+                    // Heavy stomping kitchen boots + faint wet sole squelch & cleaver weight
+                    val atk = (t / 0.012f).coerceIn(0f, 1f)
+                    val stomp = sin(twoPi * 46f * t) * exp(-t * 13f) * 0.62f
+                    val tileSlap = bp1.process(noise, 260f, 2.2f) * exp(-t * 22f) * 0.34f
+                    val weightShift = bp2.process(noise, 640f, 2.0f) * exp(-t * 18f) * 0.16f
+                    (stomp + tileSlap + weightShift) * atk * 0.92f
+                }
+                SoundEffect.STEP_SCIENTIST -> {
+                    // Brisk dress-shoe heel click on clinical lab tiles
+                    val atk = (t / 0.006f).coerceIn(0f, 1f)
+                    val tileClick = bp1.process(noise, 1180f, 3.8f) * exp(-t * 42f) * 0.38f
+                    val heelBody = sin(twoPi * 112f * t) * exp(-t * 30f) * 0.36f
+                    val coatRustle = bp2.process(noise, 540f, 1.4f) * exp(-t * 18f) * 0.14f
+                    (tileClick + heelBody + coatRustle) * atk * 0.86f
+                }
+                SoundEffect.STEP_SKELETON -> {
+                    // Brittle dry bone-on-stone clack + subtle hollow tibia rattle
+                    val atk = (t / 0.005f).coerceIn(0f, 1f)
+                    val boneClack = bp1.process(noise, 1480f, 5.2f) * exp(-t * 36f) * 0.42f
+                    val boneMid = bp2.process(noise, 640f, 4.0f) * exp(-t * 28f) * 0.32f
+                    val t2 = (t - 0.065f).coerceAtLeast(0f)
+                    val jointClick = if (t > 0.065f) bp3.process(noise, 1920f, 5.5f) * exp(-t2 * 45f) * (t2 / 0.004f).coerceIn(0f, 1f) * 0.24f else 0f
+                    (boneClack + boneMid + jointClick) * atk * 0.88f
                 }
                 SoundEffect.KNOCK_DOOR -> {
-                    val hit1 = if (t < 0.14f) sin(2f * PI.toFloat() * 110f * t) * exp(-t * 24f) + lpSoft * 0.34f * exp(-t * 28f) else 0f
-                    val hit2 = if (t in 0.19f..0.34f) sin(2f * PI.toFloat() * 105f * (t - 0.19f)) * exp(-(t - 0.19f) * 24f) + lpSoft * 0.34f * exp(-(t - 0.19f) * 28f) else 0f
-                    val hit3 = if (t > 0.35f) sin(2f * PI.toFloat() * 102f * (t - 0.35f)) * exp(-(t - 0.35f) * 22f) else 0f
-                    (hit1 + hit2 + hit3 * 0.7f) * 0.80f
+                    // Authentic 3-knuckle knock on heavy hollow oak manor door
+                    fun knockHit(localT: Float, pitchScale: Float): Float {
+                        if (localT < 0f || localT > 0.19f) return 0f
+                        val a = (localT / 0.005f).coerceIn(0f, 1f)
+                        val body = sin(twoPi * (114f * pitchScale) * localT) * exp(-localT * 24f) * 0.48f
+                        val panel = sin(twoPi * (238f * pitchScale) * localT) * exp(-localT * 38f) * 0.22f
+                        val knuckle = lpWarm * exp(-localT * 46f) * 0.34f
+                        return (body + panel + knuckle) * a
+                    }
+                    val k1 = knockHit(t, 1.00f)
+                    val k2 = knockHit(t - 0.20f, 0.96f)
+                    val k3 = knockHit(t - 0.40f, 0.92f) * 0.85f
+                    (k1 + k2 + k3) * 0.88f
                 }
                 SoundEffect.DOOR_CREAK -> {
-                    val f = 152f + sin(t * 10f) * 34f + t * 52f
-                    val woodRes = sin(2f * PI.toFloat() * f * t) * 0.30f +
-                        sin(2f * PI.toFloat() * (f * 2.02f) * t) * 0.16f +
-                        sin(2f * PI.toFloat() * (f * 3.05f) * t) * 0.06f
-                    val friction = lpSoft * 0.22f * sin(PI.toFloat() * (t / durationSec))
-                    (woodRes * sin(PI.toFloat() * (t / durationSec)) + friction) * 0.78f
+                    // Realistic antique wooden palace door: iron latch click -> organic stick-slip rusty hinge groan -> oak body
+                    val latchT = t
+                    val latch = if (latchT < 0.09f) {
+                        val la = (latchT / 0.004f).coerceIn(0f, 1f)
+                        (bp3.process(noise, 1520f, 5.0f) * 0.32f + sin(twoPi * 260f * latchT) * 0.24f) * exp(-latchT * 42f) * la
+                    } else 0f
+
+                    val ht = (t - 0.06f).coerceAtLeast(0f)
+                    val hDur = (durationSec - 0.08f).coerceAtLeast(0.1f)
+                    val hEnv = if (t >= 0.06f && t <= durationSec - 0.02f) {
+                        sin(PI.toFloat() * (ht / hDur)).coerceIn(0f, 1f)
+                    } else 0f
+                    // Irregular stick-slip creak impulse rate (42 Hz..78 Hz) filtered through wood & iron hinge formants!
+                    val slipRate = 48f + 16f * sin(ht * 5.2f) + 12f * sin(ht * 13.7f) + ht * 18f
+                    contPhase += slipRate / sampleRate
+                    if (contPhase >= 1f) contPhase -= 1f
+                    // Soft sawtooth stick-slip excitation (not harsh square)
+                    val excitation = (contPhase * 2f - 1f) * 0.55f + lpWarm * 0.45f
+                    val woodFormant = bp1.process(excitation, 215f + sin(ht * 4.5f) * 42f, 4.6f) * 0.58f
+                    val ironFormant = bp2.process(excitation, 540f + sin(ht * 7.1f) * 85f, 5.4f) * 0.30f
+                    val oakBody = sin(twoPi * 82f * ht) * 0.14f
+                    val creak = (woodFormant + ironFormant + oakBody) * hEnv * 0.82f
+                    latch + creak
                 }
                 SoundEffect.DOOR_SLAM -> {
-                    val impact = sin(2f * PI.toFloat() * 44f * t) * exp(-t * 8.5f)
-                    val crack = lpWarm * 0.65f * exp(-t * 10f)
-                    (impact * 0.72f + crack)
+                    // Heavy solid oak door slam with frame thud & iron latch bounce
+                    val atk = (t / 0.006f).coerceIn(0f, 1f)
+                    val subImpact = sin(twoPi * (54f - t * 24f).coerceAtLeast(30f) * t) * exp(-t * 10f) * 0.68f
+                    val woodBody = bp1.process(noise, 185f, 2.8f) * exp(-t * 14f) * 0.64f
+                    val frameSmack = bp2.process(noise, 640f, 2.2f) * exp(-t * 26f) * 0.32f
+                    val tr = (t - 0.11f).coerceAtLeast(0f)
+                    val latchSettle = if (t > 0.11f) bp3.process(noise, 1450f, 5.0f) * exp(-tr * 36f) * (tr / 0.004f).coerceIn(0f, 1f) * 0.22f else 0f
+                    (subImpact + woodBody + frameSmack + latchSettle) * atk * 0.92f
                 }
                 SoundEffect.DRAWER_OPEN -> {
-                    val slideEnv = sin(PI.toFloat() * (t / durationSec))
-                    val woodGlide = (lpSoft * 0.42f + sin(2f * PI.toFloat() * (96f + t * 24f) * t) * 0.14f) * slideEnv
-                    val woodStop = if (t > 0.33f) sin(2f * PI.toFloat() * 118f * (t - 0.33f)) * exp(-(t - 0.33f) * 26f) * 0.44f else 0f
-                    woodGlide + woodStop
+                    // Natural wooden drawer sliding on dry wood runners + muffled hollow stop knock
+                    val slideEnv = sin(PI.toFloat() * (t / durationSec)).coerceIn(0f, 1f)
+                    val frictionMod = 0.72f + 0.28f * sin(twoPi * 7.5f * t)
+                    val runnerScrape = bp1.process(noise, 340f + t * 120f, 2.6f) * 0.48f * frictionMod * slideEnv
+                    val hollowBox = bp2.process(noise, 145f, 3.2f) * 0.36f * slideEnv
+                    val ts = (t - 0.38f).coerceAtLeast(0f)
+                    val stopAtk = (ts / 0.006f).coerceIn(0f, 1f)
+                    val woodStop = if (t > 0.38f) {
+                        (sin(twoPi * 122f * ts) * 0.38f + bp3.process(noise, 280f, 2.4f) * 0.26f) * exp(-ts * 24f) * stopAtk
+                    } else 0f
+                    (runnerScrape + hollowBox + woodStop) * 0.86f
                 }
                 SoundEffect.CHEST_OPEN -> {
-                    val latch = if (t < 0.12f) sin(2f * PI.toFloat() * 540f * t) * exp(-t * 32f) * 0.32f else 0f
-                    val hinge = sin(2f * PI.toFloat() * (124f + t * 72f) * t) * 0.32f * sin(PI.toFloat() * (t / durationSec))
-                    latch + hinge + lpSoft * 0.24f * env
+                    val lEnv = (t / 0.005f).coerceIn(0f, 1f) * ((0.11f - t) / 0.012f).coerceIn(0f, 1f)
+                    val clasp = if (t < 0.11f) bp3.process(noise, 1680f, 6.0f) * exp(-t * 34f) * lEnv * 0.42f else 0f
+                    val ht = (t - 0.08f).coerceAtLeast(0f)
+                    val hEnv = if (t > 0.08f) sin(PI.toFloat() * (ht / (durationSec - 0.08f))).coerceIn(0f, 1f) else 0f
+                    contPhase += (52f + ht * 22f) / sampleRate
+                    if (contPhase >= 1f) contPhase -= 1f
+                    val creakSrc = (contPhase * 2f - 1f) * 0.5f + lpWarm * 0.5f
+                    val lidGroan = bp1.process(creakSrc, 195f + ht * 55f, 4.2f) * 0.48f + bp2.process(creakSrc, 460f, 3.8f) * 0.22f
+                    clasp + lidGroan * hEnv * 0.82f
                 }
                 SoundEffect.GRAMOPHONE_PLAY -> {
                     val melodyFreq = when {
@@ -646,105 +911,130 @@ class SoundEngine {
                         t < 1.68f -> 246.94f
                         else -> 196.0f
                     }
-                    val horn = sin(2f * PI.toFloat() * melodyFreq * t) * 0.38f +
-                        sin(2f * PI.toFloat() * melodyFreq * 1.5f * t) * 0.18f +
-                        sin(2f * PI.toFloat() * melodyFreq * 2f * t) * 0.08f
-                    val crackle = lpWarm * 0.18f
+                    contPhase += twoPi * melodyFreq / sampleRate
+                    val horn = sin(contPhase) * 0.38f + sin(contPhase * 1.5f) * 0.18f + sin(contPhase * 2f) * 0.08f
+                    val crackle = lpSoft * 0.14f
                     (horn + crackle) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.TRAIN_ESCAPE -> {
-                    val horn = sin(2f * PI.toFloat() * 110f * t) * 0.32f +
-                        sin(2f * PI.toFloat() * 146.83f * t) * 0.26f +
-                        sin(2f * PI.toFloat() * 185f * t) * 0.18f
-                    val chugPulse = 0.26f + 0.18f * sin(2f * PI.toFloat() * 3.2f * t)
+                    val horn = sin(twoPi * 110f * t) * 0.32f +
+                        sin(twoPi * 146.83f * t) * 0.26f +
+                        sin(twoPi * 185f * t) * 0.18f
+                    val chugPulse = 0.26f + 0.18f * sin(twoPi * 3.2f * t)
                     val steam = lpWarm * chugPulse
-                    (horn * (0.4f + 0.6f * env) + steam) * 0.80f
+                    (horn * (0.4f + 0.6f * env) + steam) * sin(PI.toFloat() * (t / durationSec)).coerceAtLeast(0f) * 0.80f
                 }
                 SoundEffect.SHOVE_RESIST -> {
-                    val thud = sin(2f * PI.toFloat() * 82f * t) * exp(-t * 15f)
-                    val grunt = sin(2f * PI.toFloat() * 135f * t) * exp(-t * 14f) * 0.26f
-                    thud * 0.68f + grunt + lpSoft * 0.45f * exp(-t * 18f)
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val thud = sin(twoPi * 82f * t) * exp(-t * 15f)
+                    val grunt = sin(twoPi * 135f * t) * exp(-t * 14f) * 0.26f
+                    (thud * 0.68f + grunt + lpSoft * 0.45f * exp(-t * 18f)) * atk
                 }
                 SoundEffect.HEARTBEAT -> {
-                    val lub = if (t < 0.16f) sin(2f * PI.toFloat() * 44f * t) * exp(-t * 18f) * (t / 0.012f).coerceIn(0f, 1f) else 0f
-                    val dub = if (t in 0.22f..0.44f) sin(2f * PI.toFloat() * 38f * (t - 0.22f)) * exp(-(t - 0.22f) * 20f) * ((t - 0.22f) / 0.012f).coerceIn(0f, 1f) else 0f
+                    val lubEnv = (t / 0.014f).coerceIn(0f, 1f) * ((0.18f - t) / 0.025f).coerceIn(0f, 1f)
+                    val lub = if (t < 0.18f) sin(twoPi * 44f * t) * exp(-t * 18f) * lubEnv else 0f
+                    val td = (t - 0.22f).coerceAtLeast(0f)
+                    val dubEnv = (td / 0.014f).coerceIn(0f, 1f) * ((0.48f - t) / 0.030f).coerceIn(0f, 1f)
+                    val dub = if (t in 0.22f..0.48f) sin(twoPi * 38f * td) * exp(-td * 20f) * dubEnv else 0f
                     lub * 0.88f + dub * 0.74f
                 }
                 SoundEffect.PICKUP -> {
-                    val f = if (t < 0.12f) 415f else 554f
-                    (sin(2f * PI.toFloat() * f * t) * 0.36f + sin(2f * PI.toFloat() * f * 1.5f * t) * 0.14f) * exp(-t * 9f)
+                    // Subtle tactile grab + soft cloth/pocket rustle (realistic, non-arcade)
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val grip = bp1.process(noise, 460f, 2.4f) * exp(-t * 20f) * 0.40f
+                    val chime = (sin(twoPi * 380f * t) * 0.16f + sin(twoPi * 570f * t) * 0.10f) * exp(-t * 14f)
+                    (grip + chime) * atk * 0.82f
                 }
                 SoundEffect.EQUIP_TOOL -> {
-                    val click = sin(2f * PI.toFloat() * 420f * t) * exp(-t * 34f)
-                    val leather = lpSoft * 0.28f * exp(-t * 26f)
-                    click * 0.38f + leather
+                    val atk = (t / 0.006f).coerceIn(0f, 1f)
+                    val click = bp1.process(noise, 1100f, 4.0f) * exp(-t * 36f) * 0.34f
+                    val leather = bp2.process(noise, 340f, 1.8f) * exp(-t * 22f) * 0.32f
+                    (click + leather) * atk
                 }
                 SoundEffect.LOCK_RATTLE -> {
-                    val click1 = sin(2f * PI.toFloat() * 580f * t) * exp(-t * 34f)
-                    val click2 = if (t > 0.08f) sin(2f * PI.toFloat() * 490f * (t - 0.08f)) * exp(-(t - 0.08f) * 34f) else 0f
-                    (click1 + click2) * 0.34f + lpWarm * 0.28f * exp(-t * 22f)
+                    // Realistic locked iron door knob/handle double jiggle
+                    fun jiggle(lt: Float, f1: Float): Float {
+                        if (lt < 0f || lt > 0.14f) return 0f
+                        val a = (lt / 0.004f).coerceIn(0f, 1f)
+                        val clink = bp1.process(noise, f1, 6.2f) * exp(-lt * 34f) * 0.42f
+                        val body = sin(twoPi * 168f * lt) * exp(-lt * 26f) * 0.34f
+                        return (clink + body) * a
+                    }
+                    (jiggle(t, 1480f) + jiggle(t - 0.13f, 1320f) * 0.85f) * 0.88f
                 }
                 SoundEffect.SPARK_FUSE -> {
-                    val hum = sin(2f * PI.toFloat() * 100f * t) * 0.26f
-                    (hum + lpWarm * 0.38f * exp(-t * 4f)) * env
+                    val atk = (t / 0.010f).coerceIn(0f, 1f)
+                    val hum = sin(twoPi * 100f * t) * 0.26f
+                    (hum + lpWarm * 0.38f * exp(-t * 4f)) * env * atk
                 }
                 SoundEffect.WIRE_CUT -> {
-                    val snip = sin(2f * PI.toFloat() * 760f * t) * exp(-t * 32f)
-                    snip * 0.42f + lpWarm * 0.34f * exp(-t * 28f)
+                    val atk = (t / 0.005f).coerceIn(0f, 1f)
+                    val snip = bp1.process(noise, 2100f, 4.5f) * exp(-t * 32f) * 0.48f
+                    val steel = sin(twoPi * 880f * t) * exp(-t * 36f) * 0.24f
+                    (snip + steel) * atk
                 }
                 SoundEffect.LEVER_CLUNK -> {
-                    val clank = sin(2f * PI.toFloat() * 155f * t) * exp(-t * 12f)
-                    val ring = sin(2f * PI.toFloat() * 320f * t) * exp(-t * 16f)
-                    clank * 0.60f + ring * 0.26f + lpSoft * 0.28f * exp(-t * 22f)
+                    val atk = (t / 0.006f).coerceIn(0f, 1f)
+                    val clank = sin(twoPi * 148f * t) * exp(-t * 12f) * 0.56f
+                    val iron = bp1.process(noise, 720f, 5.2f) * exp(-t * 18f) * 0.42f
+                    (clank + iron) * atk
                 }
                 SoundEffect.SKELETON_RATTLE -> {
-                    val pulse = 0.55f + 0.45f * sin(2f * PI.toFloat() * 9f * t)
-                    val clack = sin(2f * PI.toFloat() * (360f + sin(t * 28f) * 75f) * t) * 0.22f
-                    (lpWarm * 0.38f + clack) * pulse * env * 0.82f
+                    val pulse = 0.55f + 0.45f * sin(twoPi * 9f * t)
+                    val clack = bp1.process(noise, 1320f + sin(t * 24f) * 240f, 4.8f) * 0.46f
+                    val bone = bp2.process(noise, 540f, 3.6f) * 0.26f
+                    (clack + bone) * pulse * sin(PI.toFloat() * (t / durationSec)) * 0.85f
                 }
                 SoundEffect.BAT_SCREECH -> {
                     val f = 940f - t * 420f + sin(t * 44f) * 110f
-                    (sin(2f * PI.toFloat() * f * t) * 0.24f + lpWarm * 0.22f) * sin(PI.toFloat() * (t / durationSec))
+                    contPhase += twoPi * f / sampleRate
+                    (sin(contPhase) * 0.24f + lpWarm * 0.22f) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.CHASE_STING -> {
-                    val c1 = sin(2f * PI.toFloat() * 65.4f * t)
-                    val c2 = sin(2f * PI.toFloat() * 69.3f * t)
-                    val c3 = sin(2f * PI.toFloat() * 98.0f * t)
-                    val strings = sin(2f * PI.toFloat() * (340f + t * 90f) * t) * 0.16f
+                    val c1 = sin(twoPi * 65.4f * t)
+                    val c2 = sin(twoPi * 69.3f * t)
+                    val c3 = sin(twoPi * 98.0f * t)
+                    val strings = sin(twoPi * (340f + t * 90f) * t) * 0.16f
                     val swell = sin(PI.toFloat() * (t / durationSec))
                     (((c1 + c2 + c3) / 3f) * 0.64f + strings + lpSoft * 0.16f) * swell
                 }
                 SoundEffect.NOSFERATU_HISS -> {
-                    val breath = lpWarm * 0.46f * sin(PI.toFloat() * (t / durationSec))
-                    val snarl = sin(2f * PI.toFloat() * (104f - t * 34f + sin(t * 42f) * 14f) * t) * 0.36f * env
+                    val swell = sin(PI.toFloat() * (t / durationSec))
+                    val breath = bp1.process(noise, 1280f - t * 320f, 1.8f) * 0.36f * swell
+                    val snarl = sin(twoPi * (92f - t * 24f + sin(t * 32f) * 10f) * t) * 0.34f * swell
                     breath + snarl
                 }
                 SoundEffect.SERVANT_ALERT -> {
-                    val rasp = sin(2f * PI.toFloat() * (172f + sin(t * 28f) * 20f - t * 48f) * t) * 0.42f
-                    val grit = lpWarm * 0.30f
-                    (rasp + grit) * sin(PI.toFloat() * (t / durationSec))
+                    val rasp = sin(twoPi * (162f + sin(t * 26f) * 18f - t * 42f) * t) * 0.40f
+                    val breath = bp1.process(noise, 780f, 2.4f) * 0.28f
+                    (rasp + breath) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.JUMPSCARE -> {
-                    val screech = sin(2f * PI.toFloat() * (260f - t * 105f + sin(t * 52f) * 26f) * t) * 0.40f
-                    val subBoom = sin(2f * PI.toFloat() * 50f * t) * exp(-t * 3.5f) * 0.52f
-                    val shriek = lpWarm * 0.42f * exp(-t * 2.0f)
-                    (screech + subBoom + shriek) * env
+                    val atk = (t / 0.010f).coerceIn(0f, 1f)
+                    val screech = sin(twoPi * (240f - t * 95f + sin(t * 48f) * 24f) * t) * 0.38f
+                    val subBoom = sin(twoPi * 48f * t) * exp(-t * 3.5f) * 0.56f
+                    val shriek = bp1.process(noise, 940f, 2.0f) * 0.42f * exp(-t * 2.2f)
+                    (screech + subBoom + shriek) * env * atk
                 }
                 SoundEffect.CAPTURE_GRAB -> {
-                    val thump = sin(2f * PI.toFloat() * 68f * t) * exp(-t * 9f) * 0.68f
-                    val tear = lpWarm * 0.42f * exp(-t * 12f)
-                    val rattle = sin(2f * PI.toFloat() * 185f * t) * exp(-t * 14f) * 0.28f
-                    thump + tear + rattle
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val thump = sin(twoPi * 64f * t) * exp(-t * 9f) * 0.68f
+                    val clothGrab = bp1.process(noise, 480f, 1.8f) * 0.44f * exp(-t * 12f)
+                    (thump + clothGrab) * atk
                 }
                 SoundEffect.WIND_GUST -> {
                     val swell = sin(PI.toFloat() * (t / durationSec))
-                    val howl = sin(2f * PI.toFloat() * (138f + sin(t * 2.1f) * 24f) * t) * 0.10f
-                    (lpSoft * 0.32f + howl) * swell
+                    val breeze = bp1.process(noise, 260f + sin(t * 1.8f) * 90f, 2.4f) * 0.34f
+                    val howl = sin(twoPi * (134f + sin(t * 2.0f) * 22f) * t) * 0.08f
+                    (breeze + howl) * swell
                 }
                 SoundEffect.PEBBLE_TOSS -> {
-                    val whoosh = lpSoft * 0.36f * sin(PI.toFloat() * (t / durationSec))
-                    val flick = sin(2f * PI.toFloat() * (220f + t * 180f) * t) * exp(-t * 18f) * 0.24f
-                    whoosh + flick
+                    // Realistic airy throw whoosh (sweeping bandpass wind, ZERO synth beep!)
+                    val swell = sin(PI.toFloat() * (t / durationSec)).coerceIn(0f, 1f)
+                    val sweepFreq = (740f - t * 1850f).coerceAtLeast(220f)
+                    val airWhoosh = bp1.process(noise, sweepFreq, 1.8f) * 0.54f * swell
+                    val sleeve = bp2.process(noise, 360f, 1.4f) * 0.22f * swell
+                    airWhoosh + sleeve
                 }
                 SoundEffect.ESCAPE_CHIME -> {
                     val note = when {
@@ -752,208 +1042,358 @@ class SoundEngine {
                         t < 0.80f -> 329.63f
                         else -> 392.00f
                     }
-                    (sin(2f * PI.toFloat() * note * t) * 0.40f + sin(2f * PI.toFloat() * note * 0.5f * t) * 0.22f) * env
+                    contPhase += twoPi * note / sampleRate
+                    val atk = (t / 0.015f).coerceIn(0f, 1f)
+                    (sin(contPhase) * 0.40f + sin(contPhase * 0.5f) * 0.22f) * env * atk
                 }
                 SoundEffect.FLOOR_CREAK -> {
-                    val f = 132f + sin(t * 18f) * 36f + t * 72f
-                    val board = sin(2f * PI.toFloat() * f * t) * 0.42f + sin(2f * PI.toFloat() * (f * 1.96f) * t) * 0.18f
-                    val snap = if (t < 0.08f) lpWarm * 0.42f else lpSoft * 0.16f
-                    (board * sin(PI.toFloat() * (t / durationSec)) + snap) * 0.84f
+                    contPhase += (46f + t * 20f) / sampleRate
+                    if (contPhase >= 1f) contPhase -= 1f
+                    val src = (contPhase * 2f - 1f) * 0.55f + lpWarm * 0.45f
+                    val board = bp1.process(src, 180f + sin(t * 8f) * 32f, 4.5f) * 0.52f
+                    val swell = sin(PI.toFloat() * (t / durationSec))
+                    board * swell * 0.84f
                 }
                 SoundEffect.GLASS_CRUNCH -> {
-                    val crisp = lpWarm * 0.58f * exp(-t * 9f)
-                    val tink = (sin(2f * PI.toFloat() * 880f * t) + sin(2f * PI.toFloat() * 1240f * t)) * 0.14f * exp(-t * 16f)
-                    (crisp + tink) * 0.80f
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val crisp = bp1.process(noise, 2400f, 2.4f) * 0.48f * exp(-t * 10f)
+                    val crunch = bp2.process(noise, 840f, 1.8f) * 0.34f * exp(-t * 12f)
+                    (crisp + crunch) * atk * 0.82f
                 }
                 SoundEffect.ITEM_LAND -> {
-                    val atk = (t / 0.008f).coerceIn(0f, 1f)
-                    val metal = sin(2f * PI.toFloat() * 275f * t) * exp(-t * 20f) * 0.38f
-                    val harmonic = sin(2f * PI.toFloat() * 440f * t) * exp(-t * 28f) * 0.14f
-                    val thud = sin(2f * PI.toFloat() * 84f * t) * exp(-t * 22f) * 0.54f
-                    val settle = if (t > 0.13f) sin(2f * PI.toFloat() * 310f * (t - 0.13f)) * exp(-(t - 0.13f) * 26f) * 0.22f else 0f
-                    (metal + harmonic + thud + settle + lpSoft * 0.24f * exp(-t * 22f)) * atk
+                    // Realistic 3-bounce general object drop on stone/wood floor
+                    fun bounce(lt: Float, amp: Float): Float {
+                        if (lt < 0f) return 0f
+                        val a = (lt / 0.004f).coerceIn(0f, 1f)
+                        val thud = sin(twoPi * 92f * lt) * exp(-lt * 26f) * 0.44f
+                        val clack = bp1.process(noise, 520f, 3.2f) * exp(-lt * 34f) * 0.36f
+                        return (thud + clack) * a * amp
+                    }
+                    (bounce(t, 1.0f) + bounce(t - 0.14f, 0.46f) + bounce(t - 0.26f, 0.22f)) * 0.90f
                 }
                 SoundEffect.KEY_DROP -> {
-                    // Crisp brass key metallic jingle + rapid secondary bounce clink!
-                    val hit1 = (sin(2f * PI.toFloat() * 1120f * t) * 0.30f + sin(2f * PI.toFloat() * 1680f * t) * 0.22f + sin(2f * PI.toFloat() * 790f * t) * 0.24f) * exp(-t * 18f)
-                    val t2 = (t - 0.11f).coerceAtLeast(0f)
-                    val hit2 = if (t > 0.11f) (sin(2f * PI.toFloat() * 1290f * t2) * 0.24f + sin(2f * PI.toFloat() * 1890f * t2) * 0.16f) * exp(-t2 * 22f) else 0f
-                    val t3 = (t - 0.23f).coerceAtLeast(0f)
-                    val hit3 = if (t > 0.23f) sin(2f * PI.toFloat() * 1410f * t3) * exp(-t3 * 28f) * 0.16f else 0f
-                    (hit1 + hit2 + hit3 + lpWarm * 0.14f * exp(-t * 24f)) * 0.90f
+                    // Realistic metal skeleton key bouncing on floor with crisp high steel partials
+                    fun keyHit(lt: Float, amp: Float, pScale: Float): Float {
+                        if (lt < 0f) return 0f
+                        val a = (lt / 0.003f).coerceIn(0f, 1f)
+                        val ring = (sin(twoPi * (1960f * pScale) * lt) * 0.24f +
+                            sin(twoPi * (2890f * pScale) * lt) * 0.18f +
+                            sin(twoPi * (4120f * pScale) * lt) * 0.11f) * exp(-lt * 19f)
+                        val tap = bp1.process(noise, 1450f, 4.5f) * exp(-lt * 40f) * 0.22f
+                        return (ring + tap) * a * amp
+                    }
+                    (keyHit(t, 1.0f, 1.0f) + keyHit(t - 0.12f, 0.56f, 1.06f) + keyHit(t - 0.24f, 0.30f, 0.98f) + keyHit(t - 0.34f, 0.16f, 1.12f)) * 0.88f
                 }
                 SoundEffect.METAL_DROP -> {
-                    // Heavy steel/iron tool clang with resonant metallic body & heavy floor impact
-                    val atk = (t / 0.006f).coerceIn(0f, 1f)
-                    val clang = (sin(2f * PI.toFloat() * 215f * t) * 0.42f +
-                        sin(2f * PI.toFloat() * 485f * t) * 0.28f +
-                        sin(2f * PI.toFloat() * 820f * t) * 0.14f) * exp(-t * 11f)
-                    val heavyThud = sin(2f * PI.toFloat() * 64f * t) * exp(-t * 16f) * 0.56f
-                    val t2 = (t - 0.16f).coerceAtLeast(0f)
-                    val rebound = if (t > 0.16f) sin(2f * PI.toFloat() * 340f * t2) * exp(-t2 * 18f) * 0.26f else 0f
-                    (clang + heavyThud + rebound + lpWarm * 0.26f * exp(-t * 18f)) * atk
+                    // Heavy metal tool (pliers/handle) landing & rebounding on hard stone floor
+                    fun metalHit(lt: Float, amp: Float, pScale: Float): Float {
+                        if (lt < 0f) return 0f
+                        val a = (lt / 0.004f).coerceIn(0f, 1f)
+                        val clang = (sin(twoPi * (295f * pScale) * lt) * 0.34f +
+                            sin(twoPi * (685f * pScale) * lt) * 0.24f +
+                            sin(twoPi * (1140f * pScale) * lt) * 0.14f) * exp(-lt * 13f)
+                        val thud = sin(twoPi * 72f * lt) * exp(-lt * 20f) * 0.42f
+                        val grit = bp1.process(noise, 940f, 3.8f) * exp(-lt * 26f) * 0.24f
+                        return (clang + thud + grit) * a * amp
+                    }
+                    (metalHit(t, 1.0f, 1.0f) + metalHit(t - 0.16f, 0.50f, 1.08f) + metalHit(t - 0.31f, 0.24f, 0.95f)) * 0.90f
                 }
                 SoundEffect.WOOD_DROP -> {
-                    // Hollow hardwood knock + wooden bounce clatter (for wooden tranq gun/darts)
-                    val atk = (t / 0.008f).coerceIn(0f, 1f)
-                    val knock1 = (sin(2f * PI.toFloat() * 155f * t) * 0.48f + sin(2f * PI.toFloat() * 320f * t) * 0.24f) * exp(-t * 22f)
-                    val t2 = (t - 0.12f).coerceAtLeast(0f)
-                    val knock2 = if (t > 0.12f) sin(2f * PI.toFloat() * 180f * t2) * exp(-t2 * 26f) * 0.30f else 0f
-                    (knock1 + knock2 + lpSoft * 0.28f * exp(-t * 20f)) * atk
+                    // Realistic wooden object (tranq gun / dart) bouncing on floor
+                    fun woodHit(lt: Float, amp: Float, pScale: Float): Float {
+                        if (lt < 0f) return 0f
+                        val a = (lt / 0.004f).coerceIn(0f, 1f)
+                        val body = (sin(twoPi * (175f * pScale) * lt) * 0.42f + sin(twoPi * (365f * pScale) * lt) * 0.22f) * exp(-lt * 24f)
+                        val knock = bp1.process(noise, 520f, 3.6f) * exp(-lt * 34f) * 0.30f
+                        return (body + knock) * a * amp
+                    }
+                    (woodHit(t, 1.0f, 1.0f) + woodHit(t - 0.13f, 0.48f, 1.07f) + woodHit(t - 0.24f, 0.22f, 0.96f)) * 0.90f
                 }
                 SoundEffect.SAFE_UNLOCK -> {
-                    val tum1 = if (t < 0.25f) sin(2f * PI.toFloat() * 520f * t) * exp(-t * 26f) * 0.38f else 0f
-                    val tum2 = if (t in 0.28f..0.52f) sin(2f * PI.toFloat() * 640f * (t - 0.28f)) * exp(-(t - 0.28f) * 26f) * 0.42f else 0f
-                    val bolt = if (t > 0.54f) (sin(2f * PI.toFloat() * 145f * (t - 0.54f)) * 0.62f + lpWarm * 0.36f) * exp(-(t - 0.54f) * 10f) else 0f
+                    val t1e = (t / 0.006f).coerceIn(0f, 1f) * ((0.24f - t) / 0.015f).coerceIn(0f, 1f)
+                    val tum1 = if (t < 0.24f) bp1.process(noise, 1380f, 6.0f) * exp(-t * 28f) * t1e * 0.44f else 0f
+                    val t2 = (t - 0.27f).coerceAtLeast(0f)
+                    val t2e = (t2 / 0.006f).coerceIn(0f, 1f) * ((0.50f - t) / 0.015f).coerceIn(0f, 1f)
+                    val tum2 = if (t in 0.27f..0.50f) bp2.process(noise, 1680f, 6.0f) * exp(-t2 * 28f) * t2e * 0.46f else 0f
+                    val t3 = (t - 0.54f).coerceAtLeast(0f)
+                    val t3e = (t3 / 0.006f).coerceIn(0f, 1f)
+                    val bolt = if (t > 0.54f) (sin(twoPi * 135f * t3) * 0.56f + bp3.process(noise, 520f, 3.2f) * 0.38f) * exp(-t3 * 11f) * t3e else 0f
                     tum1 + tum2 + bolt
                 }
                 SoundEffect.MINECART_ROLL -> {
-                    val rumble = sin(2f * PI.toFloat() * (56f + sin(t * 9f) * 10f) * t) * 0.44f
-                    val railClack = sin(2f * PI.toFloat() * 210f * t) * (0.16f + 0.14f * sin(2f * PI.toFloat() * 5.5f * t))
-                    val grind = lpWarm * 0.42f
+                    val rumble = sin(twoPi * (56f + sin(t * 9f) * 10f) * t) * 0.44f
+                    val railClack = bp1.process(noise, 460f, 3.6f) * (0.30f + 0.20f * sin(twoPi * 5.5f * t))
+                    val grind = bp2.process(noise, 180f, 2.2f) * 0.36f
                     (rumble + railClack + grind) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.BLAST_EXPLOSION -> {
-                    val subBoom = sin(2f * PI.toFloat() * (42f - t * 14f).coerceAtLeast(18f) * t) * exp(-t * 2.2f) * 0.78f
-                    val shock = lpWarm * 0.72f * exp(-t * 2.6f)
-                    val rockTumble = if (t > 0.35f) lpSoft * 0.48f * exp(-(t - 0.35f) * 2.8f) else 0f
-                    (subBoom + shock + rockTumble).coerceIn(-0.92f, 0.92f)
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val subBoom = sin(twoPi * (44f - t * 14f).coerceAtLeast(18f) * t) * exp(-t * 2.0f) * 0.82f
+                    val shock = bp1.process(noise, 240f, 1.2f) * 0.80f * exp(-t * 2.4f)
+                    val crack = bp2.process(noise, 920f, 1.4f) * 0.44f * exp(-t * 5.5f)
+                    val tr = (t - 0.35f).coerceAtLeast(0f)
+                    val rockTumble = if (t > 0.35f) bp3.process(noise, 340f, 1.6f) * 0.48f * exp(-tr * 2.4f) * (tr / 0.020f).coerceIn(0f, 1f) else 0f
+                    ((subBoom + shock + crack + rockTumble) * atk).coerceIn(-0.94f, 0.94f)
                 }
                 SoundEffect.SCIENTIST_SHRIEK -> {
-                    val cackle = sin(2f * PI.toFloat() * (340f + sin(t * 32f) * 85f - t * 90f) * t) * 0.36f
-                    val hiss = lpWarm * 0.32f
+                    val cackle = sin(twoPi * (340f + sin(t * 32f) * 85f - t * 90f) * t) * 0.36f
+                    val hiss = bp1.process(noise, 1100f, 2.2f) * 0.28f
                     (cackle + hiss) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.SCIENTIST_LAUGH -> {
-                    // Manic staccato "he-he-he-ha!" scientist cackle
-                    val burst = (0.5f + 0.5f * sin(2f * PI.toFloat() * 5.2f * t)).coerceIn(0f, 1f)
-                    val pitch = 270f + sin(2f * PI.toFloat() * 5.2f * t) * 65f - t * 40f
-                    val vocal = (sin(2f * PI.toFloat() * pitch * t) * 0.38f + sin(2f * PI.toFloat() * pitch * 2.1f * t) * 0.16f)
-                    (vocal + lpWarm * 0.18f) * burst * sin(PI.toFloat() * (t / durationSec))
+                    val burst = (0.5f + 0.5f * sin(twoPi * 5.2f * t)).coerceIn(0f, 1f)
+                    val pitch = 250f + sin(twoPi * 5.2f * t) * 58f - t * 36f
+                    contPhase += twoPi * pitch / sampleRate
+                    val vocal = sin(contPhase) * 0.38f + sin(contPhase * 2.1f) * 0.16f
+                    (vocal + bp1.process(noise, 820f, 2.4f) * 0.18f) * burst * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.SCIENTIST_BUBBLE -> {
-                    // Chemical lab flask bubbling + fizzing liquid
                     val popPhase = (t * 8.5f) % 1f
+                    val smoothPop = (popPhase / 0.08f).coerceIn(0f, 1f) * ((1f - popPhase) / 0.12f).coerceIn(0f, 1f)
                     val bubbleFreq = 260f + popPhase * 420f + sin(t * 17f) * 60f
-                    val bubble = sin(2f * PI.toFloat() * bubbleFreq * t) * exp(-popPhase * 6f) * 0.36f
-                    val fizz = lpWarm * 0.24f
+                    contPhase += twoPi * bubbleFreq / sampleRate
+                    val bubble = sin(contPhase) * exp(-popPhase * 5f) * smoothPop * 0.36f
+                    val fizz = lpWarm * 0.22f
                     (bubble + fizz) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.GIANT_STOMP -> {
                     val atk = (t / 0.012f).coerceIn(0f, 1f)
-                    val bass = sin(2f * PI.toFloat() * 34f * t) * exp(-t * 9.5f) * 0.74f
-                    val stone = sin(2f * PI.toFloat() * 64f * t) * exp(-t * 14f) * 0.36f
-                    val grit = lpSoft * 0.30f * exp(-t * 13f)
-                    (bass + stone + grit) * atk
+                    val bass = sin(twoPi * 34f * t) * exp(-t * 9.0f) * 0.78f
+                    val stone = sin(twoPi * 62f * t) * exp(-t * 13f) * 0.38f
+                    val gravel = bp1.process(noise, 320f, 1.6f) * 0.36f * exp(-t * 12f)
+                    (bass + stone + gravel) * atk
                 }
                 SoundEffect.GIANT_GROAN -> {
-                    // Deep subterranean hollow colossus groan
-                    val f = 54f - t * 11f + sin(t * 12f) * 5f
-                    val groan = sin(2f * PI.toFloat() * f * t) * 0.52f + sin(2f * PI.toFloat() * f * 2.0f * t) * 0.24f
-                    val rasp = lpSoft * 0.34f
+                    val f = 52f - t * 10f + sin(t * 10f) * 4f
+                    contPhase += twoPi * f / sampleRate
+                    val groan = sin(contPhase) * 0.52f + sin(contPhase * 2.0f) * 0.24f
+                    val rasp = bp1.process(noise, 210f, 2.4f) * 0.32f
                     (groan + rasp) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.GIANT_ROAR -> {
-                    // Earth-shaking blind mine monster roar!
-                    val f = 76f - t * 24f + sin(t * 28f) * 14f
-                    val sub = sin(2f * PI.toFloat() * 38f * t) * 0.44f
-                    val growl = sin(2f * PI.toFloat() * f * t) * 0.42f + sin(2f * PI.toFloat() * (f * 2.4f) * t) * 0.20f
-                    val breath = lpWarm * 0.46f
+                    val f = 74f - t * 22f + sin(t * 26f) * 12f
+                    contPhase += twoPi * f / sampleRate
+                    val sub = sin(twoPi * 38f * t) * 0.44f
+                    val growl = sin(contPhase) * 0.42f + sin(contPhase * 2.2f) * 0.20f
+                    val breath = bp1.process(noise, 360f, 2.0f) * 0.44f
                     (sub + growl + breath) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.COOK_GRUNT -> {
-                    val belly = sin(2f * PI.toFloat() * (98f - t * 28f + sin(t * 18f) * 8f) * t) * 0.46f
-                    val breath = lpSoft * 0.28f
+                    val f = 94f - t * 24f + sin(t * 16f) * 7f
+                    contPhase += twoPi * f / sampleRate
+                    val belly = sin(contPhase) * 0.46f + sin(contPhase * 2f) * 0.16f
+                    val breath = bp1.process(noise, 340f, 2.0f) * 0.26f
                     (belly + breath) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.COOK_CHOP -> {
-                    // Heavy steel butcher cleaver slamming onto hardwood block!
                     val atk = (t / 0.005f).coerceIn(0f, 1f)
-                    val woodBlock = sin(2f * PI.toFloat() * 124f * t) * exp(-t * 24f) * 0.58f
-                    val steelRing = sin(2f * PI.toFloat() * 680f * t) * exp(-t * 32f) * 0.22f
-                    val slice = lpWarm * 0.44f * exp(-t * 28f)
-                    (woodBlock + steelRing + slice) * atk
+                    val woodBlock = sin(twoPi * 126f * t) * exp(-t * 24f) * 0.56f
+                    val steelRing = bp1.process(noise, 1420f, 5.0f) * exp(-t * 32f) * 0.32f
+                    val thwack = bp2.process(noise, 360f, 2.2f) * exp(-t * 26f) * 0.38f
+                    (woodBlock + steelRing + thwack) * atk
                 }
                 SoundEffect.COOK_ROAR -> {
-                    // Enraged heavy butcher shout/bellow
-                    val f = 112f - t * 22f + sin(t * 24f) * 12f
-                    val bellow = sin(2f * PI.toFloat() * f * t) * 0.46f + sin(2f * PI.toFloat() * f * 2.0f * t) * 0.22f
-                    (bellow + lpWarm * 0.36f) * sin(PI.toFloat() * (t / durationSec))
+                    val f = 108f - t * 22f + sin(t * 22f) * 11f
+                    contPhase += twoPi * f / sampleRate
+                    val bellow = sin(contPhase) * 0.46f + sin(contPhase * 2.0f) * 0.22f
+                    (bellow + bp1.process(noise, 460f, 2.0f) * 0.34f) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.NOSFERATU_LAUGH -> {
-                    // Cold sinister aristocratic vampire chuckle ("heh... heh... heh...")
-                    val pulse = (0.5f + 0.5f * sin(2f * PI.toFloat() * 3.4f * t)).coerceIn(0f, 1f)
-                    val f = 92f - t * 14f + sin(t * 21f) * 10f
-                    val throat = sin(2f * PI.toFloat() * f * t) * 0.44f + sin(2f * PI.toFloat() * f * 2.2f * t) * 0.16f
-                    val hiss = lpWarm * 0.30f
+                    val pulse = (0.5f + 0.5f * sin(twoPi * 3.4f * t)).coerceIn(0f, 1f)
+                    val f = 88f - t * 14f + sin(t * 19f) * 8f
+                    contPhase += twoPi * f / sampleRate
+                    val throat = sin(contPhase) * 0.44f + sin(contPhase * 2.1f) * 0.16f
+                    val hiss = bp1.process(noise, 480f, 2.2f) * 0.26f
                     (throat + hiss) * (0.35f + 0.65f * pulse) * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.NOSFERATU_ROAR -> {
-                    // Terrifying rasping demonic vampire shriek-roar when spotting or chasing!
-                    val f = 148f - t * 44f + sin(t * 48f) * 24f
-                    val shriek = sin(2f * PI.toFloat() * (f * 2.6f) * t) * 0.30f
-                    val snarl = sin(2f * PI.toFloat() * f * t) * 0.44f
-                    val sub = sin(2f * PI.toFloat() * 58f * t) * 0.32f
-                    val hiss = lpWarm * 0.52f
-                    (shriek + snarl + sub + hiss) * sin(PI.toFloat() * (t / durationSec))
+                    val f = 132f - t * 38f + sin(t * 36f) * 18f
+                    contPhase += twoPi * f / sampleRate
+                    val snarl = sin(contPhase) * 0.46f + sin(contPhase * 2.0f) * 0.24f
+                    val sub = sin(twoPi * 54f * t) * 0.36f
+                    val breath = bp1.process(noise, 420f, 2.2f) * 0.42f
+                    (snarl + sub + breath) * sin(PI.toFloat() * (t / durationSec))
+                }
+                SoundEffect.NOSFERATU_SPOT_GROAN -> {
+                    // Signature sinister low-frequency vocal groan: "وهياااااا..." (deep dark baritone, quiet & eerie!)
+                    // Stage 1 (0.00-0.28s): rounded "و" /w-u:/ (F1~300, F2~640)
+                    // Stage 2 (0.28-0.50s): breathy aspirated "هـ" /h/ transition
+                    // Stage 3 (0.50-1.72s): dark sustained "يـااااا" /i:->a:/ (F1 290->540, F2 1280->880) at ~64-78 Hz!
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val f0 = when {
+                        t < 0.30f -> 78f - t * 18f
+                        t < 0.55f -> 73f + (t - 0.30f) * 28f
+                        else -> (80f - (t - 0.55f) * 14f).coerceAtLeast(58f)
+                    } + sin(twoPi * 3.8f * t) * 2.2f
+
+                    contPhase += f0 / sampleRate
+                    if (contPhase >= 1f) contPhase -= 1f
+                    // Warm glottal pulse (rich in low harmonics, smooth roll-off)
+                    val glottal = sin(twoPi * contPhase) * 0.52f +
+                        sin(twoPi * contPhase * 2f) * 0.34f +
+                        sin(twoPi * contPhase * 3f) * 0.22f +
+                        sin(twoPi * contPhase * 4f) * 0.14f +
+                        sin(twoPi * contPhase * 5f) * 0.08f
+                    // Subtle vocal fry / dark rasp
+                    val rasp = lpSub * 0.55f
+                    // Breathy "هـ" aspiration peaks around t=0.35s and stays subtly shadowed throughout
+                    val hBurst = exp(-((t - 0.34f) * (t - 0.34f)) / 0.018f)
+                    val breathSrc = lpWarm * (0.28f + hBurst * 0.65f)
+                    val source = glottal * (1f - hBurst * 0.35f) + breathSrc + rasp
+
+                    val form1 = when {
+                        t < 0.30f -> 290f
+                        t < 0.56f -> 290f + ((t - 0.30f) / 0.26f) * 70f
+                        else -> 360f + ((t - 0.56f) / (durationSec - 0.56f)).coerceIn(0f, 1f) * 190f
+                    }
+                    val form2 = when {
+                        t < 0.30f -> 620f
+                        t < 0.56f -> 620f + ((t - 0.30f) / 0.26f) * 580f
+                        else -> 1200f - ((t - 0.56f) / (durationSec - 0.56f)).coerceIn(0f, 1f) * 340f
+                    }
+                    val v1 = bp1.process(source, form1, 4.2f) * 0.64f
+                    val v2 = bp2.process(source, form2, 4.6f) * 0.26f
+                    val chest = sin(twoPi * contPhase) * 0.24f
+                    val swell = (t / 0.14f).coerceIn(0f, 1f) * ((1f - u) / 0.28f).coerceIn(0f, 1f)
+                    // Intentionally low-volume ominous rumble (user requested low frequency + low voice!)
+                    (v1 + v2 + chest) * swell * 0.72f
                 }
                 SoundEffect.ASSISTANT_MUTTER -> {
-                    // Wheezing frail caretaker mutter in dark corridors
-                    val syl = (0.55f + 0.45f * sin(2f * PI.toFloat() * 4.2f * t))
-                    val f = 142f + sin(t * 14f) * 18f
-                    val voice = sin(2f * PI.toFloat() * f * t) * 0.34f + lpSoft * 0.32f
+                    val syl = (0.55f + 0.45f * sin(twoPi * 4.2f * t))
+                    val f = 138f + sin(t * 14f) * 16f
+                    contPhase += twoPi * f / sampleRate
+                    val voice = sin(contPhase) * 0.34f + bp1.process(noise, 540f, 2.8f) * 0.28f
                     voice * syl * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.SKELETON_CHATTER -> {
-                    // Rapid eerie bone jaw clack-clack-clack
                     val step = (t * 14f) % 1f
-                    val clack = (sin(2f * PI.toFloat() * 520f * t) * 0.34f + sin(2f * PI.toFloat() * 880f * t) * 0.18f + lpWarm * 0.34f) * exp(-step * 10f)
+                    val smoothStep = (step / 0.10f).coerceIn(0f, 1f) * ((1f - step) / 0.12f).coerceIn(0f, 1f)
+                    val clack = (bp1.process(noise, 1480f, 5.2f) * 0.42f + bp2.process(noise, 680f, 4.2f) * 0.28f) * exp(-step * 9f) * smoothStep
                     clack * sin(PI.toFloat() * (t / durationSec))
                 }
                 SoundEffect.TRANQ_SHOOT -> {
-                    val airPop = lpWarm * 0.65f * exp(-t * 16f)
-                    val spring = sin(2f * PI.toFloat() * (420f - t * 680f).coerceAtLeast(110f) * t) * exp(-t * 18f) * 0.50f
-                    val thump = sin(2f * PI.toFloat() * 115f * t) * exp(-t * 22f) * 0.42f
-                    (airPop + spring + thump).coerceIn(-0.92f, 0.92f)
+                    val atk = (t / 0.006f).coerceIn(0f, 1f)
+                    val airPop = bp1.process(noise, 780f, 1.8f) * 0.62f * exp(-t * 16f)
+                    val spring = sin(twoPi * (420f - t * 680f).coerceAtLeast(110f) * t) * exp(-t * 18f) * 0.44f
+                    val thump = sin(twoPi * 115f * t) * exp(-t * 22f) * 0.42f
+                    ((airPop + spring + thump) * atk).coerceIn(-0.92f, 0.92f)
                 }
                 SoundEffect.TRANQ_RELOAD -> {
-                    val c1 = if (t < 0.16f) sin(2f * PI.toFloat() * 340f * t) * exp(-t * 28f) * 0.44f else 0f
-                    val slide = if (t in 0.14f..0.34f) lpSoft * 0.32f else 0f
-                    val latch = if (t > 0.30f) sin(2f * PI.toFloat() * 520f * (t - 0.30f)) * exp(-(t - 0.30f) * 26f) * 0.48f else 0f
+                    val c1e = (t / 0.006f).coerceIn(0f, 1f) * ((0.16f - t) / 0.015f).coerceIn(0f, 1f)
+                    val c1 = if (t < 0.16f) bp1.process(noise, 1280f, 5.0f) * exp(-t * 28f) * c1e * 0.44f else 0f
+                    val sEnv = ((t - 0.14f) / 0.020f).coerceIn(0f, 1f) * ((0.34f - t) / 0.020f).coerceIn(0f, 1f)
+                    val slide = if (t in 0.14f..0.34f) bp2.process(noise, 480f, 2.2f) * 0.34f * sEnv else 0f
+                    val tl = (t - 0.30f).coerceAtLeast(0f)
+                    val latch = if (t > 0.30f) bp3.process(noise, 1620f, 5.4f) * exp(-tl * 26f) * (tl / 0.006f).coerceIn(0f, 1f) * 0.48f else 0f
                     c1 + slide + latch
                 }
                 SoundEffect.NOSFERATU_DASH -> {
-                    val whoosh = lpWarm * 0.68f * sin(PI.toFloat() * (t / durationSec))
-                    val snarl = sin(2f * PI.toFloat() * (145f + sin(t * 36f) * 28f) * t) * exp(-t * 4.5f) * 0.38f
+                    val whoosh = bp1.process(noise, 440f + sin(t * 9f) * 120f, 1.5f) * 0.64f * sin(PI.toFloat() * (t / durationSec))
+                    val snarl = sin(twoPi * (128f + sin(t * 28f) * 22f) * t) * exp(-t * 4.5f) * (t / 0.012f).coerceIn(0f, 1f) * 0.34f
                     (whoosh + snarl).coerceIn(-0.92f, 0.92f)
                 }
                 SoundEffect.ENEMY_COLLAPSE -> {
-                    val drop = sin(2f * PI.toFloat() * 54f * t) * exp(-t * 9f) * 0.72f
-                    val settle = if (t > 0.22f) sin(2f * PI.toFloat() * 42f * (t - 0.22f)) * exp(-(t - 0.22f) * 14f) * 0.42f else 0f
-                    val cloth = lpSoft * 0.38f * exp(-t * 10f)
-                    (drop + settle + cloth).coerceIn(-0.92f, 0.92f)
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val drop = sin(twoPi * 54f * t) * exp(-t * 9f) * 0.72f
+                    val ts = (t - 0.22f).coerceAtLeast(0f)
+                    val settle = if (t > 0.22f) sin(twoPi * 42f * ts) * exp(-ts * 14f) * (ts / 0.010f).coerceIn(0f, 1f) * 0.42f else 0f
+                    val cloth = bp1.process(noise, 340f, 1.6f) * 0.38f * exp(-t * 10f)
+                    ((drop + settle + cloth) * atk).coerceIn(-0.92f, 0.92f)
+                }
+                SoundEffect.CAR_ENGINE_ARRIVE -> {
+                    // Vintage night delivery car engine cruising then braking on gravel to idle & engine off
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val rpmFreq = when {
+                        u < 0.55f -> 48f - u * 10f
+                        u < 0.85f -> 42.5f - (u - 0.55f) * 48f
+                        else -> (28f - (u - 0.85f) * 90f).coerceAtLeast(14f)
+                    }
+                    contPhase += rpmFreq / sampleRate
+                    if (contPhase >= 1f) contPhase -= 1f
+                    contPhase2 += (rpmFreq * 2f) / sampleRate
+                    if (contPhase2 >= 1f) contPhase2 -= 1f
+                    val motor = (sin(twoPi * contPhase) * 0.44f + sin(twoPi * contPhase2) * 0.28f + sin(twoPi * contPhase * 3f) * 0.14f)
+                    val gravelBrake = if (u in 0.48f..0.84f) {
+                        val bEnv = sin(PI.toFloat() * ((u - 0.48f) / 0.36f))
+                        bp1.process(noise, 680f, 1.6f) * 0.32f * bEnv
+                    } else 0f
+                    val roadHum = bp2.process(noise, 140f, 1.8f) * 0.24f * (1f - u * 0.7f)
+                    val fade = (t / 0.12f).coerceIn(0f, 1f) * ((1f - u) / 0.14f).coerceIn(0f, 1f)
+                    (motor * 0.65f + gravelBrake + roadHum) * fade * 0.85f
+                }
+                SoundEffect.CAR_DOOR_SHUT -> {
+                    // Heavy steel car door latch click + muffled cabin bass thump
+                    val atk = (t / 0.005f).coerceIn(0f, 1f)
+                    val latchClick = bp1.process(noise, 1720f, 5.0f) * exp(-t * 48f) * 0.38f
+                    val t2 = (t - 0.045f).coerceAtLeast(0f)
+                    val thump = if (t > 0.045f) {
+                        val a2 = (t2 / 0.006f).coerceIn(0f, 1f)
+                        (sin(twoPi * 62f * t2) * 0.66f + bp2.process(noise, 210f, 2.2f) * 0.44f) * exp(-t2 * 16f) * a2
+                    } else 0f
+                    (latchClick + thump) * atk * 0.90f
+                }
+                SoundEffect.BOMB_TICK_FUSE -> {
+                    // Accelerating ominous mechanical ticks + sizzling burning fuse hiss
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val tickHz = 3.2f + u * 6.5f
+                    contPhase += tickHz / sampleRate
+                    val tickFrac = contPhase - kotlin.math.floor(contPhase)
+                    val tick = if (tickFrac < 0.08f) {
+                        val lt = tickFrac / tickHz
+                        (sin(twoPi * 1620f * lt) * 0.28f + bp1.process(noise, 2200f, 6.0f) * 0.36f) * exp(-lt * 65f)
+                    } else 0f
+                    val fuseHiss = bp2.process(noise, 2800f + sin(t * 21f) * 600f, 1.5f) * (0.20f + u * 0.22f)
+                    val swell = (t / 0.08f).coerceIn(0f, 1f) * ((1f - u) / 0.08f).coerceIn(0f, 1f)
+                    (tick + fuseHiss) * swell * 0.88f
+                }
+                SoundEffect.GIANT_SWALLOW -> {
+                    // Cavernous low monster inhale/roar -> heavy jaw snap -> deep gullet rumble
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val roar = sin(twoPi * (56f - u * 22f) * t) * 0.56f * sin(PI.toFloat() * u)
+                    val jawT = (t - 0.52f).coerceAtLeast(0f)
+                    val jawSnap = if (t > 0.52f) {
+                        val ja = (jawT / 0.005f).coerceIn(0f, 1f)
+                        (sin(twoPi * 78f * jawT) * 0.55f + bp1.process(noise, 540f, 2.6f) * 0.52f) * exp(-jawT * 14f) * ja
+                    } else 0f
+                    val gulp = bp2.process(noise, 220f + sin(t * 9f) * 55f, 2.4f) * 0.40f * sin(PI.toFloat() * u)
+                    (roar + jawSnap + gulp) * 0.90f
+                }
+                SoundEffect.COOK_CLEAVER_STRIKE -> {
+                    // Sharp steel air slash (0..0.28s) -> heavy cleaver butcher-block strike (0.28s+)
+                    val slashEnv = if (t < 0.30f) sin(PI.toFloat() * (t / 0.30f)) else 0f
+                    val slash = bp1.process(noise, 1100f + t * 1800f, 2.4f) * 0.44f * slashEnv
+                    val ts = (t - 0.28f).coerceAtLeast(0f)
+                    val strike = if (t >= 0.28f) {
+                        val sa = (ts / 0.004f).coerceIn(0f, 1f)
+                        val blockThud = sin(twoPi * 96f * ts) * exp(-ts * 14f) * 0.66f
+                        val steelRing = (sin(twoPi * 1380f * ts) * 0.24f + bp2.process(noise, 1850f, 5.2f) * 0.38f) * exp(-ts * 18f)
+                        (blockThud + steelRing) * sa
+                    } else 0f
+                    (slash + strike) * 0.92f
                 }
             }
         }
 
         val isStep = effect == SoundEffect.STEP_PLAYER || effect == SoundEffect.STEP_WOOD ||
             effect == SoundEffect.STEP_GRASS || effect == SoundEffect.STEP_NOSFERATU ||
+            effect == SoundEffect.STEP_ASSISTANT || effect == SoundEffect.STEP_COOK ||
+            effect == SoundEffect.STEP_SCIENTIST || effect == SoundEffect.STEP_SKELETON ||
             effect == SoundEffect.GIANT_STOMP
         if (isStep) {
             var sLp = 0f
             for (i in 0 until count) {
-                sLp = sLp * 0.72f + dry[i] * 0.28f
+                sLp = sLp * 0.64f + dry[i] * 0.36f
                 dry[i] = sLp
             }
         }
 
-        val reverbDelay = (sampleRate * 0.042f).toInt()
+        val reverbDelay = (sampleRate * 0.044f).toInt()
         val addReverb = !isStep
-        val fadeInSamples = (sampleRate * 0.008f).toInt().coerceAtLeast(1)
-        val fadeOutSamples = (sampleRate * 0.016f).toInt().coerceAtLeast(1)
+        val fadeInSamples = (sampleRate * 0.010f).toInt().coerceAtLeast(1)
+        val fadeOutSamples = (sampleRate * 0.022f).toInt().coerceAtLeast(1)
         val out = ShortArray(count)
         for (i in 0 until count) {
-            val echo = if (addReverb && i >= reverbDelay) dry[i - reverbDelay] * 0.24f else 0f
+            val echo = if (addReverb && i >= reverbDelay) dry[i - reverbDelay] * 0.22f else 0f
             val fadeIn = if (i < fadeInSamples) {
                 0.5f - 0.5f * cos(PI.toFloat() * i / fadeInSamples)
             } else 1f
@@ -961,7 +1401,7 @@ class SoundEngine {
             val fadeOut = if (remain < fadeOutSamples) {
                 0.5f - 0.5f * cos(PI.toFloat() * remain / fadeOutSamples)
             } else 1f
-            val mixed = ((dry[i] + echo) * fadeIn * fadeOut).coerceIn(-0.95f, 0.95f)
+            val mixed = fastSoftClip((dry[i] + echo) * fadeIn * fadeOut).coerceIn(-0.95f, 0.95f)
             out[i] = (mixed * Short.MAX_VALUE).toInt().toShort()
         }
         return out

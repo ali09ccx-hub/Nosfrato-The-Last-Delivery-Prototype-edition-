@@ -21,7 +21,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.model.GameScreenMode
 import com.example.game.state.GameViewModel
 import com.example.game.ui.DayTransitionOverlay
+import com.example.game.ui.DeathCutsceneOverlay
 import com.example.game.ui.EndingVictoryOverlay
+import com.example.game.ui.FirstLaunchSetupOverlay
 import com.example.game.ui.GameHudOverlay
 import com.example.game.ui.GameOverOverlay
 import com.example.game.ui.GameViewport
@@ -122,6 +124,15 @@ private fun NosferatoAlpha1Root(
         )
 
         when (hudState.mode) {
+            GameScreenMode.FIRST_LAUNCH_SETUP -> {
+                FirstLaunchSetupOverlay(
+                    initialLanguage = hudState.settings.language,
+                    initialMusicEnabled = hudState.settings.musicEnabled,
+                    onConfirm = { selectedLang, musicOn ->
+                        viewModel.confirmInitialSetup(selectedLang, musicOn)
+                    }
+                )
+            }
             GameScreenMode.TITLE -> {
                 TitleMenuOverlay(
                     state = hudState,
@@ -151,6 +162,7 @@ private fun NosferatoAlpha1Root(
                 IntroOverlay(
                     lang = lang,
                     subtitle = hudState.intro.promptAr,
+                    fadeBlack = hudState.intro.fadeBlack,
                     onSkip = { viewModel.skipIntro() }
                 )
             }
@@ -181,6 +193,14 @@ private fun NosferatoAlpha1Root(
             }
             GameScreenMode.CAPTURED -> {
                 // Fullscreen dramatic jumpscare viewport handles capture shake & blackout
+            }
+            GameScreenMode.DEATH_CUTSCENE -> {
+                hudState.deathCutscene?.let { cutscene ->
+                    DeathCutsceneOverlay(
+                        lang = lang,
+                        cutscene = cutscene
+                    )
+                }
             }
             GameScreenMode.GAME_OVER -> {
                 GameOverOverlay(

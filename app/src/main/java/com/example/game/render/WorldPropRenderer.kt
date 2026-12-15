@@ -81,8 +81,8 @@ class WorldPropRenderer(
         val scd = MeshBuilder(); scd.addInvertedSkyDome(74f, 8, 18); skyCloudDome = scd.build()
         val mq = MeshBuilder()
         mq.addSimpleQuad(
-            -5.5f, -5.5f, 0f, 5.5f, -5.5f, 0f,
-            5.5f, 5.5f, 0f, -5.5f, 5.5f, 0f,
+            -0.5f, -0.5f, 0f, 0.5f, -0.5f, 0f,
+            0.5f, 0.5f, 0f, -0.5f, 0.5f, 0f,
             0f, 0f, 1f, 1f, 1f
         )
         moonQuad = mq.build()
@@ -374,14 +374,80 @@ class WorldPropRenderer(
                         negX = !wSolid
                     )
                 } else if (ch == 'F') {
-                    // Garden iron perimeter fence (stone curb + vertical iron pickets + top rail — ZERO middle crossbar!)
+                    // Garden iron perimeter fence: properly aligned E-W, N-S, and 90-degree corner piers (ZERO flipped pieces!)
                     b(TextureKind.GARDEN_GRASS).addFloorQuad(cx, baseY, cz, s, s)
-                    b(TextureKind.STONE_WALL).addBox(cx, baseY + 0.24f, cz, s, 0.48f, 0.34f)
-                    b(TextureKind.RUSTED_IRON).addBox(cx, baseY + ManorMap.FENCE_HEIGHT - 0.08f, cz, s, 0.14f, 0.14f)
-                    for (p in -2..2) {
-                        val px = if (tz == 0) cx + p * 0.46f else cx
-                        val pz = if (tz == 0) cz else cz + p * 0.46f
-                        b(TextureKind.RUSTED_IRON).addBox(px, baseY + ManorMap.FENCE_HEIGHT * 0.5f, pz, 0.08f, ManorMap.FENCE_HEIGHT, 0.08f)
+                    val fh = ManorMap.FENCE_HEIGHT
+                    fun isFenceJoin(ntx: Int, ntz: Int): Boolean {
+                        val nc = ManorMap.tileAt(floor, ntx, ntz)
+                        return nc == 'F' || nc == 'G' || nc == '#'
+                    }
+                    val connE = isFenceJoin(tx + 1, tz)
+                    val connW = isFenceJoin(tx - 1, tz)
+                    val connN = isFenceJoin(tx, tz - 1)
+                    val connS = isFenceJoin(tx, tz + 1)
+                    val hasEW = connE || connW
+                    val hasNS = connN || connS
+
+                    if (hasEW && !hasNS) {
+                        // Straight East-West fence run (Front/North garden boundary)
+                        b(TextureKind.STONE_WALL).addBox(cx, baseY + 0.24f, cz, s, 0.48f, 0.34f)
+                        b(TextureKind.RUSTED_IRON).addBox(cx, baseY + fh - 0.08f, cz, s, 0.14f, 0.14f)
+                        for (p in -2..2) {
+                            val px = cx + p * 0.46f
+                            b(TextureKind.RUSTED_IRON).addBox(px, baseY + fh * 0.5f, cz, 0.08f, fh, 0.08f)
+                            b(TextureKind.RUSTED_IRON).addBox(px, baseY + fh + 0.09f, cz, 0.05f, 0.18f, 0.05f)
+                        }
+                        // Flanking stone gate piers next to Mountain Exit Gate ('G')
+                        if (ManorMap.tileAt(floor, tx + 1, tz) == 'G') {
+                            b(TextureKind.STONE_WALL).addBox(cx + s * 0.42f, baseY + fh * 0.52f, cz, 0.44f, fh + 0.18f, 0.44f)
+                            b(TextureKind.STONE_WALL).addBox(cx + s * 0.42f, baseY + fh + 0.16f, cz, 0.54f, 0.12f, 0.54f)
+                        }
+                        if (ManorMap.tileAt(floor, tx - 1, tz) == 'G') {
+                            b(TextureKind.STONE_WALL).addBox(cx - s * 0.42f, baseY + fh * 0.52f, cz, 0.44f, fh + 0.18f, 0.44f)
+                            b(TextureKind.STONE_WALL).addBox(cx - s * 0.42f, baseY + fh + 0.16f, cz, 0.54f, 0.12f, 0.54f)
+                        }
+                    } else if (hasNS && !hasEW) {
+                        // Straight North-South fence run (West & East garden boundaries — rotated 90 deg along Z!)
+                        b(TextureKind.STONE_WALL).addBox(cx, baseY + 0.24f, cz, 0.34f, 0.48f, s)
+                        b(TextureKind.RUSTED_IRON).addBox(cx, baseY + fh - 0.08f, cz, 0.14f, 0.14f, s)
+                        for (p in -2..2) {
+                            val pz = cz + p * 0.46f
+                            b(TextureKind.RUSTED_IRON).addBox(cx, baseY + fh * 0.5f, pz, 0.08f, fh, 0.08f)
+                            b(TextureKind.RUSTED_IRON).addBox(cx, baseY + fh + 0.09f, pz, 0.05f, 0.18f, 0.05f)
+                        }
+                    } else {
+                        // Clean 90-degree stone corner pier with flush half-runs only toward connected sides
+                        b(TextureKind.STONE_WALL).addBox(cx, baseY + fh * 0.52f, cz, 0.52f, fh + 0.18f, 0.52f)
+                        b(TextureKind.STONE_WALL).addBox(cx, baseY + fh + 0.16f, cz, 0.62f, 0.12f, 0.62f)
+                        val halfLen = s * 0.5f
+                        if (connE) {
+                            b(TextureKind.STONE_WALL).addBox(cx + halfLen * 0.5f, baseY + 0.24f, cz, halfLen, 0.48f, 0.34f)
+                            b(TextureKind.RUSTED_IRON).addBox(cx + halfLen * 0.5f, baseY + fh - 0.08f, cz, halfLen, 0.14f, 0.14f)
+                            for (p in 1..2) {
+                                b(TextureKind.RUSTED_IRON).addBox(cx + p * 0.46f, baseY + fh * 0.5f, cz, 0.08f, fh, 0.08f)
+                            }
+                        }
+                        if (connW) {
+                            b(TextureKind.STONE_WALL).addBox(cx - halfLen * 0.5f, baseY + 0.24f, cz, halfLen, 0.48f, 0.34f)
+                            b(TextureKind.RUSTED_IRON).addBox(cx - halfLen * 0.5f, baseY + fh - 0.08f, cz, halfLen, 0.14f, 0.14f)
+                            for (p in 1..2) {
+                                b(TextureKind.RUSTED_IRON).addBox(cx - p * 0.46f, baseY + fh * 0.5f, cz, 0.08f, fh, 0.08f)
+                            }
+                        }
+                        if (connS) {
+                            b(TextureKind.STONE_WALL).addBox(cx, baseY + 0.24f, cz + halfLen * 0.5f, 0.34f, 0.48f, halfLen)
+                            b(TextureKind.RUSTED_IRON).addBox(cx, baseY + fh - 0.08f, cz + halfLen * 0.5f, 0.14f, 0.14f, halfLen)
+                            for (p in 1..2) {
+                                b(TextureKind.RUSTED_IRON).addBox(cx, baseY + fh * 0.5f, cz + p * 0.46f, 0.08f, fh, 0.08f)
+                            }
+                        }
+                        if (connN) {
+                            b(TextureKind.STONE_WALL).addBox(cx, baseY + 0.24f, cz - halfLen * 0.5f, 0.34f, 0.48f, halfLen)
+                            b(TextureKind.RUSTED_IRON).addBox(cx, baseY + fh - 0.08f, cz - halfLen * 0.5f, 0.14f, 0.14f, halfLen)
+                            for (p in 1..2) {
+                                b(TextureKind.RUSTED_IRON).addBox(cx, baseY + fh * 0.5f, cz - p * 0.46f, 0.08f, fh, 0.08f)
+                            }
+                        }
                     }
                 } else if (ch == 'X') {
                     // Permanently Blocked Alpha 2 Upper Staircase (x=10..11, z=10..11 facing North)
@@ -937,18 +1003,33 @@ class WorldPropRenderer(
         shaderQuality: Int = 2
     ) {
         setUnlit(true)
-        // Photorealistic full-moon starry storm-cloud night skybox dome
+        // Photorealistic starry storm-cloud night skybox dome
         Matrix.setIdentityM(mMat, 0)
         Matrix.translateM(mMat, 0, camX, camY - 10f, camZ)
         Matrix.rotateM(mMat, 0, -90f, 0f, 1f, 0f)
         drawCallback(skyDome, TextureKind.SKYBOX_NIGHT, mMat, 1f, 1f, 1f)
+
+        // Properly proportioned, distortion-free gothic full moon with subtle silver-blue halo
+        // Placed high in the northern moonlit sky (~5.2 deg lunar disc diameter — atmospheric & realistic!)
+        val moonDist = 68f
+        val dirX = -0.22f
+        val dirY = 0.44f
+        val dirZ = -0.87f
+        val yawToCam = kotlin.math.atan2(-dirX, -dirZ) * (180f / PI.toFloat())
+        val pitchToCam = kotlin.math.asin(dirY.coerceIn(-0.98f, 0.98f)) * (180f / PI.toFloat())
+        Matrix.setIdentityM(mMat, 0)
+        Matrix.translateM(mMat, 0, camX + dirX * moonDist, camY + dirY * moonDist, camZ + dirZ * moonDist)
+        Matrix.rotateM(mMat, 0, yawToCam, 0f, 1f, 0f)
+        Matrix.rotateM(mMat, 0, pitchToCam, 1f, 0f, 0f)
+        Matrix.scaleM(mMat, 0, 10.6f, 10.6f, 1f)
+        drawAlphaCallback(moonQuad, TextureKind.MOON_REALISTIC, mMat, 0.96f, 0.97f, 1.0f, 1.0f)
 
         // Drifting moonlit volumetric cloud layer on Medium/High shader quality
         if (shaderQuality >= 1) {
             Matrix.setIdentityM(mMat, 0)
             Matrix.translateM(mMat, 0, camX, camY - 8f, camZ)
             Matrix.rotateM(mMat, 0, (timeSec * 0.55f) % 360f, 0f, 1f, 0f)
-            drawAlphaCallback(skyCloudDome, TextureKind.SKY_CLOUDS, mMat, 0.88f, 0.92f, 1.0f, 0.32f)
+            drawAlphaCallback(skyCloudDome, TextureKind.SKY_CLOUDS, mMat, 0.88f, 0.92f, 1.0f, 0.30f)
         }
         setUnlit(false)
     }
@@ -1270,6 +1351,90 @@ class WorldPropRenderer(
                 drawSubBox(mat, tex, 0.030f, 0.026f, 0.048f, 0.056f, 0.028f, 0.028f, r, g, b)
             }
         }
+    }
+
+    /**
+     * PS1-style 3D Delivery Car (exterior body + open-windshield interior dashboard, steering wheel,
+     * headlights, and parcel box) used in the Opening Cutscene outside Nosferatu's Manor.
+     */
+    fun drawDeliveryCar(cx: Float, baseY: Float, cz: Float, engineVib: Float, headlightsOn: Boolean) {
+        val vibY = baseY + engineVib
+        setSpecPower(0.38f)
+
+        // 4 rubber wheels
+        for (wx in listOf(-0.92f, 0.92f)) {
+            for (wz in listOf(-1.25f, 1.25f)) {
+                drawBoxWorld(TextureKind.DARK_WOOD, cx + wx, baseY + 0.30f, cz + wz, 0.28f, 0.60f, 0.60f, 0.14f, 0.14f, 0.16f)
+                drawBoxWorld(TextureKind.SAFE_METAL, cx + wx * 1.03f, baseY + 0.30f, cz + wz, 0.24f, 0.28f, 0.28f, 0.55f, 0.58f, 0.62f)
+            }
+        }
+
+        // Lower chassis floor & side rocker panels (dark midnight blue-grey delivery sedan)
+        drawBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 0.36f, cz, 1.84f, 0.14f, 3.85f, 0.18f, 0.21f, 0.26f)
+        // Left & right doors (lower half)
+        drawBoxWorld(TextureKind.SAFE_METAL, cx - 0.89f, vibY + 0.72f, cz - 0.05f, 0.10f, 0.66f, 2.05f, 0.22f, 0.26f, 0.32f)
+        drawBoxWorld(TextureKind.SAFE_METAL, cx + 0.89f, vibY + 0.72f, cz - 0.05f, 0.10f, 0.66f, 2.05f, 0.22f, 0.26f, 0.32f)
+
+        // Front hood extending toward +Z (toward manor door)
+        drawBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 0.78f, cz + 1.42f, 1.82f, 0.52f, 1.22f, 0.21f, 0.25f, 0.31f)
+        // Front radiator grille & chrome bumper
+        drawBoxWorld(TextureKind.RUSTED_IRON, cx, vibY + 0.68f, cz + 2.05f, 1.22f, 0.32f, 0.08f, 0.20f, 0.22f, 0.25f)
+        drawBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 0.48f, cz + 2.10f, 1.88f, 0.14f, 0.14f, 0.64f, 0.68f, 0.72f)
+
+        // Rear trunk / delivery box behind driver
+        drawBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 1.05f, cz - 1.42f, 1.84f, 1.08f, 1.08f, 0.19f, 0.22f, 0.28f)
+
+        // Roof & thin windshield A-pillars (leaving wide open front & side view for driver camera!)
+        drawBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 1.66f, cz - 0.28f, 1.76f, 0.10f, 2.10f, 0.18f, 0.22f, 0.27f)
+        drawBoxWorld(TextureKind.RUSTED_IRON, cx - 0.85f, vibY + 1.34f, cz + 0.72f, 0.09f, 0.64f, 0.11f, 0.16f, 0.18f, 0.22f)
+        drawBoxWorld(TextureKind.RUSTED_IRON, cx + 0.85f, vibY + 1.34f, cz + 0.72f, 0.09f, 0.64f, 0.11f, 0.16f, 0.18f, 0.22f)
+        drawBoxWorld(TextureKind.RUSTED_IRON, cx, vibY + 1.56f, cz + 0.75f, 1.72f, 0.08f, 0.09f, 0.16f, 0.18f, 0.22f)
+
+        // Cabin interior dashboard + softly glowing amber speedometer cluster
+        drawBoxWorld(TextureKind.DARK_WOOD, cx, vibY + 0.96f, cz + 0.68f, 1.66f, 0.28f, 0.42f, 0.20f, 0.18f, 0.17f)
+        // Steering wheel column & rim on driver's left side (x = cx + 0.36 since car faces +Z)
+        drawBoxWorld(TextureKind.RUSTED_IRON, cx + 0.36f, vibY + 1.04f, cz + 0.48f, 0.07f, 0.07f, 0.28f, 0.24f, 0.24f, 0.26f)
+        drawBoxWorld(TextureKind.DARK_WOOD, cx + 0.36f, vibY + 1.16f, cz + 0.34f, 0.34f, 0.05f, 0.05f, 0.16f, 0.14f, 0.14f)
+        drawBoxWorld(TextureKind.DARK_WOOD, cx + 0.36f, vibY + 0.90f, cz + 0.34f, 0.34f, 0.05f, 0.05f, 0.16f, 0.14f, 0.14f)
+        drawBoxWorld(TextureKind.DARK_WOOD, cx + 0.51f, vibY + 1.03f, cz + 0.34f, 0.05f, 0.26f, 0.05f, 0.16f, 0.14f, 0.14f)
+        drawBoxWorld(TextureKind.DARK_WOOD, cx + 0.21f, vibY + 1.03f, cz + 0.34f, 0.05f, 0.26f, 0.05f, 0.16f, 0.14f, 0.14f)
+
+        // Delivery parcel box sitting on passenger seat (x = cx - 0.40)
+        drawBoxWorld(TextureKind.BARREL_WOOD, cx - 0.42f, vibY + 0.88f, cz + 0.18f, 0.42f, 0.32f, 0.38f, 0.86f, 0.72f, 0.52f)
+        drawBoxWorld(TextureKind.ITEM_RED, cx - 0.42f, vibY + 1.05f, cz + 0.18f, 0.44f, 0.03f, 0.08f, 0.78f, 0.18f, 0.18f)
+
+        // Unlit warm gauge glow & headlights
+        setUnlit(true)
+        drawBoxWorld(TextureKind.ITEM_GOLD, cx + 0.36f, vibY + 1.03f, cz + 0.46f, 0.22f, 0.07f, 0.02f, 0.85f, 0.62f, 0.24f)
+        if (headlightsOn) {
+            drawBoxWorld(TextureKind.ITEM_GOLD, cx - 0.64f, vibY + 0.72f, cz + 2.06f, 0.26f, 0.18f, 0.06f, 1.0f, 0.94f, 0.72f)
+            drawBoxWorld(TextureKind.ITEM_GOLD, cx + 0.64f, vibY + 0.72f, cz + 2.06f, 0.26f, 0.18f, 0.06f, 1.0f, 0.94f, 0.72f)
+        }
+        setUnlit(false)
+    }
+
+    /**
+     * Ticking red Blast Charge with iron straps, blinking crimson LED & sizzling fuse spark
+     * used in Death Cutscene #1 (Bomb Execution).
+     */
+    fun drawCutsceneBomb(x: Float, baseY: Float, z: Float, timeSec: Float, urgency: Float) {
+        setSpecPower(0.55f)
+        // Red explosive blocks strapped tightly together
+        drawBoxWorld(TextureKind.ITEM_RED, x, baseY + 0.16f, z, 0.44f, 0.26f, 0.34f, 0.94f, 0.18f, 0.15f)
+        drawBoxWorld(TextureKind.RUSTED_IRON, x - 0.13f, baseY + 0.17f, z, 0.06f, 0.29f, 0.36f, 0.28f, 0.30f, 0.34f)
+        drawBoxWorld(TextureKind.RUSTED_IRON, x + 0.13f, baseY + 0.17f, z, 0.06f, 0.29f, 0.36f, 0.28f, 0.30f, 0.34f)
+        // Timer housing box
+        drawBoxWorld(TextureKind.SAFE_METAL, x, baseY + 0.32f, z, 0.22f, 0.08f, 0.20f, 0.62f, 0.65f, 0.70f)
+        // Blinking LED + sizzling spark tip (faster blink as urgency increases)
+        val blinkRate = 6f + urgency * 18f
+        val blinkOn = sin(timeSec * blinkRate) > 0f
+        setUnlit(true)
+        if (blinkOn) {
+            drawBoxWorld(TextureKind.ITEM_RED, x + 0.05f, baseY + 0.38f, z + 0.04f, 0.06f, 0.05f, 0.06f, 1.0f, 0.15f, 0.12f)
+        }
+        val sparkScale = 0.05f + abs(sin(timeSec * 29f)) * 0.05f
+        drawBoxWorld(TextureKind.ITEM_GOLD, x - 0.08f, baseY + 0.42f, z, sparkScale, sparkScale, sparkScale, 1.0f, 0.82f, 0.28f)
+        setUnlit(false)
     }
 
     private fun drawBoxWorld(

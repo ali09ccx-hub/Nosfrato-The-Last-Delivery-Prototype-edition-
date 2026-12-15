@@ -29,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.Button
@@ -41,6 +43,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.i18n.GameStrings
 import com.example.game.i18n.GameWorldLocalization
+import com.example.game.model.DeathCutsceneKind
+import com.example.game.model.DeathCutsceneState
 import com.example.game.model.DifficultyLevel
 import com.example.game.model.GameLanguage
 import com.example.game.model.GameSettings
@@ -75,6 +83,321 @@ private val AntiqueGold = Color(0xFFE8C882)
 private val PanelDark = Color(0xD80D0B12)
 private val PanelTranslucent = Color(0xB80A0810)
 private val BoneText = Color(0xFFF3EEE6)
+
+/**
+ * First-Launch Initial Setup Screen (shown ONLY on the very first run).
+ * Zero music plays until the player picks their Language + Music preference and confirms.
+ */
+@Composable
+fun FirstLaunchSetupOverlay(
+    initialLanguage: GameLanguage,
+    initialMusicEnabled: Boolean,
+    onConfirm: (GameLanguage, Boolean) -> Unit
+) {
+    var selectedLang by remember { mutableStateOf(initialLanguage) }
+    var musicOn by remember { mutableStateOf(initialMusicEnabled) }
+    val uiStrings = GameStrings.of(selectedLang)
+
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (selectedLang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color(0xEC06050A),
+                        0.5f to Color(0xDF0A0811),
+                        1.0f to Color(0xF5050408)
+                    )
+                )
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .testTag("first_launch_setup_screen"),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 760.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(PanelDark)
+                    .border(1.5.dp, AntiqueGold.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "NOSFERATO: LAST DELIVERY",
+                            color = AntiqueGold.copy(alpha = 0.72f),
+                            fontFamily = GothicDisplayFont,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 3.sp
+                        )
+                        Text(
+                            text = GameWorldLocalization.initialSetupTitle(selectedLang),
+                            color = BoneText,
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = GameWorldLocalization.initialSetupSubtitle(selectedLang),
+                            color = BoneText.copy(alpha = 0.72f),
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Two-pane landscape layout: Left = 16-Language Picker, Right = Music Toggle & Confirm
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    // Left Pane: 16 Languages Grid
+                    Column(
+                        modifier = Modifier
+                            .weight(0.58f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xAA120F1A))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Language,
+                                contentDescription = uiStrings.chooseLanguage,
+                                tint = AntiqueGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = uiStrings.chooseLanguage,
+                                color = AntiqueGold,
+                                fontFamily = ArabicBodyFont,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 185.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            GameLanguage.entries.chunked(2).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rowItems.forEach { item ->
+                                        val active = item == selectedLang
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("setup_lang_${item.code}")
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(if (active) Color(0xFF521B25) else Color(0xFF191623))
+                                                .border(
+                                                    width = if (active) 1.5.dp else 1.dp,
+                                                    color = if (active) AntiqueGold else Color.White.copy(alpha = 0.14f),
+                                                    shape = RoundedCornerShape(9.dp)
+                                                )
+                                                .clickable { selectedLang = item }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = item.nativeName,
+                                                    color = if (active) AntiqueGold else BoneText,
+                                                    fontFamily = ArabicBodyFont,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = item.englishName,
+                                                    color = BoneText.copy(alpha = 0.55f),
+                                                    fontFamily = ArabicBodyFont,
+                                                    fontSize = 9.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (active) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription = null,
+                                                    tint = AntiqueGold,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    // Right Pane: Music On/Off Card + Confirm Button
+                    Column(
+                        modifier = Modifier.weight(0.42f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xAA120F1A))
+                                .border(1.dp, AntiqueGold.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (musicOn) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
+                                    contentDescription = GameWorldLocalization.musicSettingLabel(selectedLang),
+                                    tint = if (musicOn) Color(0xFF88F2B0) else Color(0xFFFF8888),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = GameWorldLocalization.musicSettingLabel(selectedLang),
+                                    color = AntiqueGold,
+                                    fontFamily = ArabicBodyFont,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                // Music ON
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("setup_music_on_button")
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (musicOn) Color(0xFF1F4733) else Color(0xFF1A1724))
+                                        .border(
+                                            width = if (musicOn) 1.6.dp else 1.dp,
+                                            color = if (musicOn) Color(0xFF7BE8A6) else Color.White.copy(alpha = 0.16f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { musicOn = true }
+                                        .padding(horizontal = 6.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = GameWorldLocalization.musicOnLabel(selectedLang),
+                                        color = if (musicOn) Color(0xFFA7FFCA) else BoneText.copy(alpha = 0.78f),
+                                        fontFamily = ArabicBodyFont,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                // Music OFF
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("setup_music_off_button")
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (!musicOn) Color(0xFF541C24) else Color(0xFF1A1724))
+                                        .border(
+                                            width = if (!musicOn) 1.6.dp else 1.dp,
+                                            color = if (!musicOn) Color(0xFFFF8888) else Color.White.copy(alpha = 0.16f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { musicOn = false }
+                                        .padding(horizontal = 6.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = GameWorldLocalization.musicOffLabel(selectedLang),
+                                        color = if (!musicOn) Color(0xFFFFB0B5) else BoneText.copy(alpha = 0.78f),
+                                        fontFamily = ArabicBodyFont,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = GameWorldLocalization.musicSfxPreservedHint(selectedLang),
+                                color = BoneText.copy(alpha = 0.68f),
+                                fontFamily = ArabicBodyFont,
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp
+                            )
+                        }
+
+                        Button(
+                            onClick = { onConfirm(selectedLang, musicOn) },
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .border(1.4.dp, AntiqueGold.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                .testTag("confirm_initial_setup_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = BoneText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = GameWorldLocalization.confirmAndContinue(selectedLang),
+                                color = BoneText,
+                                fontFamily = ArabicBodyFont,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * AAA Cinematic Title Menu:
@@ -508,7 +831,7 @@ fun LobbySetupOverlay(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    // Header + Mute button
+                    // Header + Music toggle + Mute button
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -522,29 +845,59 @@ fun LobbySetupOverlay(
                             fontWeight = FontWeight.ExtraBold
                         )
                         Row(
-                            modifier = Modifier
-                                .testTag("lobby_mute_button")
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (settings.isMuted) Color(0xFF521E24) else Color(0xFF1E2D24))
-                                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
-                                .clickable { onUpdateSettings { it.copy(isMuted = !it.isMuted) } }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = if (settings.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = s.volume,
-                                tint = if (settings.isMuted) Color(0xFFFF8888) else Color(0xFF88F2B0),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (settings.isMuted) s.muted else s.soundOn,
-                                color = BoneText,
-                                fontFamily = ArabicBodyFont,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .testTag("lobby_music_button")
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (settings.musicEnabled) Color(0xFF1E2D24) else Color(0xFF472026))
+                                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                    .clickable { onUpdateSettings { it.copy(musicEnabled = !it.musicEnabled) } }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (settings.musicEnabled) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
+                                    contentDescription = GameWorldLocalization.musicSettingLabel(lang),
+                                    tint = if (settings.musicEnabled) Color(0xFF88F2B0) else Color(0xFFFF8888),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = GameWorldLocalization.musicSettingLabel(lang),
+                                    color = BoneText,
+                                    fontFamily = ArabicBodyFont,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .testTag("lobby_mute_button")
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (settings.isMuted) Color(0xFF521E24) else Color(0xFF1E2D24))
+                                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                    .clickable { onUpdateSettings { it.copy(isMuted = !it.isMuted) } }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (settings.isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = s.volume,
+                                    tint = if (settings.isMuted) Color(0xFFFF8888) else Color(0xFF88F2B0),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (settings.isMuted) s.muted else s.soundOn,
+                                    color = BoneText,
+                                    fontFamily = ArabicBodyFont,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
 
@@ -1080,47 +1433,165 @@ private fun EndingBadge(title: String, unlocked: Boolean) {
 fun IntroOverlay(
     lang: GameLanguage,
     subtitle: String,
+    fadeBlack: Float = 0f,
     onSkip: () -> Unit
 ) {
     val s = GameStrings.of(lang)
+    val clampedFade = fadeBlack.coerceIn(0f, 1f)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // PS1 widescreen cinematic letterbox bars
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .background(Color.Black)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .background(Color.Black)
+            )
+
+            // Bottom localized narration subtitle
+            if (subtitle.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 34.dp)
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xD808070D))
+                        .border(1.dp, AntiqueGold.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = subtitle,
+                        color = BoneText,
+                        fontFamily = ArabicBodyFont,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Smooth fade-to-black during ambush blackout
+            if (clampedFade > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = clampedFade))
+                )
+            }
+
+            // Skip button always reachable in top corner
+            OutlinedButton(
+                onClick = onSkip,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 32.dp)
+                    .height(48.dp)
+                    .background(Color(0x9908060C), RoundedCornerShape(24.dp))
+                    .testTag("skip_intro_button")
+            ) {
+                Text(s.skipIntro, color = AntiqueGold, fontFamily = ArabicBodyFont, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/**
+ * Enemy-Specific Final Death Cutscene Overlay (PS1 cinematic bars, impact flash, horror subtitle & blackout).
+ */
+@Composable
+fun DeathCutsceneOverlay(
+    lang: GameLanguage,
+    cutscene: DeathCutsceneState
+) {
+    val flashAlpha = cutscene.flashAlpha.coerceIn(0f, 1f)
+    val fadeBlack = cutscene.fadeBlack.coerceIn(0f, 1f)
+    val flashColor = when (cutscene.kind) {
+        DeathCutsceneKind.BOMB_EXECUTION -> Color(0xFFFFD8A8)
+        DeathCutsceneKind.COOK_FEAST -> Color(0xFF9C0B16)
+        DeathCutsceneKind.GIANT_SWALLOW -> Color(0xFF3A040A)
+    }
+
     CompositionLocalProvider(
         LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(20.dp)
+                .testTag("death_cutscene_overlay")
         ) {
+            // PS1 widescreen cinematic letterbox bars
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(Color.Black)
+            )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .widthIn(max = 580.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xD80A0910))
-                    .border(1.dp, AntiqueGold.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 18.dp, vertical = 14.dp)
-            ) {
-                Text(
-                    text = subtitle,
-                    color = BoneText,
-                    fontFamily = ArabicBodyFont,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+                    .height(28.dp)
+                    .background(Color.Black)
+            )
+
+            // Bottom horror subtitle
+            if (cutscene.subtitle.isNotBlank() && fadeBlack < 0.88f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 36.dp)
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xDD110408))
+                        .border(1.dp, CrimsonBright.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = cutscene.subtitle,
+                        color = BoneText,
+                        fontFamily = ArabicBodyFont,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Explosion / Cleaver impact flash
+            if (flashAlpha > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(flashColor.copy(alpha = flashAlpha * 0.88f))
                 )
             }
-            OutlinedButton(
-                onClick = onSkip,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .height(48.dp)
-                    .testTag("skip_intro_button")
-            ) {
-                Text(s.skipIntro, color = AntiqueGold, fontFamily = ArabicBodyFont, fontWeight = FontWeight.Bold)
+
+            // Final blackout fade before Game Over screen
+            if (fadeBlack > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = fadeBlack))
+                )
             }
         }
     }
@@ -1466,6 +1937,33 @@ fun SettingsModal(
                     valueRange = 0f..1f,
                     colors = SliderDefaults.colors(thumbColor = AntiqueGold, activeTrackColor = CrimsonAccent)
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = GameWorldLocalization.musicSettingLabel(lang),
+                            color = BoneText,
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = GameWorldLocalization.musicSfxPreservedHint(lang),
+                            color = BoneText.copy(alpha = 0.62f),
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Switch(
+                        checked = settings.musicEnabled,
+                        onCheckedChange = { enabled -> onUpdate { it.copy(musicEnabled = enabled) } },
+                        modifier = Modifier.testTag("settings_music_switch")
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
