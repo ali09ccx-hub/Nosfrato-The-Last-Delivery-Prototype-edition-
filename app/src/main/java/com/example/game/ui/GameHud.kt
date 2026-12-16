@@ -23,10 +23,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -69,7 +73,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Brush
 import com.example.game.i18n.GameStrings
+import com.example.game.i18n.GameWorldLocalization
 import com.example.game.model.InteractionTargetKind
 import com.example.game.model.ItemId
 import com.example.game.state.GameUiState
@@ -103,6 +109,7 @@ fun GameHudOverlay(
     onQuickShove: () -> Unit,
     onOpenInventory: () -> Unit,
     onPause: () -> Unit,
+    onSlashKnife: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Keep unused callbacks referenced cleanly without altering callers
@@ -118,17 +125,36 @@ fun GameHudOverlay(
     val lang = state.settings.language
     val ui = GameStrings.of(lang)
     val holdingGun = state.activeHeldItem == ItemId.WOODEN_TRANQ_GUN && !state.player.isHiding
+    val holdingKnife = state.activeHeldItem == ItemId.FOREST_KNIFE && !state.player.isHiding
     val hasTarget = (state.aimTarget != null && !state.player.isHiding) || state.player.isHiding
-    val enemyLocked = holdingGun && state.aimEnemyInRange
+    val enemyLocked = (holdingGun || holdingKnife) && state.aimEnemyInRange
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
+        Box(modifier = modifier.fillMaxSize()) {
+            // --- PART 2 RED DAMAGE FLASH VIGNETTE (ONLY WHEN DAMAGED BY SPECTRAL GHOSTS) ---
+            val dmgAlpha = (state.player.hurtFlashTimer * 1.4f).coerceIn(0f, 0.55f)
+            if (dmgAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color(0xFF9C0A16).copy(alpha = dmgAlpha)
+                                )
+                            )
+                        )
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
             // --- DEAD CENTER: TINY CRISP WHITE SQUARE AIM DOT (ZERO CROSS) ---
             Box(
                 modifier = Modifier
@@ -213,6 +239,121 @@ fun GameHudOverlay(
                 )
             }
 
+            // --- TOP-CENTER CONDITIONAL ALPHA 2 HUD BARS (PART 2 HEALTH / YELLOW MAZE LAMPS / GENIE DIALOGUE) ---
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (state.player.inPart2Forest) {
+                    val hpFrac = (state.player.health / state.player.maxHealth.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                    val barColor = when {
+                        hpFrac > 0.55f -> Color(0xFF39D978)
+                        hpFrac > 0.28f -> Color(0xFFF0B429)
+                        else -> Color(0xFFFF3846)
+                    }
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .width(220.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xB808090C))
+                                .border(1.2.dp, barColor.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("part2_health_bar"),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = GameWorldLocalization.healthLabel(lang),
+                                    color = Color(0xFFF3EEE6),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFamily = FontFamily.Serif
+                                )
+                                Text(
+                                    text = "${state.player.health.toInt()} / ${state.player.maxHealth.toInt()}",
+                                    color = barColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0x55FFFFFF))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(hpFrac)
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(barColor)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (state.player.isInYellowMaze) {
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xC41D1606))
+                                .border(1.2.dp, Color(0xFFF6D258), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 14.dp, vertical = 5.dp)
+                                .testTag("yellow_maze_lamp_counter")
+                        ) {
+                            Text(
+                                text = GameWorldLocalization.lampsCounterLabel(lang, state.puzzle.lampsCollected),
+                                color = Color(0xFFFFEC9E),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Serif
+                            )
+                        }
+                    }
+                }
+
+                if (state.genieDialogueText.isNotEmpty()) {
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .widthIn(max = 460.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xD8081C24))
+                                .border(1.3.dp, Color(0xFF4BE3E8), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .testTag("genie_dialogue_banner")
+                        ) {
+                            Text(
+                                text = state.genieDialogueText,
+                                color = Color(0xFFE6FCFF),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Serif,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+
             // Single-item carry only — no inventory bag or hotbar slots on HUD!
 
             // --- BOTTOM-LEFT: CHALK-HATCHED VIRTUAL JOYSTICK ---
@@ -269,6 +410,17 @@ fun GameHudOverlay(
                         modifier = Modifier.testTag("fire_gun_button")
                     )
                 }
+            } else if (holdingKnife) {
+                // --- BOTTOM-RIGHT: CHALK FOREST KNIFE SLASH BUTTON (PART 2 DARK FOREST) ---
+                ChalkKnifeSlashButton(
+                    locked = enemyLocked,
+                    contentDesc = GameWorldLocalization.slashLabel(lang),
+                    onClick = onSlashKnife,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 10.dp, bottom = 14.dp)
+                        .testTag("knife_slash_button")
+                )
             }
 
             // --- BOTTOM-CENTER: CHALK-SKETCHED "Drop" BUTTON (ONLY VISIBLE WHEN CARRYING AN ITEM) ---
@@ -313,6 +465,7 @@ fun GameHudOverlay(
                         accentColor = Color(0xFFFF5A64)
                     )
                 }
+            }
             }
         }
     }
@@ -760,6 +913,61 @@ private fun ChalkFireCircleButton(
             drawCircle(color = accent, radius = r, center = c, style = Stroke(width = 2.4f))
             drawCircle(color = accent.copy(alpha = 0.85f), radius = r * 0.52f, center = c, style = Stroke(width = 2.0f))
             drawCircle(color = accent, radius = r * 0.18f, center = c)
+        }
+    }
+}
+
+/**
+ * Icon-only chalk Forest Knife Slash circle button for Part 2: The Dark Forest (diagonal steel dagger blade).
+ */
+@Composable
+private fun ChalkKnifeSlashButton(
+    locked: Boolean,
+    contentDesc: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = if (locked) Color(0xFF6AFFA0) else Color(0xFFEBEBEB)
+    Box(
+        modifier = modifier
+            .size(72.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(size.width * 0.5f, size.height * 0.5f)
+            val r = size.minDimension * 0.45f
+            drawCircle(color = if (locked) Color(0xA60A2B18) else Color(0x8809090D), radius = r, center = c)
+            drawCircle(color = accent, radius = r, center = c, style = Stroke(width = 2.4f))
+
+            // Diagonal slash blade silhouette (strictly diagonal, zero cross)
+            val bladePath = Path().apply {
+                moveTo(size.width * 0.72f, size.height * 0.24f)
+                lineTo(size.width * 0.40f, size.height * 0.56f)
+                lineTo(size.width * 0.48f, size.height * 0.64f)
+                lineTo(size.width * 0.74f, size.height * 0.34f)
+                close()
+            }
+            drawPath(path = bladePath, color = accent.copy(alpha = 0.92f))
+            // Handle grip along same diagonal
+            drawLine(
+                color = Color(0xFFC8A064),
+                start = Offset(size.width * 0.42f, size.height * 0.60f),
+                end = Offset(size.width * 0.26f, size.height * 0.76f),
+                strokeWidth = 6.5f,
+                cap = StrokeCap.Round
+            )
+            // Crescent slash arc
+            drawArc(
+                color = accent.copy(alpha = 0.65f),
+                startAngle = -65f,
+                sweepAngle = 95f,
+                useCenter = false,
+                topLeft = Offset(size.width * 0.18f, size.height * 0.18f),
+                size = Size(size.width * 0.64f, size.height * 0.64f),
+                style = Stroke(width = 2.0f, cap = StrokeCap.Round)
+            )
         }
     }
 }

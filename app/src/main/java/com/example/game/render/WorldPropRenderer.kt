@@ -330,10 +330,13 @@ class WorldPropRenderer(
             tx <= 7 && tz in 6..12 -> TextureKind.LIBRARY_WALL
             else -> TextureKind.PALACE_WALLPAPER
         }
-        else -> when {
+        2 -> when {
             tx <= 7 && tz in 8..12 -> TextureKind.KITCHEN_WALL
             else -> TextureKind.ROYAL_WALL
         }
+        3 -> TextureKind.ROYAL_WALL
+        4 -> TextureKind.YELLOW_MAZE_WALL
+        else -> TextureKind.DEAD_BARK
     }
 
     private fun bakeFloorStaticGeometry(floor: Int): Map<TextureKind, Mesh> {
@@ -353,17 +356,23 @@ class WorldPropRenderer(
                 val ch = grid[tz][tx]
                 val cx = (tx + 0.5f) * s
                 val cz = (tz + 0.5f) * s
-                val isGarden = floor == 1 && tz <= 4
+                val isGarden = floor == 1 && (tz <= 4 || (tx >= 22 && tz <= 8))
                 val isMine = floor == 0 && (ch == 'm' || ch == 'W' || ch == 'g')
                 val isLab = floor == 0 && ch == 'l'
+                val isYellowMaze = floor == ManorMap.FLOOR_YELLOW_MAZE
+                val isDarkForest = floor == ManorMap.FLOOR_DARK_FOREST
 
-                if (ch == '#') {
-                    // Hidden-face culled solid masonry wall with varied architectural styles!
-                    val nSolid = ManorMap.tileAt(floor, tx, tz - 1) == '#'
-                    val sSolid = ManorMap.tileAt(floor, tx, tz + 1) == '#'
-                    val eSolid = ManorMap.tileAt(floor, tx + 1, tz) == '#'
-                    val wSolid = ManorMap.tileAt(floor, tx - 1, tz) == '#'
-                    val wallTex = wallTextureFor(floor, tx, tz)
+                if (ch == '#' || ch == 'Y') {
+                    // Hidden-face culled solid masonry / Yellow Maze wall!
+                    fun isSolidTile(ntx: Int, ntz: Int): Boolean {
+                        val nc = ManorMap.tileAt(floor, ntx, ntz)
+                        return nc == '#' || nc == 'Y'
+                    }
+                    val nSolid = isSolidTile(tx, tz - 1)
+                    val sSolid = isSolidTile(tx, tz + 1)
+                    val eSolid = isSolidTile(tx + 1, tz)
+                    val wSolid = isSolidTile(tx - 1, tz)
+                    val wallTex = if (ch == 'Y') TextureKind.YELLOW_MAZE_WALL else wallTextureFor(floor, tx, tz)
                     b(wallTex).addCulledBox(
                         cx, baseY + wallH * 0.5f, cz, s, wallH, s,
                         posY = isGarden,
@@ -373,6 +382,12 @@ class WorldPropRenderer(
                         posX = !eSolid,
                         negX = !wSolid
                     )
+                } else if (ch == 'F' && isDarkForest) {
+                    // Dark Forest outer perimeter: dense pine border trees instead of garden iron fence!
+                    b(TextureKind.FOREST_GROUND).addFloorQuad(cx, baseY, cz, s, s)
+                    b(TextureKind.DEAD_BARK).addCylinder(cx, baseY + 2.2f, cz, 0.34f, 0.20f, 4.4f, 7)
+                    b(TextureKind.FOREST_GROUND).addCylinder(cx, baseY + 3.1f, cz, 1.35f, 0.22f, 2.2f, 7)
+                    b(TextureKind.FOREST_GROUND).addCylinder(cx, baseY + 4.4f, cz, 1.05f, 0.14f, 1.8f, 7)
                 } else if (ch == 'F') {
                     // Garden iron perimeter fence: properly aligned E-W, N-S, and 90-degree corner piers (ZERO flipped pieces!)
                     b(TextureKind.GARDEN_GRASS).addFloorQuad(cx, baseY, cz, s, s)
@@ -471,6 +486,8 @@ class WorldPropRenderer(
                     // Walkable floor surface (skip flat floor on 'V' down-stair cutout, and SEAL the 0.60m inter-floor slab skirt!)
                     if (ch != 'V') {
                         val floorTex = when {
+                            ch == 'y' || isYellowMaze -> TextureKind.YELLOW_MAZE_FLOOR
+                            ch == 'f' || isDarkForest -> TextureKind.FOREST_GROUND
                             ch == 'g' || ch == 'G' -> TextureKind.GARDEN_GRASS
                             isMine -> TextureKind.MINE_ROCK
                             isLab -> TextureKind.LAB_TILE
@@ -498,10 +515,26 @@ class WorldPropRenderer(
                         }
                     }
 
-                    // Ceiling surface (open sky in Garden & outside Mine Canyon Exit; open ceiling above 'U' up-stairs!)
-                    val openSky = isGarden || (floor == 0 && ch == 'g')
+                    // Secret Crouch-Only Wall Crawlhole ('c'): low 1.24m tunnel opening with solid masonry above & timber jambs!
+                    if (ch == 'c') {
+                        val crawlH = 1.24f
+                        val topH = wallH - crawlH
+                        val wallTex = wallTextureFor(floor, tx, tz)
+                        b(wallTex).addBox(cx, baseY + crawlH + topH * 0.5f, cz, s - 0.01f, topH, s - 0.01f, uScale = 0.7f, vScale = 0.6f)
+                        // North/South flanking masonry pillars leaving a 1.32m wide crawl opening along X
+                        b(wallTex).addBox(cx, baseY + crawlH * 0.5f, cz - s * 0.40f, s - 0.01f, crawlH, s * 0.20f)
+                        b(wallTex).addBox(cx, baseY + crawlH * 0.5f, cz + s * 0.40f, s - 0.01f, crawlH, s * 0.20f)
+                        b(TextureKind.DARK_WOOD).addBox(cx, baseY + crawlH + 0.04f, cz, s + 0.04f, 0.10f, s * 0.64f)
+                    }
+
+                    // Ceiling surface (open sky in Garden, Dark Forest & outside Mine Canyon Exit; open ceiling above 'U' up-stairs!)
+                    val openSky = isGarden || isDarkForest || (floor == 0 && ch == 'g')
                     if (!openSky && ch != 'U') {
-                        val ceilTex = if (isMine) TextureKind.MINE_ROCK else TextureKind.CEILING_STONE
+                        val ceilTex = when {
+                            isYellowMaze -> TextureKind.YELLOW_MAZE_WALL
+                            isMine -> TextureKind.MINE_ROCK
+                            else -> TextureKind.CEILING_STONE
+                        }
                         b(ceilTex).addCeilingQuad(cx, baseY + wallH, cz, s, s)
                     }
 
@@ -574,7 +607,7 @@ class WorldPropRenderer(
             }
         }
 
-        // --- REAL 3D WALKABLE STAIRCASES ---
+        // --- REAL 3D WALKABLE STAIRCASES (A, B, and newly unlocked Alpha 2 Staircase C!) ---
         if (floor == 0) {
             bakeStaircase(
                 b(TextureKind.DARK_WOOD), b(TextureKind.CARPET_CRIMSON), b(TextureKind.GOLD_BRASS),
@@ -589,6 +622,13 @@ class WorldPropRenderer(
                 startY = ManorMap.FLOOR_HEIGHT, endY = ManorMap.FLOOR_HEIGHT * 2f, steps = 16
             )
             bakeGardenTreesAndMountains(b(TextureKind.DEAD_BARK), b(TextureKind.GARDEN_GRASS), b(TextureKind.MOUNTAIN_ROCK), baseY)
+        }
+        if (floor == 2) {
+            bakeStaircase(
+                b(TextureKind.DARK_WOOD), b(TextureKind.CARPET_CRIMSON), b(TextureKind.GOLD_BRASS),
+                minX = 10f * s, maxX = 12f * s, startZ = 10f * s, endZ = 13f * s,
+                startY = ManorMap.FLOOR_HEIGHT * 2f, endY = ManorMap.FLOOR_HEIGHT * 3f, steps = 16
+            )
         }
 
         // --- FLOOR 2: 3 GRAND DINING TABLES WITH CANDELABRAS, GOBLETS, PLATES & CARVED CHAIRS ---
@@ -873,6 +913,100 @@ class WorldPropRenderer(
                 lb(TextureKind.STONE_WALL).addBox(0f, 3.16f, 0f, 0.66f, 0.28f, 0.66f)
                 lb(TextureKind.GOLD_BRASS).addBox(0f, 3.00f, 0f, 0.56f, 0.06f, 0.56f)
             }
+            DecorKind.NOSFERATU_STATUE_1 -> {
+                // Gothic Stone Pedestal + Nosferatu gripping high billowing cloak (ZERO CROSSES!)
+                lb(TextureKind.STATUE_STONE).addBox(0f, 0.16f, 0f, 1.18f, 0.32f, 1.18f)
+                lb(TextureKind.STATUE_STONE).addFrustumBox(0f, 0.62f, 0f, 0.94f, 0.94f, 0.78f, 0.78f, 0.62f)
+                lb(TextureKind.STATUE_STONE).addBox(0f, 0.96f, 0f, 0.96f, 0.08f, 0.96f)
+                // Cloak body, tall collar, stoic vampire head & folded gripping hands
+                lb(TextureKind.STATUE_STONE).addCylinder(0f, 1.56f, 0f, 0.38f, 0.24f, 1.12f, 10)
+                lb(TextureKind.STATUE_STONE).addFrustumBox(0f, 2.26f, -0.06f, 0.42f, 0.16f, 0.54f, 0.14f, 0.34f)
+                lb(TextureKind.STATUE_STONE).addSphere(0f, 2.38f, 0.04f, 0.15f, 0.21f, 0.16f, 6, 10)
+                lb(TextureKind.STATUE_STONE).addBox(-0.22f, 1.88f, 0.12f, 0.14f, 0.36f, 0.16f)
+                lb(TextureKind.STATUE_STONE).addBox(0.22f, 1.88f, 0.12f, 0.14f, 0.36f, 0.16f)
+            }
+            DecorKind.NOSFERATU_STATUE_2 -> {
+                // Gothic Stone Pedestal + Nosferatu reaching forward with menacing vampire claws (ZERO CROSSES!)
+                lb(TextureKind.STATUE_STONE).addBox(0f, 0.16f, 0f, 1.18f, 0.32f, 1.18f)
+                lb(TextureKind.STATUE_STONE).addCylinder(0f, 0.62f, 0f, 0.48f, 0.42f, 0.64f, 8)
+                lb(TextureKind.STATUE_STONE).addBox(0f, 0.96f, 0f, 0.94f, 0.08f, 0.94f)
+                lb(TextureKind.STATUE_STONE).addCylinder(0f, 1.54f, 0f, 0.34f, 0.25f, 1.08f, 10)
+                lb(TextureKind.STATUE_STONE).addFrustumBox(0f, 2.20f, -0.14f, 0.56f, 0.10f, 0.72f, 0.10f, 0.88f)
+                lb(TextureKind.STATUE_STONE).addSphere(0f, 2.34f, 0.08f, 0.15f, 0.20f, 0.16f, 6, 10)
+                // Outstretched menacing arms reaching toward +Z
+                lb(TextureKind.STATUE_STONE).addBox(-0.28f, 2.02f, 0.30f, 0.13f, 0.14f, 0.58f)
+                lb(TextureKind.STATUE_STONE).addBox(0.28f, 2.02f, 0.30f, 0.13f, 0.14f, 0.58f)
+            }
+            DecorKind.NOSFERATU_STATUE_3 -> {
+                // Gothic Pedestal + Crouching Gargoyle-Pose Nosferatu with flared bat-cloak wings (ZERO CROSSES!)
+                lb(TextureKind.STATUE_STONE).addBox(0f, 0.18f, 0f, 1.12f, 0.36f, 1.12f)
+                lb(TextureKind.STATUE_STONE).addFrustumBox(0f, 0.74f, 0f, 0.88f, 0.88f, 0.72f, 0.72f, 0.78f)
+                // Crouched stone torso & head leaning forward
+                lb(TextureKind.STATUE_STONE).addBox(0f, 1.48f, 0.06f, 0.44f, 0.52f, 0.36f)
+                lb(TextureKind.STATUE_STONE).addSphere(0f, 1.94f, 0.18f, 0.16f, 0.20f, 0.17f, 6, 10)
+                // Swept sculptural cloak wings curving behind
+                lb(TextureKind.STATUE_STONE).addFrustumBox(-0.46f, 1.72f, -0.16f, 0.48f, 0.10f, 0.18f, 0.08f, 0.86f)
+                lb(TextureKind.STATUE_STONE).addFrustumBox(0.46f, 1.72f, -0.16f, 0.48f, 0.10f, 0.18f, 0.08f, 0.86f)
+                lb(TextureKind.STATUE_STONE).addBox(-0.24f, 1.24f, 0.24f, 0.14f, 0.34f, 0.14f)
+                lb(TextureKind.STATUE_STONE).addBox(0.24f, 1.24f, 0.24f, 0.14f, 0.34f, 0.14f)
+            }
+            DecorKind.GARDEN_TREE -> {
+                lb(TextureKind.DEAD_BARK).addCylinder(0f, 1.75f, 0f, 0.26f, 0.16f, 3.5f, 8)
+                lb(TextureKind.DEAD_BARK).addBox(0.42f, 2.85f, 0.12f, 0.95f, 0.16f, 0.16f)
+                lb(TextureKind.DEAD_BARK).addBox(-0.40f, 2.65f, -0.10f, 0.88f, 0.15f, 0.15f)
+                lb(TextureKind.GARDEN_GRASS).addSphere(0f, 3.55f, 0f, 1.35f, 0.90f, 1.35f, 5, 8)
+            }
+            DecorKind.GARDEN_BUSH -> {
+                lb(TextureKind.GARDEN_GRASS).addSphere(0f, 0.42f, 0f, 0.72f, 0.50f, 0.72f, 5, 8)
+                lb(TextureKind.GARDEN_GRASS).addSphere(0.38f, 0.34f, 0.18f, 0.48f, 0.38f, 0.48f, 4, 7)
+                lb(TextureKind.GARDEN_GRASS).addSphere(-0.34f, 0.32f, -0.16f, 0.46f, 0.36f, 0.46f, 4, 7)
+            }
+            DecorKind.FOREST_TREE -> {
+                // Towering dark nocturnal spruce/pine tree for Part 2 Dark Forest
+                lb(TextureKind.DEAD_BARK).addCylinder(0f, 2.1f, 0f, 0.28f, 0.16f, 4.2f, 7)
+                lb(TextureKind.FOREST_GROUND).addCylinder(0f, 2.35f, 0f, 1.48f, 0.26f, 1.95f, 8)
+                lb(TextureKind.FOREST_GROUND).addCylinder(0f, 3.60f, 0f, 1.18f, 0.20f, 1.75f, 8)
+                lb(TextureKind.FOREST_GROUND).addCylinder(0f, 4.75f, 0f, 0.82f, 0.08f, 1.45f, 8)
+            }
+            DecorKind.STAIR_RAILING -> {
+                // Solid carved oak & iron safety railing guarding Floor 1 Staircase A opening (prevents accidental falls!)
+                lb(TextureKind.DARK_WOOD).addBox(0f, 0.96f, 0f, 2.18f, 0.10f, 0.12f)
+                lb(TextureKind.DARK_WOOD).addBox(0f, 0.12f, 0f, 2.18f, 0.16f, 0.14f)
+                for (bx in listOf(-0.98f, -0.50f, 0f, 0.50f, 0.98f)) {
+                    lb(TextureKind.RUSTED_IRON).addCylinder(bx, 0.54f, 0f, 0.04f, 0.036f, 0.84f, 6)
+                }
+                lb(TextureKind.GOLD_BRASS).addSphere(-0.98f, 1.06f, 0f, 0.065f, 0.065f, 0.065f, 4, 6)
+                lb(TextureKind.GOLD_BRASS).addSphere(0.98f, 1.06f, 0f, 0.065f, 0.065f, 0.065f, 4, 6)
+            }
+            DecorKind.STAIR_DROP_MARKER -> {
+                // Deliberate marked drop-down gap onto Staircase A (flanking brass posts + amber floor edge threshold)
+                lb(TextureKind.GOLD_BRASS).addBox(0f, 0.03f, 0f, 1.10f, 0.05f, 0.22f)
+                lb(TextureKind.DARK_WOOD).addCylinder(-0.56f, 0.52f, 0f, 0.06f, 0.055f, 1.04f, 6)
+                lb(TextureKind.DARK_WOOD).addCylinder(0.56f, 0.52f, 0f, 0.06f, 0.055f, 1.04f, 6)
+                lb(TextureKind.ITEM_GOLD).addSphere(-0.56f, 1.08f, 0f, 0.07f, 0.07f, 0.07f, 4, 6)
+                lb(TextureKind.ITEM_GOLD).addSphere(0.56f, 1.08f, 0f, 0.07f, 0.07f, 0.07f, 4, 6)
+            }
+            DecorKind.WALL_CLUE_SIGN -> {
+                // Color-coded Disc Sequence Clue Plaque (Red #1, Blue #2, Green #3, Gold #4)
+                val (clueTex, count) = when {
+                    dp.id.endsWith("1") -> TextureKind.ITEM_RED to 1
+                    dp.id.endsWith("2") -> TextureKind.ITEM_CYAN to 2
+                    dp.id.endsWith("3") -> TextureKind.GHOST_GREEN to 3
+                    else -> TextureKind.ITEM_GOLD to 4
+                }
+                lb(TextureKind.DARK_WOOD).addBox(0f, 1.62f, 0.04f, 0.92f, 0.58f, 0.06f)
+                lb(clueTex).addBox(0f, 1.62f, 0.08f, 0.78f, 0.44f, 0.03f)
+                // Raised brass tally numerals (1, 2, 3, or 4 vertical bars) so players can visually read the disc order!
+                val startX = -((count - 1) * 0.14f) * 0.5f
+                for (k in 0 until count) {
+                    lb(TextureKind.GOLD_BRASS).addBox(startX + k * 0.14f, 1.62f, 0.105f, 0.055f, 0.26f, 0.025f)
+                }
+            }
+            DecorKind.CROUCH_TUNNEL_ARCH -> {
+                lb(TextureKind.DARK_WOOD).addBox(0f, 1.26f, 0f, 1.46f, 0.10f, 0.24f)
+                lb(TextureKind.DARK_WOOD).addBox(-0.68f, 0.62f, 0f, 0.12f, 1.24f, 0.22f)
+                lb(TextureKind.DARK_WOOD).addBox(0.68f, 0.62f, 0f, 0.12f, 1.24f, 0.22f)
+            }
         }
 
         val rotYDeg = dp.yaw * (180f / PI.toFloat())
@@ -1055,25 +1189,47 @@ class WorldPropRenderer(
         Matrix.translateM(mMat, 0, -ManorMap.DOOR_LEAF_WIDTH * 0.5f, 0f, 0f)
         Matrix.rotateM(mMat, 0, swingAngle, 0f, 1f, 0f)
 
-        setSpecPower(if (door.isIronBars) 0.52f else 0.24f)
-        val mesh = if (door.isIronBars) doorIronLeaf else doorWoodLeaf
+        setSpecPower(if (door.isIronBars || door.isForestExitGate) 0.52f else 0.24f)
+        val mesh = if (door.isIronBars || door.isForestExitGate) doorIronLeaf else doorWoodLeaf
         val tex = when {
+            door.isMazePortal -> TextureKind.YELLOW_MAZE_WALL
+            door.isForestExitGate -> TextureKind.RUSTED_IRON
             door.isMountainGate -> TextureKind.RUSTED_IRON
             door.isIronBars -> TextureKind.RUSTED_IRON
             else -> TextureKind.ORNATE_DOOR
         }
-        drawCallback(mesh, tex, mMat, 1f, 1f, 1f)
-        if (!door.isIronBars) {
+        val tintR = if (door.isMazePortal) 1.0f else if (door.isBetaLocked) 0.72f else 1f
+        val tintG = if (door.isMazePortal) 0.92f else if (door.isBetaLocked) 0.64f else 1f
+        val tintB = if (door.isMazePortal) 0.48f else if (door.isBetaLocked) 0.66f else 1f
+        drawCallback(mesh, tex, mMat, tintR, tintG, tintB)
+        if (!door.isIronBars && !door.isForestExitGate) {
             setSpecPower(0.88f)
             drawCallback(doorWoodHardware, TextureKind.GOLD_BRASS, mMat, 1f, 0.92f, 0.56f)
         }
 
-        // Metal barrier bars bolted across the Garden Service Door until cut with PLIERS!
+        // Metal barrier bars bolted across Garden Service Door until cut with PLIERS!
         if (door.isMetalBarred) {
             Matrix.setIdentityM(subMat, 0)
             Matrix.translateM(subMat, 0, cx, baseY + 1.25f, cz + 0.18f)
             Matrix.scaleM(subMat, 0, 1.48f, 0.14f, 0.10f)
             drawCallback(unitCube, TextureKind.HAZARD_WIRE, subMat, 1f, 0.72f, 0.32f)
+        }
+        // Horizontal iron lock bands on Beta Sealed Doors (ZERO cross shapes!)
+        if (door.isBetaLocked) {
+            for (barY in listOf(0.82f, 1.56f)) {
+                Matrix.setIdentityM(subMat, 0)
+                Matrix.translateM(subMat, 0, cx, baseY + barY, cz)
+                if (door.isVerticalAxis) Matrix.rotateM(subMat, 0, 90f, 0f, 1f, 0f)
+                Matrix.scaleM(subMat, 0, 1.42f, 0.12f, 0.24f)
+                drawCallback(unitCube, TextureKind.RUSTED_IRON, subMat, 0.84f, 0.74f, 0.66f)
+            }
+        }
+        // Glowing emerald moonlit beacons atop Part 2 Forest Exit Gate
+        if (door.isForestExitGate) {
+            setUnlit(true)
+            drawBoxWorld(TextureKind.GHOST_GREEN, cx - 0.65f, baseY + 2.42f, cz, 0.22f, 0.22f, 0.22f, 0.45f, 1.0f, 0.72f)
+            drawBoxWorld(TextureKind.GHOST_GREEN, cx + 0.65f, baseY + 2.42f, cz, 0.22f, 0.22f, 0.22f, 0.45f, 1.0f, 0.72f)
+            setUnlit(false)
         }
     }
 
@@ -1118,12 +1274,17 @@ class WorldPropRenderer(
         }
     }
 
-    fun drawFurniture(furn: InteractiveFurniture, timeSec: Float) {
+    fun drawFurniture(furn: InteractiveFurniture, timeSec: Float, puzzle: PuzzleProgress = PuzzleProgress()) {
         val baseY = ManorMap.floorBaseY(furn.floor)
         val yawDeg = furn.facingYaw * (180f / PI.toFloat())
 
         // Grounded soft contact shadow under interactive furniture
-        if (furn.kind != FurnitureKind.ALPHA2_SIGN && furn.kind != FurnitureKind.BOOKSHELF_SECRET) {
+        if (furn.kind != FurnitureKind.ALPHA2_SIGN &&
+            furn.kind != FurnitureKind.BETA_DOOR_SIGN &&
+            furn.kind != FurnitureKind.BOOKSHELF_SECRET &&
+            furn.kind != FurnitureKind.CLUE_PAINTING &&
+            furn.kind != FurnitureKind.GENIE_NPC
+        ) {
             val sx = if (furn.kind == FurnitureKind.LAB_APPARATUS) 1.65f else 1.25f
             val sz = if (furn.kind == FurnitureKind.LAB_APPARATUS) 1.05f else 0.92f
             drawContactShadow(furn.worldX, baseY, furn.worldZ, sx, sz, 0.48f)
@@ -1195,12 +1356,79 @@ class WorldPropRenderer(
                 drawCallback(safeDoorMesh, TextureKind.ITEM_RED, subMat, 0.98f, 0.22f, 0.22f)
                 drawCallback(safeDialMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.88f, 0.42f)
             }
+            FurnitureKind.LAB_SAFE -> {
+                // Floor 0 Ancient Laboratory Emerald-Armored Safe (unlocked with Lab Safe Key from Record Player!)
+                setSpecPower(0.62f)
+                drawCallback(safeBodyMesh, TextureKind.SAFE_METAL, mMat, 0.32f, 0.78f, 0.64f)
+                Matrix.setIdentityM(tmpMat, 0)
+                Matrix.translateM(tmpMat, 0, -0.36f, 0f, 0.31f)
+                Matrix.rotateM(tmpMat, 0, -furn.openProgress * 108f, 0f, 1f, 0f)
+                Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+                drawCallback(safeDoorMesh, TextureKind.SAFE_METAL, subMat, 0.36f, 0.86f, 0.70f)
+                drawCallback(safeDialMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.88f, 0.42f)
+            }
             FurnitureKind.BOOKSHELF_SECRET -> {
                 Matrix.setIdentityM(tmpMat, 0)
                 Matrix.translateM(tmpMat, 0, furn.openProgress * 0.72f, 1.35f, 0f)
                 Matrix.scaleM(tmpMat, 0, 1.25f, 2.70f, 0.54f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
                 drawCallback(unitCube, TextureKind.BOOKSHELF, subMat, 1.0f, 0.94f, 0.88f)
+            }
+            FurnitureKind.CLUE_PAINTING -> {
+                // Ornate gothic wall portrait that slides smoothly aside to expose hidden Musical Disc!
+                val slideX = furn.openProgress * 0.74f
+                drawSubBox(mMat, TextureKind.DARK_WOOD, 0f, 1.52f, 0.01f, 0.52f, 0.52f, 0.04f, 0.32f, 0.24f, 0.20f)
+                drawSubBox(mMat, TextureKind.GOLD_BRASS, slideX, 1.54f, 0.06f, 1.02f, 1.18f, 0.06f, 1.0f, 0.88f, 0.48f)
+                drawSubBox(mMat, TextureKind.GOTHIC_PORTRAIT, slideX, 1.54f, 0.10f, 0.84f, 1.00f, 0.025f, 0.95f, 0.90f, 0.86f)
+            }
+            FurnitureKind.RECORD_PLAYER -> {
+                // Antique Floor 3 Mahogany Gramophone & Spinning Vinyl Turntable + 4 Progress Lights!
+                drawSubBox(mMat, TextureKind.DARK_WOOD, 0f, 0.42f, 0f, 0.86f, 0.84f, 0.68f, 0.94f, 0.88f, 0.82f)
+                drawSubBox(mMat, TextureKind.GOLD_BRASS, 0f, 0.86f, 0f, 0.88f, 0.05f, 0.70f, 1.0f, 0.88f, 0.46f)
+                // Spinning vinyl platter
+                Matrix.setIdentityM(tmpMat, 0)
+                Matrix.translateM(tmpMat, 0, -0.08f, 0.91f, 0f)
+                Matrix.rotateM(tmpMat, 0, (timeSec * (if (puzzle.discsPlacedCount > 0) 95f else 10f)) % 360f, 0f, 1f, 0f)
+                Matrix.scaleM(tmpMat, 0, 0.42f, 0.03f, 0.42f)
+                Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+                drawCallback(unitCylinder, TextureKind.VAMPIRE_HAIR, subMat, 0.16f, 0.16f, 0.20f)
+                // Brass gramophone horn & tonearm
+                setSpecPower(0.88f)
+                drawSubCyl(mMat, TextureKind.GOLD_BRASS, 0.24f, 1.04f, -0.14f, 0.07f, 0.34f, 0.07f, 1.0f, 0.88f, 0.42f)
+                drawSubCyl(mMat, TextureKind.GOLD_BRASS, 0.22f, 1.28f, -0.02f, 0.36f, 0.34f, 0.36f, 1.0f, 0.90f, 0.46f)
+                // 4 color-coded progress lamps (Red #1, Blue #2, Green #3, Gold #4)
+                setUnlit(true)
+                val lampColors = listOf(
+                    Triple(1.0f, 0.24f, 0.22f),
+                    Triple(0.24f, 0.76f, 1.0f),
+                    Triple(0.26f, 0.96f, 0.44f),
+                    Triple(1.0f, 0.84f, 0.22f)
+                )
+                for (i in 0 until 4) {
+                    val lit = i < puzzle.discsPlacedCount
+                    val (lr, lg, lb) = lampColors[i]
+                    val mult = if (lit) 1.0f else 0.20f
+                    drawSubBox(mMat, TextureKind.ITEM_GOLD, -0.24f + i * 0.16f, 0.74f, 0.36f, 0.08f, 0.08f, 0.04f, lr * mult, lg * mult, lb * mult)
+                }
+                setUnlit(false)
+            }
+            FurnitureKind.LANTERN_TABLE -> {
+                // Ornate Lower Genie Corridor Altar Table + Glowing Ancient Lantern once placed!
+                drawSubBox(mMat, TextureKind.DARK_WOOD, 0f, 0.44f, 0f, 1.08f, 0.88f, 0.78f, 0.90f, 0.84f, 0.78f)
+                drawSubBox(mMat, TextureKind.CARPET_CRIMSON, 0f, 0.90f, 0f, 0.92f, 0.04f, 0.64f, 0.92f, 0.24f, 0.30f)
+                drawSubBox(mMat, TextureKind.GOLD_BRASS, 0f, 0.88f, 0f, 1.12f, 0.05f, 0.82f, 1.0f, 0.86f, 0.42f)
+                if (puzzle.lanternPlaced) {
+                    val pulse = 0.85f + 0.15f * sin(timeSec * 5.2f)
+                    setSpecPower(0.92f)
+                    drawSubCyl(mMat, TextureKind.GOLD_BRASS, 0f, 1.02f, 0f, 0.26f, 0.18f, 0.26f, 1.0f, 0.88f, 0.36f)
+                    drawSubBox(mMat, TextureKind.GOLD_BRASS, 0.18f, 1.06f, 0f, 0.18f, 0.07f, 0.07f, 1.0f, 0.88f, 0.36f)
+                    setUnlit(true)
+                    drawSubCyl(mMat, TextureKind.GENIE_AURA, 0f, 1.24f, 0f, 0.14f, 0.28f, 0.14f, 0.35f * pulse, 0.96f * pulse, 1.0f * pulse)
+                    setUnlit(false)
+                }
+            }
+            FurnitureKind.GENIE_NPC -> {
+                // Animated 3D Friendly Genie is rendered by CharacterModelRenderer.drawGenieNpc when summoned!
             }
             FurnitureKind.LAB_APPARATUS -> {
                 drawSubBox(mMat, TextureKind.DARK_WOOD, 0f, 0.44f, 0f, 1.30f, 0.88f, 0.74f, 0.88f, 0.90f, 0.86f)
@@ -1217,14 +1445,14 @@ class WorldPropRenderer(
                 drawSubBox(mMat, TextureKind.DARK_WOOD, 0f, 1.04f, 0.02f, 0.56f, 0.08f, 0.44f, 0.92f, 0.86f, 0.78f)
                 drawSubBox(mMat, TextureKind.FABRIC_LINEN, 0f, 1.095f, 0.03f, 0.42f, 0.03f, 0.32f, 1.0f, 0.96f, 0.85f)
             }
-            FurnitureKind.ALPHA2_SIGN -> {
+            FurnitureKind.ALPHA2_SIGN, FurnitureKind.BETA_DOOR_SIGN -> {
                 drawSubBox(mMat, TextureKind.DARK_WOOD, -0.62f, 0.85f, 0f, 0.12f, 1.70f, 0.12f, 0.85f, 0.80f, 0.76f)
                 drawSubBox(mMat, TextureKind.DARK_WOOD, 0.62f, 0.85f, 0f, 0.12f, 1.70f, 0.12f, 0.85f, 0.80f, 0.76f)
                 setUnlit(true)
                 Matrix.setIdentityM(tmpMat, 0)
                 Matrix.translateM(tmpMat, 0, 0f, 1.48f, 0f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
-                drawCallback(alpha2SignMesh, TextureKind.ALPHA2_SIGN_TEX, subMat, 1f, 1f, 1f)
+                drawCallback(alpha2SignMesh, TextureKind.BETA_SIGN_TEX, subMat, 1f, 1f, 1f)
                 setUnlit(false)
             }
         }
@@ -1334,6 +1562,46 @@ class WorldPropRenderer(
                 drawSubBox(mat, TextureKind.ITEM_CYAN, 0f, 0.030f, 0.16f, 0.024f, 0.024f, 0.068f, 0.26f, 1.0f, 0.54f)
                 setUnlit(false)
             }
+            ItemId.MUSIC_DISC_1, ItemId.MUSIC_DISC_2, ItemId.MUSIC_DISC_3, ItemId.MUSIC_DISC_4 -> {
+                // Glossy black gramophone vinyl disc with bright color-coded center label
+                val (labelTex, lr, lg, lb) = when (id) {
+                    ItemId.MUSIC_DISC_1 -> Quad(TextureKind.ITEM_RED, 1.0f, 0.24f, 0.22f)
+                    ItemId.MUSIC_DISC_2 -> Quad(TextureKind.ITEM_CYAN, 0.26f, 0.76f, 1.0f)
+                    ItemId.MUSIC_DISC_3 -> Quad(TextureKind.GHOST_GREEN, 0.26f, 0.96f, 0.44f)
+                    else -> Quad(TextureKind.ITEM_GOLD, 1.0f, 0.84f, 0.22f)
+                }
+                drawSubCyl(mat, TextureKind.VAMPIRE_HAIR, 0f, 0.025f, 0f, 0.30f, 0.024f, 0.30f, 0.16f, 0.16f, 0.20f)
+                setUnlit(true)
+                drawSubCyl(mat, labelTex, 0f, 0.032f, 0f, 0.12f, 0.026f, 0.12f, lr, lg, lb)
+                setUnlit(false)
+            }
+            ItemId.ANCIENT_LANTERN -> {
+                // Ornate golden Genie Oil Lantern with curved spout & mystical cyan-gold flame
+                setSpecPower(0.92f)
+                drawSubCyl(mat, TextureKind.GOLD_BRASS, 0f, 0.08f, 0f, 0.24f, 0.16f, 0.24f, 1.0f, 0.86f, 0.36f)
+                drawSubBox(mat, TextureKind.GOLD_BRASS, 0.16f, 0.11f, 0f, 0.16f, 0.06f, 0.06f, 1.0f, 0.86f, 0.36f)
+                drawSubBox(mat, TextureKind.GOLD_BRASS, -0.14f, 0.11f, 0f, 0.08f, 0.10f, 0.04f, 1.0f, 0.86f, 0.36f)
+                setUnlit(true)
+                drawSubCyl(mat, TextureKind.GENIE_AURA, 0f, 0.21f, 0f, 0.09f, 0.12f, 0.09f, 0.38f, 0.96f, 1.0f)
+                setUnlit(false)
+            }
+            ItemId.SMALL_LAMP -> {
+                // Warm glowing golden brass mini-lamp collectible inside the Yellow Lamp Maze
+                drawSubCyl(mat, TextureKind.GOLD_BRASS, 0f, 0.04f, 0f, 0.16f, 0.06f, 0.16f, 1.0f, 0.86f, 0.38f)
+                setUnlit(true)
+                drawSubCyl(mat, TextureKind.ITEM_GOLD, 0f, 0.15f, 0f, 0.13f, 0.18f, 0.13f, 1.0f, 0.90f, 0.36f)
+                setUnlit(false)
+                drawSubCyl(mat, TextureKind.GOLD_BRASS, 0f, 0.26f, 0f, 0.17f, 0.05f, 0.17f, 1.0f, 0.84f, 0.34f)
+            }
+            ItemId.FOREST_KNIFE -> {
+                // Gleaming Part 2 steel hunting knife with leather hilt & luminous edge
+                drawSubBox(mat, TextureKind.DARK_WOOD, 0f, 0.032f, -0.11f, 0.046f, 0.040f, 0.15f, 0.56f, 0.36f, 0.22f)
+                drawSubBox(mat, TextureKind.GOLD_BRASS, 0f, 0.036f, -0.02f, 0.105f, 0.042f, 0.028f, 1.0f, 0.86f, 0.42f)
+                setSpecPower(0.95f)
+                setUnlit(true)
+                drawSubBox(mat, TextureKind.SAFE_METAL, 0f, 0.036f, 0.12f, 0.052f, 0.016f, 0.26f, 0.84f, 0.98f, 0.92f)
+                setUnlit(false)
+            }
             else -> {
                 // Sculpted gothic skeleton keys with bow ring, shaft & double-bit teeth
                 val (tex, r, g, b) = when (id) {
@@ -1343,6 +1611,9 @@ class WorldPropRenderer(
                     ItemId.MINE_KEY -> Quad(TextureKind.RUSTED_IRON, 0.92f, 0.66f, 0.44f)
                     ItemId.SAFE_KEY -> Quad(TextureKind.ITEM_GOLD, 1.0f, 0.80f, 0.26f)
                     ItemId.ROAD_KEY -> Quad(TextureKind.SAFE_METAL, 0.92f, 0.94f, 1.0f)
+                    ItemId.LAB_SAFE_KEY -> Quad(TextureKind.GHOST_GREEN, 0.32f, 0.96f, 0.62f)
+                    ItemId.LOWER_CORRIDOR_KEY -> Quad(TextureKind.GENIE_AURA, 0.42f, 0.84f, 1.0f)
+                    ItemId.GENIE_ESCAPE_KEY -> Quad(TextureKind.ITEM_GOLD, 1.0f, 0.94f, 0.42f)
                     else -> Quad(TextureKind.GOLD_BRASS, 0.98f, 0.86f, 0.52f)
                 }
                 drawSubBox(mat, tex, 0f, 0.026f, 0.01f, 0.036f, 0.028f, 0.22f, r, g, b)

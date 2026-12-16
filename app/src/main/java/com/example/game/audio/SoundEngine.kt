@@ -1,8 +1,11 @@
 package com.example.game.audio
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaPlayer
+import com.example.R
 import com.example.game.model.GameScreenMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +86,18 @@ enum class SoundEffect {
     CAR_DOOR_SHUT,
     BOMB_TICK_FUSE,
     GIANT_SWALLOW,
-    COOK_CLEAVER_STRIKE
+    COOK_CLEAVER_STRIKE,
+    GENIE_SUMMON,
+    LAMP_PICKUP,
+    SPIDER_SKITTER,
+    SPIDER_HISS,
+    GHOST_WAIL,
+    KNIFE_SLASH,
+    PLAYER_HURT,
+    STAIR_DROP_THUD,
+    MENU_CLICK,
+    FOREST_OWL,
+    DISC_INSERT
 }
 
 /**
@@ -151,6 +165,15 @@ class SoundEngine {
     @Volatile
     var masterVolume: Float = 0.85f
 
+    @Volatile
+    var musicVolume: Float = 0.80f
+
+    @Volatile
+    var sfxVolume: Float = 0.92f
+
+    private val discPlayerLock = Any()
+    private var discPlayer: MediaPlayer? = null
+
     // Dynamic music state (lock-free volatile reads by streaming audio thread)
     // Starts in FIRST_LAUNCH_SETUP with musicEnabled=false so ZERO music plays before player confirms setup!
     @Volatile
@@ -187,21 +210,89 @@ class SoundEngine {
         danger: Float
     ) {
         musicMode = mode
-        musicFloor = floor.coerceIn(0, 2)
+        musicFloor = floor.coerceIn(0, 5)
         musicChasing = isChasing
         musicNosferatuChasing = nosferatuChasing
         musicDanger = danger.coerceIn(0f, 1f)
     }
 
+    /**
+     * Plays the real bundled MP3 record disc tracks on the Third Floor Record Player.
+     * Respects masterVolume, musicVolume, and isMuted, and is completely safe under JVM Robolectric tests.
+     */
+    fun playDiscTrack(context: Context, discNumber: Int) {
+        play(SoundEffect.DISC_INSERT, 0.88f, minIntervalMs = 0L)
+        if (released || isMuted || masterVolume <= 0.01f) return
+        val resId = when (discNumber) {
+            1 -> R.raw.disc_track_1
+            2 -> R.raw.disc_track_2
+            3 -> R.raw.disc_track_1
+            else -> R.raw.disc_track_2
+        }
+        runCatching {
+            synchronized(discPlayerLock) {
+                discPlayer?.runCatching {
+                    if (isPlaying) stop()
+                    release()
+                }
+                discPlayer = null
+                val mp = MediaPlayer.create(context.applicationContext, resId) ?: return
+                val vol = (masterVolume * maxOf(musicVolume, 0.35f)).coerceIn(0.05f, 1.0f)
+                mp.setVolume(vol, vol)
+                mp.isLooping = false
+                if (discNumber == 3 || discNumber == 4) {
+                    runCatching {
+                        val params = mp.playbackParams
+                        params.pitch = if (discNumber == 3) 0.88f else 0.94f
+                        params.speed = if (discNumber == 3) 0.92f else 0.96f
+                        mp.playbackParams = params
+                    }
+                }
+                mp.setOnCompletionListener { player ->
+                    synchronized(discPlayerLock) {
+                        if (discPlayer === player) discPlayer = null
+                    }
+                    player.runCatching { release() }
+                }
+                mp.start()
+                discPlayer = mp
+            }
+        }
+    }
+
+    fun updateDiscVolume() {
+        runCatching {
+            synchronized(discPlayerLock) {
+                val mp = discPlayer ?: return
+                val vol = if (isMuted || masterVolume <= 0.01f) 0f
+                else (masterVolume * maxOf(musicVolume, 0.25f)).coerceIn(0f, 1f)
+                mp.setVolume(vol, vol)
+            }
+        }
+    }
+
+    fun stopDiscTrack() {
+        runCatching {
+            synchronized(discPlayerLock) {
+                discPlayer?.runCatching {
+                    if (isPlaying) stop()
+                    release()
+                }
+                discPlayer = null
+            }
+        }
+    }
+
     fun release() {
         released = true
+        stopDiscTrack()
         audioStreamJob?.cancel()
         scope.cancel()
     }
 
     fun play(effect: SoundEffect, volume: Float = 0.85f, minIntervalMs: Long = 90L) {
-        if (released || isMuted || masterVolume <= 0.01f) return
-        val vol = (volume * masterVolume).coerceIn(0.02f, 1.0f)
+        if (released || isMuted || masterVolume <= 0.01f || sfxVolume <= 0.01f) return
+        val vol = (volume * masterVolume * sfxVolume).coerceIn(0.02f, 1.0f)
         val now = System.currentTimeMillis()
         val prev = lastPlayedMs[effect] ?: 0L
         if (now - prev < minIntervalMs) return
@@ -371,25 +462,27 @@ class SoundEngine {
                     val mutedNow = isMuted || masterVolume <= 0.01f
                     val mode = musicMode
                     val fl = musicFloor
-                    val musicAllowed = !mutedNow && musicEnabled && mode != GameScreenMode.FIRST_LAUNCH_SETUP
+                    val musicVolNow = musicVolume.coerceIn(0f, 1f)
+                    val musicAllowed = !mutedNow && musicEnabled && musicVolNow > 0.01f && mode != GameScreenMode.FIRST_LAUNCH_SETUP
                     val chasing = musicAllowed && musicChasing && mode == GameScreenMode.PLAYING
                     val nosfChase = musicNosferatuChasing && chasing
                     val danger = if (mode == GameScreenMode.PLAYING) musicDanger else 0f
+                    val baseVol = masterVolume * musicVolNow
                     val targetGain = if (!musicAllowed) 0f else when (mode) {
-                        GameScreenMode.PAUSED -> masterVolume * 0.14f
-                        GameScreenMode.LOADING -> masterVolume * 0.18f
-                        GameScreenMode.INTRO -> masterVolume * 0.22f
-                        GameScreenMode.DEATH_CUTSCENE -> masterVolume * 0.28f
-                        else -> masterVolume * 0.34f
+                        GameScreenMode.PAUSED -> baseVol * 0.14f
+                        GameScreenMode.LOADING -> baseVol * 0.18f
+                        GameScreenMode.INTRO, GameScreenMode.PART2_INTRO -> baseVol * 0.24f
+                        GameScreenMode.DEATH_CUTSCENE -> baseVol * 0.28f
+                        else -> baseVol * 0.36f
                     }
 
                     val wantTitle = if (musicAllowed && (mode == GameScreenMode.TITLE || mode == GameScreenMode.LOBBY || mode == GameScreenMode.INTRO)) 1f else 0f
-                    val wantPlay = if (musicAllowed && (mode == GameScreenMode.PLAYING || mode == GameScreenMode.PAUSED || mode == GameScreenMode.DAY_TRANSITION)) 1f else 0f
-                    val wantF0 = if (wantPlay > 0.5f && fl == 0) 1f else 0f
-                    val wantF1 = if (wantPlay > 0.5f && fl == 1) 1f else 0f
-                    val wantF2 = if (wantPlay > 0.5f && fl == 2) 1f else 0f
+                    val wantPlay = if (musicAllowed && (mode == GameScreenMode.PLAYING || mode == GameScreenMode.PAUSED || mode == GameScreenMode.DAY_TRANSITION || mode == GameScreenMode.PART2_INTRO)) 1f else 0f
+                    val wantF0 = if (wantPlay > 0.5f && (fl == 0 || fl == 4)) 1f else 0f
+                    val wantF1 = if (wantPlay > 0.5f && (fl == 1 || fl == 3)) 1f else 0f
+                    val wantF2 = if (wantPlay > 0.5f && (fl == 2 || fl == 5 || mode == GameScreenMode.PART2_INTRO)) 1f else 0f
                     val wantEnd = if (musicAllowed && mode == GameScreenMode.ESCAPED) 1f else 0f
-                    val wantFail = if (musicAllowed && (mode == GameScreenMode.GAME_OVER || mode == GameScreenMode.CAPTURED || mode == GameScreenMode.DEATH_CUTSCENE)) 1f else 0f
+                    val wantFail = if (musicAllowed && (mode == GameScreenMode.GAME_OVER || mode == GameScreenMode.PART2_GAME_OVER || mode == GameScreenMode.CAPTURED || mode == GameScreenMode.DEATH_CUTSCENE)) 1f else 0f
                     val wantChase = if (chasing) 1f else 0f
                     val wantNosf = if (nosfChase) 1f else 0f
 
@@ -743,6 +836,17 @@ class SoundEngine {
             SoundEffect.BOMB_TICK_FUSE -> 1.45f
             SoundEffect.GIANT_SWALLOW -> 1.38f
             SoundEffect.COOK_CLEAVER_STRIKE -> 0.74f
+            SoundEffect.GENIE_SUMMON -> 1.95f
+            SoundEffect.LAMP_PICKUP -> 0.42f
+            SoundEffect.SPIDER_SKITTER -> 0.24f
+            SoundEffect.SPIDER_HISS -> 0.72f
+            SoundEffect.GHOST_WAIL -> 1.18f
+            SoundEffect.KNIFE_SLASH -> 0.30f
+            SoundEffect.PLAYER_HURT -> 0.48f
+            SoundEffect.STAIR_DROP_THUD -> 0.44f
+            SoundEffect.MENU_CLICK -> 0.11f
+            SoundEffect.FOREST_OWL -> 1.25f
+            SoundEffect.DISC_INSERT -> 0.48f
         }
         val count = (sampleRate * durationSec).toInt()
         val dry = FloatArray(count)
@@ -1370,6 +1474,91 @@ class SoundEngine {
                         (blockThud + steelRing) * sa
                     } else 0f
                     (slash + strike) * 0.92f
+                }
+                SoundEffect.GENIE_SUMMON -> {
+                    // Mystical swirling ethereal shimmer + warm golden lantern resonance
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val swell = sin(PI.toFloat() * u)
+                    val sweep = 240f + u * 340f + sin(t * 14f) * 28f
+                    contPhase += twoPi * sweep / sampleRate
+                    val shimmer = (sin(contPhase) * 0.32f + sin(contPhase * 1.5f) * 0.22f + sin(contPhase * 2.0f) * 0.14f)
+                    val swirlWind = bp1.process(noise, 520f + u * 900f, 2.8f) * 0.30f
+                    val chime = (sin(twoPi * 523.25f * t) * 0.16f + sin(twoPi * 659.25f * t) * 0.14f + sin(twoPi * 783.99f * t) * 0.12f) * exp(-t * 1.1f)
+                    (shimmer + swirlWind + chime) * swell * 0.90f
+                }
+                SoundEffect.LAMP_PICKUP -> {
+                    // Warm brass bell + mystical sparkle chime
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val bell = (sin(twoPi * 587.33f * t) * 0.34f + sin(twoPi * 880f * t) * 0.24f + sin(twoPi * 1174.66f * t) * 0.16f) * exp(-t * 7.5f)
+                    val clink = bp1.process(noise, 1850f, 5.2f) * exp(-t * 24f) * 0.22f
+                    (bell + clink) * atk * 0.88f
+                }
+                SoundEffect.SPIDER_SKITTER -> {
+                    // Rapid chitinous multi-leg clicks
+                    val pulse = (t * 28f) % 1f
+                    val click = bp1.process(noise, 1750f + sin(t * 42f) * 320f, 4.8f) * exp(-pulse * 12f) * 0.44f
+                    val scrape = bp2.process(noise, 680f, 2.2f) * 0.22f
+                    (click + scrape) * sin(PI.toFloat() * (t / durationSec)) * 0.86f
+                }
+                SoundEffect.SPIDER_HISS -> {
+                    // Menacing insectoid chittering hiss
+                    val swell = sin(PI.toFloat() * (t / durationSec))
+                    val hiss = bp1.process(noise, 2100f - t * 650f, 2.2f) * 0.46f
+                    val chitter = bp2.process(noise, 940f, 4.5f) * (0.5f + 0.5f * sin(twoPi * 26f * t)) * 0.34f
+                    (hiss + chitter) * swell * 0.88f
+                }
+                SoundEffect.GHOST_WAIL -> {
+                    // Spectral hollow haunting wail with eerie vibrato
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val pitch = 390f - u * 165f + sin(t * 19f) * 26f
+                    contPhase += twoPi * pitch / sampleRate
+                    val voice = (sin(contPhase) * 0.36f + sin(contPhase * 2.02f) * 0.18f)
+                    val mist = bp1.process(noise, 920f + sin(t * 7f) * 180f, 2.6f) * 0.30f
+                    (voice + mist) * sin(PI.toFloat() * u) * 0.88f
+                }
+                SoundEffect.KNIFE_SLASH -> {
+                    // Crisp fast blade whoosh + metallic glint
+                    val swell = sin(PI.toFloat() * (t / durationSec))
+                    val whoosh = bp1.process(noise, 1400f - t * 2400f, 2.0f) * 0.58f * swell
+                    val steel = sin(twoPi * (1620f - t * 1400f).coerceAtLeast(620f) * t) * exp(-t * 14f) * 0.26f
+                    (whoosh + steel) * 0.92f
+                }
+                SoundEffect.PLAYER_HURT -> {
+                    // Visceral impact thud + sharp gasp
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val thud = sin(twoPi * 68f * t) * exp(-t * 11f) * 0.68f
+                    val sting = bp1.process(noise, 620f, 2.2f) * exp(-t * 9f) * 0.46f
+                    (thud + sting) * atk * 0.92f
+                }
+                SoundEffect.STAIR_DROP_THUD -> {
+                    // Heavy landing boots on stone/wooden steps
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val sub = sin(twoPi * 48f * t) * exp(-t * 10f) * 0.72f
+                    val impact = bp1.process(noise, 240f, 2.4f) * exp(-t * 15f) * 0.52f
+                    val grit = bp2.process(noise, 780f, 2.0f) * exp(-t * 18f) * 0.24f
+                    (sub + impact + grit) * atk * 0.92f
+                }
+                SoundEffect.MENU_CLICK -> {
+                    val atk = (t / 0.004f).coerceIn(0f, 1f)
+                    val tick = sin(twoPi * 520f * t) * exp(-t * 36f) * 0.36f
+                    val crisp = bp1.process(noise, 1420f, 4.8f) * exp(-t * 44f) * 0.28f
+                    (tick + crisp) * atk * 0.75f
+                }
+                SoundEffect.FOREST_OWL -> {
+                    // Distant nocturnal dark forest hoot
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val h1 = if (t < 0.34f) sin(twoPi * 365f * t) * sin(PI.toFloat() * (t / 0.34f)) * 0.34f else 0f
+                    val t2 = (t - 0.44f).coerceAtLeast(0f)
+                    val h2 = if (t > 0.44f) sin(twoPi * (348f - t2 * 32f) * t2) * sin(PI.toFloat() * (t2 / (durationSec - 0.44f)).coerceIn(0f, 1f)) * 0.40f else 0f
+                    (h1 + h2 + lpSoft * 0.06f * sin(PI.toFloat() * u)) * 0.76f
+                }
+                SoundEffect.DISC_INSERT -> {
+                    // Vinyl sleeve slide + turntable needle drop + warm crackle
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val drop = sin(twoPi * 130f * t) * exp(-t * 22f) * 0.44f
+                    val click = bp1.process(noise, 1280f, 5.2f) * exp(-t * 32f) * 0.36f
+                    val vinyl = lpWarm * 0.18f * (1f - t / durationSec)
+                    (drop + click + vinyl) * atk * 0.85f
                 }
             }
         }

@@ -26,13 +26,13 @@ object GridPathfinder {
     }
 
     private fun pack(floor: Int, x: Int, z: Int): Int =
-        (floor shl 12) or (z shl 6) or x
+        (floor shl 14) or (z shl 7) or x
 
     private fun unpack(code: Int): FloorWaypoint =
         FloorWaypoint(
-            floor = (code ushr 12) and 0x7,
-            tx = code and 0x3F,
-            tz = (code ushr 6) and 0x3F
+            floor = (code ushr 14) and 0xF,
+            tx = code and 0x7F,
+            tz = (code ushr 7) and 0x7F
         )
 
     private val DIRS = arrayOf(
@@ -170,13 +170,14 @@ object GridPathfinder {
         if (mineZoneOnly && !ManorMap.isInMineTile(floor, tx, tz)) return false
         if (cookZoneOnly && !ManorMap.isInCookZone(floor, tx, tz)) return false
         val ch = ManorMap.tileAt(floor, tx, tz)
-        if (ManorMap.isSolidStaticTile(ch)) return false
+        if (ManorMap.isSolidStaticTile(ch) || ManorMap.isCrouchOnlyTile(ch)) return false
         if (ch == 'W' && !puzzle.mineWallBreached) return false
         if (floor == 0 && !puzzle.minecartMoved && tx == ManorMap.MINECART_TILE.first && tz == ManorMap.MINECART_TILE.second) {
             return false
         }
         if (ch == 'D' || ch == 'G') {
             val door = doors.firstOrNull { it.floor == floor && it.gridX == tx && it.gridZ == tz } ?: return false
+            if (door.isBetaLocked || door.isMazePortal || door.isGenieEscapeDoor) return false
             if (door.isOpen || door.openProgress >= 0.65f) return true
             if (door.isLocked || door.isMetalBarred || door.isMountainGate) return false
             return canOpenUnlockedDoors

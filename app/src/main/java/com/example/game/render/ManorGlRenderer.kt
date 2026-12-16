@@ -13,6 +13,7 @@ import com.example.game.model.DoorState
 import com.example.game.model.EnemyAiState
 import com.example.game.model.EnemyEntity
 import com.example.game.model.EnemyType
+import com.example.game.model.FurnitureKind
 import com.example.game.model.GameScreenMode
 import com.example.game.model.GameSettings
 import com.example.game.model.GraphicsQuality
@@ -274,6 +275,7 @@ class ManorGlRenderer(
             snap.mode == GameScreenMode.INTRO -> {
                 if (snap.intro.timer < 3.4f) 66f else 62f
             }
+            snap.mode == GameScreenMode.PART2_INTRO -> 64f
             snap.mode == GameScreenMode.LOBBY -> 56f
             snap.mode == GameScreenMode.TITLE || snap.mode == GameScreenMode.FIRST_LAUNCH_SETUP -> 62f
             else -> 68f
@@ -529,6 +531,19 @@ class ManorGlRenderer(
                     lookZ = kz - 0.15f
                 }
             }
+        } else if (snap.mode == GameScreenMode.PART2_INTRO) {
+            // Dramatic moonlit Part 2: The Dark Forest panning shot!
+            activeFloor = ManorMap.FLOOR_DARK_FOREST
+            showTitleSky = true
+            val fy = ManorMap.floorBaseY(ManorMap.FLOOR_DARK_FOREST)
+            val (fx0, fz0) = ManorMap.tileCenter(14, 16)
+            val t = snap.timeSec
+            camX = fx0 + sin(t * 0.45f) * 3.2f
+            camZ = fz0 + 1.4f - (t % 5.5f) * 0.45f
+            eyeY = fy + 2.15f
+            lookX = fx0
+            lookY = fy + 1.85f
+            lookZ = fz0 - 10.5f
         } else {
             activeFloor = player.floor
             val groundY = ManorMap.groundElevationAt(player.floor, player.x, player.z)
@@ -566,18 +581,25 @@ class ManorGlRenderer(
         Matrix.setLookAtM(viewMatrix, 0, camX, eyeY, camZ, lookX, lookY, lookZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projectionMatrix, 0, viewMatrix, 0)
 
-        // Atmospheric evening/night lighting illuminated by soft hidden twilight lights (zero flashlight!)
+        // Atmospheric lighting across all 6 realms (Basement, Main Hall/Garden, Upper, Third Floor, Yellow Maze, Dark Forest!)
         val inMine = ManorMap.isInMineZone(activeFloor, camX, camZ)
         val inGarden = ManorMap.isInGardenZone(activeFloor, camX, camZ)
+        val inYellowMaze = activeFloor == ManorMap.FLOOR_YELLOW_MAZE
+        val inDarkForest = activeFloor == ManorMap.FLOOR_DARK_FOREST
         val ambientBoost = when {
+            inDarkForest -> 0.28f + snap.settings.brightness * 0.20f
+            inYellowMaze -> 0.42f + snap.settings.brightness * 0.18f
             inMine -> 0.25f + snap.settings.brightness * 0.18f
             inGarden -> 0.36f + snap.settings.brightness * 0.18f
             activeFloor == 0 -> 0.30f + snap.settings.brightness * 0.18f
             else -> 0.34f + snap.settings.brightness * 0.18f
         }
         when {
+            inDarkForest -> GLES20.glUniform3f(uFogColor, 0.025f, 0.075f, 0.055f)
+            inYellowMaze -> GLES20.glUniform3f(uFogColor, 0.165f, 0.135f, 0.042f)
             inMine -> GLES20.glUniform3f(uFogColor, 0.032f, 0.038f, 0.058f)
             inGarden -> GLES20.glUniform3f(uFogColor, 0.056f, 0.072f, 0.125f)
+            activeFloor == 3 -> GLES20.glUniform3f(uFogColor, 0.062f, 0.046f, 0.088f)
             activeFloor == 2 -> GLES20.glUniform3f(uFogColor, 0.058f, 0.044f, 0.074f)
             activeFloor == 1 -> GLES20.glUniform3f(uFogColor, 0.052f, 0.052f, 0.086f)
             else -> GLES20.glUniform3f(uFogColor, 0.040f, 0.048f, 0.074f)
@@ -595,6 +617,7 @@ class ManorGlRenderer(
         uploadNearestFloorLights(activeFloor, camX, camZ, snap.timeSec, maxLights)
 
         if ((activeFloor == 1 && (inGarden || showTitleSky)) ||
+            inDarkForest ||
             (activeFloor == 0 && snap.puzzle.mineWallBreached && inMine)
         ) {
             propRenderer.drawSkyAndMoon(camX, eyeY, camZ, snap.timeSec, snap.settings.shaderQuality)
@@ -603,6 +626,7 @@ class ManorGlRenderer(
         val (ptx, ptz) = ManorMap.worldToTile(camX, camZ)
         val nearStairA = ptx in 8..13 && ptz in 8..14
         val nearStairB = ptx in 8..13 && ptz in 12..18
+        val nearStairC = ptx in 8..13 && ptz in 8..14
 
         val visibleFloors = IntArray(3)
         var visCount = 0
@@ -611,6 +635,8 @@ class ManorGlRenderer(
         if (activeFloor == 1 && nearStairA) visibleFloors[visCount++] = 0
         if (activeFloor == 1 && nearStairB) visibleFloors[visCount++] = 2
         if (activeFloor == 2 && nearStairB) visibleFloors[visCount++] = 1
+        if (activeFloor == 2 && nearStairC) visibleFloors[visCount++] = 3
+        if (activeFloor == 3 && nearStairC) visibleFloors[visCount++] = 2
 
         val maxPropDist = when (snap.settings.graphicsQuality) {
             GraphicsQuality.HIGH -> 28f
@@ -646,7 +672,14 @@ class ManorGlRenderer(
         for (f in snap.furniture) {
             if (!containsFloor(visibleFloors, visCount, f.floor)) continue
             if (!isVisibleHoriz(f.worldX, f.worldZ, maxPropDist, 2.0f)) continue
-            propRenderer.drawFurniture(f, snap.timeSec)
+            propRenderer.drawFurniture(f, snap.timeSec, snap.puzzle)
+        }
+        // Friendly Genie of the Lantern NPC floating gently above the Floor 0 Lantern Altar!
+        if (snap.puzzle.genieSummoned && containsFloor(visibleFloors, visCount, 0)) {
+            val genieAnchor = snap.furniture.firstOrNull { it.kind == FurnitureKind.GENIE_NPC }
+            if (genieAnchor != null && isVisibleHoriz(genieAnchor.worldX, genieAnchor.worldZ, maxPropDist, 2.4f)) {
+                characterRenderer.drawGenieNpc(genieAnchor.worldX, ManorMap.floorBaseY(0), genieAnchor.worldZ, genieAnchor.facingYaw, snap.timeSec)
+            }
         }
 
         // 5. Hiding Wardrobes
@@ -829,7 +862,7 @@ class ManorGlRenderer(
             for (enemy in snap.enemies) {
                 if (!containsFloor(visibleFloors, visCount, enemy.floor)) continue
                 if (!isVisibleHoriz(enemy.x, enemy.z, maxPropDist + 6f, 2.6f)) continue
-                characterRenderer.drawEnemyOpaque(enemy, snap.timeSec)
+                characterRenderer.drawEnemyOpaque(enemy, snap.timeSec, snap.settings.cuteSpiderMode)
             }
             for (swarm in snap.bats) {
                 if (!containsFloor(visibleFloors, visCount, swarm.floor)) continue
@@ -878,7 +911,8 @@ class ManorGlRenderer(
                 gunReload = player.gunReloadTimer,
                 loadedDarts = player.gunLoadedDarts,
                 swayYawDeg = handSwayYaw,
-                swayPitchDeg = handSwayPitch
+                swayPitchDeg = handSwayPitch,
+                knifeSwingTimer = player.knifeSwingTimer
             )
         } else {
             swayInitialized = false

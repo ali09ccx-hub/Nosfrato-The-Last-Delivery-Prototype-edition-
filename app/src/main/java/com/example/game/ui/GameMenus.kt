@@ -1,5 +1,12 @@
 package com.example.game.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,12 +34,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -415,103 +424,152 @@ fun TitleMenuOverlay(
 ) {
     val lang = state.settings.language
     val s = GameStrings.of(lang)
+    val gothicPulse = rememberInfiniteTransition(label = "alpha2TitlePulse")
+    val emberPhase by gothicPulse.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "emberPhase"
+    )
+    val glowAlpha = 0.20f + emberPhase * 0.22f
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0.0f to Color(0x66050408),
-                    0.35f to Color.Transparent,
-                    0.68f to Color(0x4408060B),
-                    1.0f to Color(0xCC060409)
+                    0.0f to Color(0x7A050308),
+                    0.34f to Color.Transparent,
+                    0.66f to Color(0x5209040B),
+                    1.0f to Color(0xDC060309)
                 )
             )
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
-        // Top-right Language Switcher pill
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .testTag("title_language_button")
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xBB110D16))
-                .border(1.dp, AntiqueGold.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
-                .clickable(onClick = onOpenLanguage)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Language,
-                contentDescription = s.theLanguage,
-                tint = AntiqueGold,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = "${s.theLanguage}: ${lang.nativeName}",
-                color = BoneText,
-                fontFamily = ArabicBodyFont,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        // Bottom Cinematic Title + Play / Get Out Buttons
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            // Left: Strictly English Gothic Game Title
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "ALPHA 1",
-                    color = Color(0xFFFF6D63),
-                    fontFamily = GothicDisplayFont,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp
+        // Subtle animated horror-gothic ember drift & crimson moon glow (unobtrusive over 3D palace tour)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        CrimsonAccent.copy(alpha = glowAlpha * 0.45f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.16f, size.height * 0.84f),
+                    radius = size.maxDimension * 0.48f
                 )
-                Text(
-                    text = "NOSFERATO",
-                    style = TextStyle(
-                        color = BoneText,
-                        fontFamily = GothicTitleFont,
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 2.5.sp,
-                        shadow = Shadow(
-                            color = Color(0xEE000000),
-                            offset = Offset(2f, 4f),
-                            blurRadius = 10f
-                        )
-                    )
-                )
-                Text(
-                    text = "LAST DELIVERY",
-                    style = TextStyle(
-                        color = AntiqueGold,
-                        fontFamily = GothicTitleFont,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 5.sp,
-                        shadow = Shadow(
-                            color = Color(0xEE000000),
-                            offset = Offset(1f, 3f),
-                            blurRadius = 8f
-                        )
-                    )
+            )
+            for (i in 0 until 12) {
+                val seed = (i * 0.083f + 0.04f)
+                val px = ((seed * 1.13f + emberPhase * (0.04f * if (i % 2 == 0) 1f else -1f)) % 1f) * size.width
+                val py = ((1f - ((seed * 1.7f + emberPhase * 0.26f) % 1f))) * size.height
+                val radius = if (i % 3 == 0) 3.2f else 2.0f
+                val alpha = (0.18f + (i % 4) * 0.11f) * (0.6f + 0.4f * emberPhase)
+                drawCircle(
+                    color = if (i % 3 == 0) AntiqueGold.copy(alpha = alpha) else CrimsonBright.copy(alpha = alpha),
+                    radius = radius,
+                    center = Offset(px.coerceIn(0f, size.width), py.coerceIn(0f, size.height))
                 )
             }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+        ) {
+            // Top-right Language Switcher pill
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .testTag("title_language_button")
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xCC130C17))
+                    .border(1.2.dp, AntiqueGold.copy(alpha = 0.65f), RoundedCornerShape(24.dp))
+                    .clickable(onClick = onOpenLanguage)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Language,
+                    contentDescription = s.theLanguage,
+                    tint = AntiqueGold,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "${s.theLanguage}: ${lang.nativeName}",
+                    color = BoneText,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Bottom Cinematic Title + Play / Get Out Buttons
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                // Left: Strictly English Gothic Game Title with ALPHA 2 crest badge
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xCC4B101A))
+                            .border(1.dp, AntiqueGold.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "ALPHA 2",
+                            color = AntiqueGold,
+                            fontFamily = GothicDisplayFont,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 4.sp
+                        )
+                    }
+                    Text(
+                        text = "NOSFERATO",
+                        style = TextStyle(
+                            color = BoneText,
+                            fontFamily = GothicTitleFont,
+                            fontSize = 38.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 2.8.sp,
+                            shadow = Shadow(
+                                color = CrimsonAccent.copy(alpha = 0.85f),
+                                offset = Offset(0f, 3f),
+                                blurRadius = 14f
+                            )
+                        )
+                    )
+                    Text(
+                        text = "LAST DELIVERY",
+                        style = TextStyle(
+                            color = AntiqueGold,
+                            fontFamily = GothicTitleFont,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 5.sp,
+                            shadow = Shadow(
+                                color = Color(0xEE000000),
+                                offset = Offset(1f, 3f),
+                                blurRadius = 8f
+                            )
+                        )
+                    )
+                }
 
             // Right: Play & Get Out primary buttons
             CompositionLocalProvider(
@@ -574,6 +632,7 @@ fun TitleMenuOverlay(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -650,9 +709,9 @@ fun LobbySetupOverlay(
                 )
             }
 
-            // Unlocked Endings Badges
+            // Unlocked Endings Badges (all 3 Alpha 2 Escape Endings)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 EndingBadge(
@@ -662,6 +721,10 @@ fun LobbySetupOverlay(
                 EndingBadge(
                     title = GameWorldLocalization.escapeEndingTitle(lang, EscapeEndingKind.MINE),
                     unlocked = EscapeEndingKind.MINE in state.completedEndings
+                )
+                EndingBadge(
+                    title = GameWorldLocalization.escapeEndingTitle(lang, EscapeEndingKind.GENIE),
+                    unlocked = EscapeEndingKind.GENIE in state.completedEndings
                 )
             }
 
@@ -901,12 +964,24 @@ fun LobbySetupOverlay(
                         }
                     }
 
-                    // Volume + Camera Sensitivity compact sliders
+                    // Master, Music & SFX Volume + Camera Sensitivity + Brightness compact sliders
                     CompactSliderRow(
                         label = "${s.volume}: ${(settings.masterVolume * 100).toInt()}%",
                         value = settings.masterVolume,
                         range = 0f..1f,
                         onValueChange = { v -> onUpdateSettings { it.copy(masterVolume = v, isMuted = false) } }
+                    )
+                    CompactSliderRow(
+                        label = "${GameWorldLocalization.musicVolumeLabel(lang)}: ${(settings.musicVolume * 100).toInt()}%",
+                        value = settings.musicVolume,
+                        range = 0f..1f,
+                        onValueChange = { v -> onUpdateSettings { it.copy(musicVolume = v) } }
+                    )
+                    CompactSliderRow(
+                        label = "${GameWorldLocalization.sfxVolumeLabel(lang)}: ${(settings.sfxVolume * 100).toInt()}%",
+                        value = settings.sfxVolume,
+                        range = 0f..1f,
+                        onValueChange = { v -> onUpdateSettings { it.copy(sfxVolume = v) } }
                     )
                     CompactSliderRow(
                         label = "${s.sensitivity}: ${(settings.lookSensitivity * 100).toInt()}%",
@@ -983,6 +1058,50 @@ fun LobbySetupOverlay(
                                 onClick = { onUpdateSettings { it.copy(graphicsQuality = q) } }
                             )
                         }
+                    }
+
+                    // Cute Spider visual toggle (changes Maze Spider look only — same gameplay difficulty!)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("lobby_cute_spider_button")
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (settings.cuteSpiderMode) Color(0xFF3E1C35) else Color(0xFF1A1723))
+                            .border(
+                                1.dp,
+                                if (settings.cuteSpiderMode) Color(0xFFFFA8DE) else Color.White.copy(alpha = 0.18f),
+                                RoundedCornerShape(8.dp)
+                            )
+                            .clickable { onUpdateSettings { it.copy(cuteSpiderMode = !it.cuteSpiderMode) } }
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = GameWorldLocalization.cuteSpiderLabel(lang),
+                                tint = if (settings.cuteSpiderMode) Color(0xFFFFB5E2) else AntiqueGold.copy(alpha = 0.7f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = GameWorldLocalization.cuteSpiderLabel(lang),
+                                color = if (settings.cuteSpiderMode) Color(0xFFFFD6F0) else BoneText,
+                                fontFamily = ArabicBodyFont,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = if (settings.cuteSpiderMode) "ON" else "OFF",
+                            color = if (settings.cuteSpiderMode) Color(0xFF88F2B0) else BoneText.copy(alpha = 0.6f),
+                            fontFamily = GothicDisplayFont,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                     }
                 }
             }
@@ -1711,7 +1830,11 @@ fun InventoryAndRoutesModal(
                     fontWeight = FontWeight.Bold
                 )
 
-                listOf(EscapeEndingKind.MOUNTAIN, EscapeEndingKind.MINE).forEach { kind ->
+                listOf(
+                    EscapeEndingKind.MOUNTAIN,
+                    EscapeEndingKind.MINE,
+                    EscapeEndingKind.GENIE
+                ).forEach { kind ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1933,7 +2056,33 @@ fun SettingsModal(
                 Text("${s.volume}: ${(settings.masterVolume * 100).toInt()}%", color = BoneText, fontFamily = ArabicBodyFont, fontSize = 13.sp)
                 Slider(
                     value = settings.masterVolume,
-                    onValueChange = { v -> onUpdate { it.copy(masterVolume = v) } },
+                    onValueChange = { v -> onUpdate { it.copy(masterVolume = v, isMuted = false) } },
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(thumbColor = AntiqueGold, activeTrackColor = CrimsonAccent)
+                )
+
+                Text(
+                    "${GameWorldLocalization.musicVolumeLabel(lang)}: ${(settings.musicVolume * 100).toInt()}%",
+                    color = BoneText,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 13.sp
+                )
+                Slider(
+                    value = settings.musicVolume,
+                    onValueChange = { v -> onUpdate { it.copy(musicVolume = v) } },
+                    valueRange = 0f..1f,
+                    colors = SliderDefaults.colors(thumbColor = AntiqueGold, activeTrackColor = CrimsonAccent)
+                )
+
+                Text(
+                    "${GameWorldLocalization.sfxVolumeLabel(lang)}: ${(settings.sfxVolume * 100).toInt()}%",
+                    color = BoneText,
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 13.sp
+                )
+                Slider(
+                    value = settings.sfxVolume,
+                    onValueChange = { v -> onUpdate { it.copy(sfxVolume = v) } },
                     valueRange = 0f..1f,
                     colors = SliderDefaults.colors(thumbColor = AntiqueGold, activeTrackColor = CrimsonAccent)
                 )
@@ -1962,6 +2111,33 @@ fun SettingsModal(
                         checked = settings.musicEnabled,
                         onCheckedChange = { enabled -> onUpdate { it.copy(musicEnabled = enabled) } },
                         modifier = Modifier.testTag("settings_music_switch")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = GameWorldLocalization.cuteSpiderLabel(lang),
+                            color = Color(0xFFFFD6F0),
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = GameWorldLocalization.cuteSpiderHint(lang),
+                            color = BoneText.copy(alpha = 0.65f),
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Switch(
+                        checked = settings.cuteSpiderMode,
+                        onCheckedChange = { enabled -> onUpdate { it.copy(cuteSpiderMode = enabled) } },
+                        modifier = Modifier.testTag("settings_cute_spider_switch")
                     )
                 }
 
@@ -2058,19 +2234,30 @@ fun EndingVictoryOverlay(
     onTitle: () -> Unit
 ) {
     val s = GameStrings.of(lang)
-    val isMountain = ending == EscapeEndingKind.MOUNTAIN
+    val endingDesc = when (ending) {
+        EscapeEndingKind.MOUNTAIN -> s.mountainEscapeDesc
+        EscapeEndingKind.MINE -> s.mineEscapeDesc
+        EscapeEndingKind.GENIE -> GameWorldLocalization.genieEscapeDesc(lang)
+    }
     CompositionLocalProvider(
         LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xE8080D14)),
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color(0xF0040B0C),
+                        0.5f to Color(0xEB071115),
+                        1.0f to Color(0xF504060A)
+                    )
+                ),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 480.dp)
+                    .widthIn(max = 500.dp)
+                    .verticalScroll(rememberScrollState())
                     .clip(RoundedCornerShape(18.dp))
                     .background(PanelDark)
                     .border(2.dp, AntiqueGold, RoundedCornerShape(18.dp))
@@ -2078,6 +2265,14 @@ fun EndingVictoryOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Text(
+                    text = "ALPHA 2 • ${GameWorldLocalization.part2Title(lang)}",
+                    color = Color(0xFF7BE8B4),
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
                 Text(
                     text = "${GameWorldLocalization.escapeEndingTitle(lang, ending)} — ${s.victoryTitle}",
                     color = Color(0xFF83F2B0),
@@ -2087,7 +2282,7 @@ fun EndingVictoryOverlay(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = if (isMountain) s.mountainEscapeDesc else s.mineEscapeDesc,
+                    text = endingDesc,
                     color = BoneText,
                     fontFamily = ArabicBodyFont,
                     fontSize = 14.sp,
@@ -2095,7 +2290,15 @@ fun EndingVictoryOverlay(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "${s.endingsUnlocked}: ${completedEndings.size}/2",
+                    text = GameWorldLocalization.part2VictoryDesc(lang),
+                    color = Color(0xFFBDF5DB),
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "${s.endingsUnlocked}: ${completedEndings.size}/3",
                     color = AntiqueGold,
                     fontFamily = ArabicBodyFont,
                     fontSize = 13.sp,
@@ -2113,6 +2316,204 @@ fun EndingVictoryOverlay(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
+                }
+                OutlinedButton(
+                    onClick = onTitle,
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text(s.returnTitle, color = AntiqueGold, fontFamily = ArabicBodyFont)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ALPHA 2 — PART 2: THE DARK FOREST cinematic intro overlay.
+ * Triggered universally after escaping through ANY of the 3 Manor Endings (Mountain, Mine, or Genie).
+ */
+@Composable
+fun Part2IntroOverlay(
+    lang: GameLanguage,
+    subtitle: String,
+    fadeBlack: Float = 0f,
+    onSkip: () -> Unit
+) {
+    val s = GameStrings.of(lang)
+    val clampedFade = fadeBlack.coerceIn(0f, 1f)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("part2_intro_overlay")
+        ) {
+            // Widescreen horror letterbox bars
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(Color.Black)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .background(Color.Black)
+            )
+
+            // Top Part 2 Dark Forest title banner
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xC805110B))
+                    .border(1.2.dp, Color(0xFF42F584).copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 18.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = GameWorldLocalization.part2Title(lang),
+                    color = Color(0xFF8CFFAF),
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.sp
+                )
+            }
+
+            // Bottom localized Part 2 forest narration subtitle
+            if (subtitle.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 34.dp)
+                        .fillMaxWidth()
+                        .widthIn(max = 620.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xDD06100A))
+                        .border(1.2.dp, Color(0xFF42F584).copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = subtitle,
+                        color = BoneText,
+                        fontFamily = ArabicBodyFont,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (clampedFade > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = clampedFade))
+                )
+            }
+
+            OutlinedButton(
+                onClick = onSkip,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 32.dp)
+                    .height(48.dp)
+                    .background(Color(0xAA050F0A), RoundedCornerShape(24.dp))
+                    .testTag("skip_part2_intro_button")
+            ) {
+                Text(s.skipIntro, color = Color(0xFF8CFFAF), fontFamily = ArabicBodyFont, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/**
+ * ALPHA 2 — PART 2: THE DARK FOREST Defeat Overlay (when spectral Nosferatu ghosts deplete player HP to 0).
+ * Allows instant retry directly in the Dark Forest without replaying the entire manor!
+ */
+@Composable
+fun Part2GameOverOverlay(
+    lang: GameLanguage,
+    onRetryForest: () -> Unit,
+    onTitle: () -> Unit
+) {
+    val s = GameStrings.of(lang)
+    CompositionLocalProvider(
+        LocalLayoutDirection provides if (lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color(0xEE06140A),
+                        0.5f to Color(0xF00B0509),
+                        1.0f to Color(0xF6040307)
+                    )
+                )
+                .testTag("part2_game_over_overlay"),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 430.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(PanelDark)
+                    .border(2.dp, Color(0xFF42F584).copy(alpha = 0.72f), RoundedCornerShape(18.dp))
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = GameWorldLocalization.part2Title(lang),
+                    color = Color(0xFF7BE8B4),
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = GameWorldLocalization.part2GameOverTitle(lang),
+                    color = Color(0xFFFF5263),
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = GameWorldLocalization.part2IntroSubtitle(lang),
+                    color = BoneText.copy(alpha = 0.85f),
+                    fontFamily = ArabicBodyFont,
+                    fontSize = 13.sp,
+                    lineHeight = 20.sp,
+                    textAlign = TextAlign.Center
+                )
+                Button(
+                    onClick = onRetryForest,
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .border(1.2.dp, AntiqueGold.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                        .testTag("retry_part2_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = s.tryAgain,
+                        tint = BoneText,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(s.tryAgain, fontFamily = ArabicBodyFont, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     onClick = onTitle,

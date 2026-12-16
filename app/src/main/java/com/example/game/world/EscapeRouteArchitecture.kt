@@ -4,7 +4,8 @@ import com.example.game.model.PuzzleProgress
 
 enum class EscapeEndingKind(val key: String, val titleAr: String) {
     MOUNTAIN("mountain_ending", "نهاية الجبل"),
-    MINE("mine_ending", "نهاية المنجم")
+    MINE("mine_ending", "نهاية المنجم"),
+    GENIE("genie_ending", "نهاية مارد الفانوس")
 }
 
 interface EscapeRoute {
@@ -74,6 +75,38 @@ object MineEscapeRoute : EscapeRoute {
     }
 }
 
+object GenieEscapeRoute : EscapeRoute {
+    override val kind: EscapeEndingKind = EscapeEndingKind.GENIE
+    override val titleAr: String = "النهاية ٣: مارد الفانوس (الطابق الثالث والمتاهة)"
+
+    override fun isReadyToEscape(progress: PuzzleProgress): Boolean =
+        progress.recordPlayerSolved &&
+            progress.labSafeOpened &&
+            progress.genieSummoned &&
+            progress.lampsCollected >= 8 &&
+            progress.genieDoorUnlocked
+
+    override fun milestones(progress: PuzzleProgress): List<Pair<String, Boolean>> = listOf(
+        "جمع الأسطوانات الـ4 خلف اللوحات وتشغيلها بالترتيب (الطابق الثالث)" to progress.recordPlayerSolved,
+        "فتح خزنة معمل العالم المجنون وأخذ الفانوس القديم" to progress.labSafeOpened,
+        "فتح الممر السفلي الجديد في الطابق السفلي" to progress.lowerCorridorUnlocked,
+        "وضع الفانوس على الطاولة وفركه لاستدعاء مارد الفانوس" to progress.genieSummoned,
+        "جمع المصابيح الثمانية في المتاهة الصفراء (${progress.lampsCollected}/8)" to (progress.lampsCollected >= 8),
+        "أخذ مفتاح المارد وفتح باب الهروب الثالث" to progress.genieDoorUnlocked
+    )
+
+    override fun nextHintAr(progress: PuzzleProgress): String = when {
+        !progress.recordPlayerSolved -> "ابحث خلف اللوحات عن الأسطوانات الـ4 وضعها بالترتيب في جهاز الطابق الثالث"
+        !progress.labSafeOpened -> "افتح خزنة معمل العالم المجنون بمفتاح المعمل للحصول على الفانوس القديم"
+        !progress.lowerCorridorUnlocked -> "اعثر على مفتاح الممر السفلي وافتح الممر الجديد في الطابق السفلي"
+        !progress.genieSummoned -> "ضع الفانوس القديم على طاولة الممر السفلي وافركه لاستدعاء المارد"
+        progress.lampsCollected < 8 -> "ادخل المتاهة الصفراء واجمع 8 مصابيح صغيرة مع تجنب العنكبوت (${progress.lampsCollected}/8)"
+        !progress.genieRewardClaimed -> "عُد إلى مارد الفانوس لتسلّم مفتاح باب الهروب الثالث"
+        !progress.genieDoorUnlocked -> "افتح باب الهروب الثالث بجوار مارد الفانوس!"
+        else -> "باب الهروب الثالث مفتوح! اهرب إلى الغابة!"
+    }
+}
+
 object EscapeRouteRegistry {
-    val allRoutes: List<EscapeRoute> = listOf(MountainEscapeRoute, MineEscapeRoute)
+    val allRoutes: List<EscapeRoute> = listOf(MountainEscapeRoute, MineEscapeRoute, GenieEscapeRoute)
 }

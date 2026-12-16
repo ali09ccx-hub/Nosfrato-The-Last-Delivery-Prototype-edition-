@@ -41,8 +41,8 @@ import kotlin.math.sin
  */
 object ManorMap {
 
-    const val FLOOR_COUNT = 3
-    const val MAP_WIDTH = 24
+    const val FLOOR_COUNT = 6
+    const val MAP_WIDTH = 30
     const val MAP_HEIGHT = 20
     const val TILE_SIZE = 2.4f
     const val FLOOR_HEIGHT = 4.0f
@@ -50,6 +50,13 @@ object ManorMap {
     const val DOOR_HEIGHT = 2.20f
     const val DOOR_LEAF_WIDTH = 1.38f
     const val FENCE_HEIGHT = 2.45f
+
+    const val FLOOR_BASEMENT = 0
+    const val FLOOR_MAIN = 1
+    const val FLOOR_KINGS = 2
+    const val FLOOR_THIRD = 3
+    const val FLOOR_YELLOW_MAZE = 4
+    const val FLOOR_DARK_FOREST = 5
 
     const val PLAYER_SPAWN_FLOOR = 0
     val PLAYER_SPAWN_TILE = 5 to 14 // Prison Cell #1
@@ -72,104 +79,202 @@ object ManorMap {
     val MINECART_POS: Pair<Float, Float> by lazy { tileCenter(MINECART_TILE.first, MINECART_TILE.second) }
     val MINE_STONE_WALL_POS: Pair<Float, Float> by lazy { tileCenter(MINE_WALL_TILE.first, MINE_WALL_TILE.second) }
 
+    // Alpha 2 — Ending 3 (Genie Quest), Yellow Maze, and Part 2 Dark Forest Anchors
+    val RECORD_PLAYER_TILE = 11 to 16
+    val LANTERN_TABLE_TILE = 13 to 17
+    val GENIE_NPC_TILE = 14 to 17
+    val GENIE_ESCAPE_DOOR_TILE = 13 to 19
+    val MAZE_PORTAL_BASEMENT_TILE = 19 to 17
+    val MAZE_SPAWN_TILE = 2 to 16
+    val MAZE_RETURN_DOOR_TILE = 2 to 17
+    val FOREST_SPAWN_TILE = 14 to 17
+    val FOREST_KNIFE_TILE = 14 to 14
+    val FOREST_EXIT_TILE = 14 to 1
+
+    // Floor 1 Staircase A Intentional Drop Point (single safe gap in east stair railing!)
+    val STAIR_A_DROP_X_MIN = 11.75f * TILE_SIZE
+    val STAIR_A_DROP_X_MAX = 12.25f * TILE_SIZE
+    val STAIR_A_DROP_Z_MIN = 11.18f * TILE_SIZE
+    val STAIR_A_DROP_Z_MAX = 11.82f * TILE_SIZE
+
     // Workstations & Showcase anchors (single source of truth for Renderer, AI & Tests!)
     val LAB_BENCH_1_TILE = 16 to 4
     val LAB_BENCH_2_TILE = 19 to 6
     val KITCHEN_TABLE_TILE = 3 to 11
-    val ALPHA2_BLOCKED_TILE = 10 to 10
+    val ALPHA2_BLOCKED_TILE = 10 to 10 // Now Staircase C UP to Floor 3 in Alpha 2!
+    val BETA_DOOR_1_TILE = 7 to 6
+    val BETA_DOOR_2_TILE = 16 to 6
     val LOBBY_CENTER_TILE = 11 to 7
 
     /**
      * Tile Legend:
-     * '#' = Solid wall
+     * '#' = Solid stone/palace wall
+     * 'Y' = Yellow Maze solid wall (Floor 4)
      * '.' = Basement stone floor
      * ',' = Palace hardwood / carpet floor
      * 'k' = Kitchen vintage tile
      * 'l' = Mad Scientist Lab tile
      * 'm' = Dark Mine Tunnel rock floor
      * 'g' = Backyard Garden grass / outdoor Mine canyon exit
-     * 'F' = Iron perimeter fence (impassable)
-     * 'D' = Palace / Iron Door
+     * 'y' = Yellow Lamp Maze floor (Floor 4)
+     * 'f' = Dark Forest mossy ground (Floor 5 - Part 2)
+     * 'c' = Secret crouch-only wall crawlhole (walkable ONLY when crouching, ALWAYS blocked for enemies!)
+     * 'F' = Iron perimeter fence / dense forest wall (impassable)
+     * 'D' = Palace / Iron / Portal / Beta Door
      * 'G' = Mountain Exit Iron Gate (Ending 1)
      * 'W' = Mine Outer Stone Wall (breached with Blast Charge + Detonator for Ending 2)
-     * 'U' = Walkable Staircase UP (Stair A on Floor 0, Stair B on Floor 1)
-     * 'V' = Walkable Staircase DOWN cutout (Stair A on Floor 1, Stair B on Floor 2)
-     * 'X' = Permanently Blocked Alpha 2 Upper Staircase
+     * 'U' = Walkable Staircase UP (Stair A Floor 0->1, Stair B Floor 1->2, Stair C Floor 2->3)
+     * 'V' = Walkable Staircase DOWN cutout (Stair A Floor 1->0, Stair B Floor 2->1, Stair C Floor 3->2)
      */
 
-    // --- FLOOR 0: BASEMENT (SMALL — ~130 walkable tiles; LARGE 7x7 Mad Scientist Lab!) ---
+    // --- FLOOR 0: BASEMENT (Alpha 1 preserved + NEW Lower Genie Corridor rows 15..19!) ---
     private val FLOOR_0_GRID: Array<String> = arrayOf(
-        "##g#####################", // 00: Mine Canyon Exit (2,0)
-        "##W#####################", // 01: Outer Stone Wall (2,1)
-        "#mm#####...#############", // 02: Mine Inner (1..2) | Mine Control (8..10)
-        "#mm#mmm#...###lllllll###", // 03: Mine Cavern (4..6) | Control | LARGE Mad Scientist Lab (14..20, 3..9)
-        "#mmmmmm##D####lllllll###", // 04: Minecart at (3,4) | Control Door (9,4) | Lab
-        "####mmmD.....#lllllll###", // 05: Mine Gate (7,5) | North Basement Hall (8..12) | Lab
-        "####mmm#.###.#lllllll###", // 06: Mine Cavern | West Hall (8) | East Lab Branch (12) | Lab
-        "########.###.Dlllllll###", // 07: West Hall (8) | Lab Door (13,7) | Lab
-        "########.#####lllllll###", // 08: West Hall (8) | Lab
-        "########.#####lllllll###", // 09: West Hall (8) | Lab (ends z=9)
-        "########.#UU############", // 10: West Hall (8) | Stair A UP (10..11, 10..12)
-        "########.#UU############", // 11: West Hall (8) | Stair A UP
-        "########.#UU############", // 12: West Hall (8) | Stair A UP
-        "####...#....##....######", // 13: Cell #1 (4..6, 13..15) | Stair A Landing (8..11) | Iron Storage (14..17, 13..15)
-        "####...D.....D....######", // 14: Cell #1 Door (7,14) | South Hall (8..12) | Iron Storage Door (13,14)
-        "####...#######....######", // 15: Cell #1 | Iron Storage
-        "########################", // 16
-        "########################", // 17
-        "########################", // 18
-        "########################"  // 19
+        "##g###########################", // 00: Mine Canyon Exit (2,0)
+        "##W###########################", // 01: Outer Stone Wall (2,1)
+        "#mm#####...###################", // 02: Mine Inner (1..2) | Mine Control (8..10)
+        "#mm#mmm#...###lllllll#########", // 03: Mine Cavern (4..6) | Control | LARGE Mad Scientist Lab (14..20, 3..9)
+        "#mmmmmm##D####lllllll#########", // 04: Minecart at (3,4) | Control Door (9,4) | Lab
+        "####mmmD.....#lllllll#########", // 05: Mine Gate (7,5) | North Basement Hall (8..12) | Lab
+        "####mmm#.###.#lllllll#########", // 06: Mine Cavern | West Hall (8) | East Lab Branch (12) | Lab
+        "########.###.Dlllllll#########", // 07: West Hall (8) | Lab Door (13,7) | Lab
+        "########.#####lllllll#########", // 08: West Hall (8) | Lab
+        "########.#####lllllll#########", // 09: West Hall (8) | Lab (ends z=9)
+        "########.#UU##################", // 10: West Hall (8) | Stair A UP (10..11, 10..12)
+        "########.#UU##################", // 11: West Hall (8) | Stair A UP
+        "########.#UU##################", // 12: West Hall (8) | Stair A UP
+        "####...#....##....############", // 13: Cell #1 (4..6, 13..15) | Stair A Landing (8..11) | Iron Storage (14..17, 13..15)
+        "####...D.....D....############", // 14: Cell #1 Door (7,14) | South Hall (8..12) | Iron Storage Door (13,14)
+        "####...###D###....############", // 15: Lower Corridor Locked Door (10,15)
+        "########...........###########", // 16: New Lower Genie Corridor & Ritual Chamber (8..18, 16..18)
+        "########...........D##########", // 17: Lantern Table (13,17) | Genie (14,17) | Yellow Maze Portal (19,17)
+        "########...........###########", // 18: Lower Genie Chamber
+        "#############D################"  // 19: Third Escape Door (13,19) right beside Genie!
     )
 
-    // --- FLOOR 1: MAIN FLOOR (LARGEST — ~235 interior / 325 total tiles with Garden!) ---
+    // --- FLOOR 1: MAIN FLOOR + EXPANDED BACKYARD GARDEN & STATUE GROVE (tx 1..28!) ---
     private val FLOOR_1_GRID: Array<String> = arrayOf(
-        "FFFFFFFFFFFGFFFFFFFFFFFF", // 00: Mountain Exit Gate (11,0)
-        "FggggggggggggggggggggggF", // 01: Moonlit Backyard Garden (1..22, 1..4)
-        "FggggggggggggggggggggggF", // 02
-        "FggggggggggggggggggggggF", // 03
-        "FggggggggggggggggggggggF", // 04
-        "###########D############", // 05: Garden Service Door (11,5)
-        "#,,,,,,#,,,,,,,#,,,,,,,#", // 06: Grand Library (1..6, 6..12) | Grand Main Hall (8..14, 6..9) | Sitting Lounge (16..22, 6..11)
-        "#,,,,,,#,,,,,,,#,,,,,,,#", // 07
-        "#,,,,,,#,,,,,,,D,,,,,,,#", // 08: Sitting Lounge Door (15,8)
-        "#,,,,,,D,,,,,,,#,,,,,,,#", // 09: Grand Library Door (7,9) | Stair A North Landing (10..11, 9)
-        "#,,,,,,#,#VV#,,#,,,,,,,#", // 10: West Hall (8) | Stair A DOWN (10..11, 10..12) | East Hall (13..14)
-        "#,,,,,,#,#VV#,,#,,,,,,,#", // 11
-        "#,,,,,,#,#VV#,,#########", // 12: Library ends z=12; Lounge ends z=11
-        "########,,,,,,,#,,,,,,,#", // 13: Central Main Hall Landing (8..14, 13) | Manager's Office (16..22, 13..18)
-        "#,,,,,,#,#UU#,,#,,,,,,,#", // 14: Main Storage (1..6, 14..18) | Stair B UP (10..11, 14..16)
-        "#,,,,,,#,#UU#,,D,,,,,,,#", // 15: Manager's Office Door (15,15)
-        "#,,,,,,D,#UU#,,#,,,,,,,#", // 16: Main Storage Door (7,16)
-        "#,,,,,,#,####,,#,,,,,,,#", // 17: Solid block under Stair B top landing
-        "#,,,,,,#,,,,,,,#,,,,,,,#", // 18: South Main Foyer (8..14, 18)
-        "########################"  // 19
+        "FFFFFFFFFFFGFFFFFFFFFFFFFFFFFF", // 00: Mountain Exit Gate (11,0)
+        "FggggggggggggggggggggggggggggF", // 01: Expanded Moonlit Backyard Garden (1..28, 1..4)
+        "FggggggggggggggggggggggggggggF", // 02
+        "FggggggggggggggggggggggggggggF", // 03
+        "FggggggggggggggggggggggggggggF", // 04
+        "###########D############gggggF", // 05: Garden Service Door (11,5) | East Statue Grove Wing (24..28, 5..9)
+        "#,,,,,,#,,,,,,,#,,,,,,,#gggggF", // 06: Grand Library (1..6) | Grand Main Hall (8..14) | Lounge (16..22) | Statue Grove
+        "#,,,,,,#,,,,,,,#,,,,,,,#gggggF", // 07
+        "#,,,,,,#,,,,,,,D,,,,,,,#gggggF", // 08: Sitting Lounge Door (15,8)
+        "#,,,,,,D,,,,,,,#,,,,,,,#gggggF", // 09: Grand Library Door (7,9) | Stair A North Entry (10..11, 9)
+        "#,,,,,,#,,VV,,,#,,,,,,,#FFFFF#", // 10: Stair A Overlook (9 & 12 open with safety railing + drop gap at 12,11!)
+        "#,,,,,,#,,VV,,,#,,,,,,,#######", // 11: Intentional Drop Point at east stair edge (12,11)
+        "#,,,,,,#,,VV,,,###############", // 12: South Stair A Safety Railing along z=13 edge
+        "########,,,,,,,#,,,,,,,#######", // 13: Central Main Hall Landing (8..14, 13) | Manager's Office (16..22, 13..18)
+        "#,,,,,,#,#UU#,,#,,,,,,,#######", // 14: Main Storage (1..6, 14..18) | Stair B UP (10..11, 14..16)
+        "#,,,,,,#,#UU#,,D,,,,,,,#######", // 15: Manager's Office Door (15,15)
+        "#,,,,,,D,#UU#,,#,,,,,,,#######", // 16: Main Storage Door (7,16)
+        "#,,,,,,#,####,,#,,,,,,,#######", // 17: Solid block under Stair B top landing
+        "#,,,,,,#,,,,,,,#,,,,,,,#######", // 18: South Main Foyer (8..14, 18)
+        "##############################"  // 19
     )
 
-    // --- FLOOR 2: SECOND / KINGS' FLOOR (MEDIUM — ~195 tiles: bigger than Basement, smaller than Main Floor!) ---
+    // --- FLOOR 2: SECOND / KINGS' FLOOR (Stair C UP to Floor 3 + 2 Secret Crouch-Only Crawlholes!) ---
     private val FLOOR_2_GRID: Array<String> = arrayOf(
-        "########################", // 00
-        "########################", // 01
-        "##,,,,,#,,,,,,,#,,,,,###", // 02: LARGE West Dining (2..6) | LARGE Royal Dining (8..14) | LARGE East Dining (16..20)
-        "##,,,,,#,,,,,,,#,,,,,###", // 03
-        "##,,,,,#,,,,,,,#,,,,,###", // 04
-        "##,,,,,#,,,,,,,#,,,,,###", // 05
-        "####D######D######D#####", // 06: 3 Dining Doors: (4,6), (11,6), (18,6)
-        "##,,,,,,,,,,,,,,,,,,,###", // 07: Realistic 1-tile Kings' Promenade (2..20, 7) — ZERO blockers!
-        "####D###,,,,,,####D#####", // 08: Kitchen Door (4,8) | Alpha 2 Alcove (8..13) | Nosferatu Door (18,8)
-        "##kkkkk#,,,,,,#,,,,,,,##", // 09: Royal Kitchen (2..6, 9..12) | Alcove | LARGE Nosferatu Chamber (15..21, 9..14)
-        "##kkkkk#,#XX#,#,,,,,,,##", // 10: West Hall (8) | Blocked Alpha 2 Stairs (10..11, 10..11) | East Hall (13)
-        "##kkkkk#,#XX#,#,,,,,,,##", // 11
-        "##kkkkk#,####,#,,,,,,,##", // 12: Kitchen ends z=12
-        "########,####,#,,,,,,,##", // 13: Solid wall north of Stair B cutout
-        "###,,,,#,#VV#,#,,,,,,,##", // 14: Small Defense Room (3..6, 14..16) | Stair B DOWN (10..11, 14..16) | Nosferatu ends z=14
-        "###,,,,#,#VV#,##########", // 15: Defense Room (Red Safe + Wooden Tranq Gun)
-        "###,,,,D,#VV#,##########", // 16: Defense Room Door (7,16)
-        "########,,,,,,##########", // 17: Stair B South Landing (8..13, 17)
-        "########################", // 18
-        "########################"  // 19
+        "##############################", // 00
+        "##############################", // 01
+        "##,,,,,#,,,,,,,#,,,,,#########", // 02: LARGE West Dining (2..6) | Royal Dining (8..14) | East Dining (16..20)
+        "##,,,,,c,,,,,,,#,,,,,#########", // 03: SECRET CROUCH-ONLY CRAWLHOLE (7,3) in Dining Room wall!
+        "##,,,,,#,,,,,,,#,,,,,#########", // 04
+        "##,,,,,#,,,,,,,#,,,,,#########", // 05
+        "####D######D######D###########", // 06: 3 Dining Doors: (4,6), (11,6), (18,6)
+        "##,,,,,,,,,,,,,,,,,,,#########", // 07: Kings' Promenade (2..20, 7)
+        "####D###,,,,,,####D###########", // 08: Kitchen Door (4,8) | Stair C North Approach (8..13) | Nosferatu Door (18,8)
+        "##kkkkk#,,,,,,#,,,,,,,########", // 09: Royal Kitchen (2..6, 9..12) | Stair C Landing | Nosferatu Chamber (15..21, 9..14)
+        "##kkkkkc,#UU#,#,,,,,,,########", // 10: SECRET CROUCH-ONLY CRAWLHOLE (7,10) | Stair C UP to Floor 3 (10..11, 10..12)!
+        "##kkkkk#,#UU#,#,,,,,,,########", // 11: Stair C UP
+        "##kkkkk#,#UU#,#,,,,,,,########", // 12: Stair C UP
+        "########,####,#,,,,,,,########", // 13: Solid divider between Stair C and Stair B
+        "###,,,,#,#VV#,#,,,,,,,########", // 14: Defense Room (3..6, 14..16) | Stair B DOWN (10..11, 14..16)
+        "###,,,,#,#VV#,################", // 15
+        "###,,,,D,#VV#,################", // 16: Defense Room Door (7,16)
+        "########,,,,,,################", // 17: Stair B South Landing (8..13, 17)
+        "##############################", // 18
+        "##############################"  // 19
     )
 
-    val GRIDS: Array<Array<String>> = arrayOf(FLOOR_0_GRID, FLOOR_1_GRID, FLOOR_2_GRID)
+    // --- FLOOR 3: LARGE THIRD FLOOR (Alpha 2 Music Hall + Record Player + Beta Locked Wings!) ---
+    private val FLOOR_3_GRID: Array<String> = arrayOf(
+        "##############################", // 00
+        "##############################", // 01
+        "########,,,,,,,,##############", // 02: North Grand Balcony (8..15, 2..9) — Disc #4 Painting at (11,2)
+        "##,,,,,#,,,,,,,,#,,,,,########", // 03: West Beta Wing (2..6) | North Gallery | East Beta Wing (17..21)
+        "##,,,,,#,,,,,,,,#,,,,,########", // 04
+        "##,,,,,#,,,,,,,,#,,,,,########", // 05
+        "##,,,,,D,,,,,,,,D,,,,,########", // 06: BETA_DOOR_1 (7,6) & BETA_DOOR_2 (16,6) -> "قادمة في إصدارات البيتا"
+        "##,,,,,#,,,,,,,,#,,,,,########", // 07
+        "##,,,,,#,,,,,,,,#,,,,,########", // 08
+        "##,,,,,#,,,,,,,,#,,,,,########", // 09
+        "########,,VV,,,,##############", // 10: Stair C DOWN (10..11, 10..12) + side galleries (8..9, 12..15)
+        "########,,VV,,,,##############", // 11
+        "########,,VV,,,,##############", // 12
+        "#######,,,,,,,,,,#############", // 13: Grand Third Floor Music Hall (7..16, 13..17)
+        "#######,,,,,,,,,,#############", // 14
+        "#######,,,,,,,,,,#############", // 15
+        "#######,,,,,,,,,,#############", // 16: Record / Song Player at (11,16) + 4 Colored Clue Plaques!
+        "#######,,,,,,,,,,#############", // 17
+        "##############################", // 18
+        "##############################"  // 19
+    )
+
+    // --- FLOOR 4: YELLOW LAMP MAZE (8 Small Lamps + Giant Spider!) ---
+    private val FLOOR_4_GRID: Array<String> = arrayOf(
+        "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYY", // 00
+        "YyyyyyyYyyyyyYyyyyyyyyyYyyyyyY", // 01
+        "YyYYYYyYyyyYyYyyyYYYYYyYyyyYyY", // 02
+        "YyyyyyyYyyyYyyyyyyyyyyyYyyyYyY", // 03
+        "YYYYyYYYyyyYYYYYyyyYYYYYyyyYyY", // 04
+        "YyyyyyyyyyyyyyyYyyyyyyyyyyyYyY", // 05
+        "YyYYYYYYyYYYYYyYyyYYYYYYyYYY#Y", // 06
+        "YyyyyyyYyYyyyYyYyyYyyyyyYyyyyY", // 07
+        "YyYYYYyYyYyyyYyyyyYyYYYyYyYYyY", // 08
+        "YyyyyyYyyyyyyYYYYyYyyyYyYyyyyY", // 09
+        "YYYYyYYyYYYYyYyyyyYyYYyYYyYYYY", // 10
+        "YyyyyyyyyyyYyYyyyyYyyyyyyyyyyY", // 11
+        "YyYYYYYYYYyYyYYYYYYyYYYYYYYYyY", // 12
+        "YyyyyyyyyyyYyyyyyyyyYyyyyyyyyY", // 13
+        "YyYYYYyYYYYYYYYyYYYYYyYYYYYyYY", // 14
+        "YyyyyyYyyyyyyyyYyyyyyyYyyyyyyY", // 15
+        "YyyyyyYyyyYYYYyYyyyyyyYyyyyyyY", // 16: Maze Spawn (2,16)
+        "YYDyyyyyyyyyyyyyyyyyyyyyyyyyyY", // 17: Maze Return Portal (2,17)
+        "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYY", // 18
+        "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"  // 19
+    )
+
+    // --- FLOOR 5: PART 2 — THE DARK FOREST (Flying Green Nosferatu Ghosts + Knife + Exit!) ---
+    private val FLOOR_5_GRID: Array<String> = arrayOf(
+        "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", // 00
+        "FFFFFFFFFFFFFFDFFFFFFFFFFFFFFF", // 01: Forest Sanctuary Exit Gate (14,1)
+        "FffffffffffffffffffffffffffffF", // 02: Open Dark Forest (1..28, 2..17)
+        "FffffffffffffffffffffffffffffF", // 03
+        "FffffffffffffffffffffffffffffF", // 04
+        "FffffffffffffffffffffffffffffF", // 05
+        "FffffffffffffffffffffffffffffF", // 06
+        "FffffffffffffffffffffffffffffF", // 07
+        "FffffffffffffffffffffffffffffF", // 08
+        "FffffffffffffffffffffffffffffF", // 09
+        "FffffffffffffffffffffffffffffF", // 10
+        "FffffffffffffffffffffffffffffF", // 11
+        "FffffffffffffffffffffffffffffF", // 12
+        "FffffffffffffffffffffffffffffF", // 13
+        "FffffffffffffffffffffffffffffF", // 14: Forest Knife on ground at (14,14)
+        "FffffffffffffffffffffffffffffF", // 15
+        "FffffffffffffffffffffffffffffF", // 16
+        "FffffffffffffffffffffffffffffF", // 17: Part 2 Spawn at (14,17)
+        "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", // 18
+        "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"  // 19
+    )
+
+    val GRIDS: Array<Array<String>> = arrayOf(
+        FLOOR_0_GRID, FLOOR_1_GRID, FLOOR_2_GRID,
+        FLOOR_3_GRID, FLOOR_4_GRID, FLOOR_5_GRID
+    )
 
     data class StaticCollider(val floor: Int, val minX: Float, val maxX: Float, val minZ: Float, val maxZ: Float)
     data class DiningTableSpec(val floor: Int, val cx: Float, val cz: Float, val width: Float, val length: Float, val isCenterRoyal: Boolean)
@@ -222,6 +327,10 @@ object ManorMap {
 
     fun isStairATile(tx: Int, tz: Int): Boolean = tx in 10..11 && tz in 10..12
     fun isStairBTile(tx: Int, tz: Int): Boolean = tx in 10..11 && tz in 14..16
+    fun isStairCTile(tx: Int, tz: Int): Boolean = tx in 10..11 && tz in 10..12
+
+    fun isStairDropPoint(floor: Int, wx: Float, wz: Float): Boolean =
+        floor == 1 && wx in STAIR_A_DROP_X_MIN..STAIR_A_DROP_X_MAX && wz in STAIR_A_DROP_Z_MIN..STAIR_A_DROP_Z_MAX
 
     /** Single-source-of-truth cross-floor staircase transition links for AI Pathfinder & tests. */
     fun stairTransitionsFrom(floor: Int, tx: Int, tz: Int): List<FloorWaypoint> {
@@ -231,6 +340,8 @@ object ManorMap {
             if (floor == 1 && tz == 12) add(FloorWaypoint(0, tx, 13))
             if (floor == 1 && tz == 16) add(FloorWaypoint(2, tx, 17))
             if (floor == 2 && tz == 14) add(FloorWaypoint(1, tx, 13))
+            if (floor == 2 && tz == 12) add(FloorWaypoint(3, tx, 13))
+            if (floor == 3 && tz == 10) add(FloorWaypoint(2, tx, 9))
         }
     }
 
@@ -240,7 +351,13 @@ object ManorMap {
     fun isMineEscapeZone(floor: Int, tx: Int, tz: Int): Boolean =
         floor == 0 && tz <= 0 && tx in 1..3
 
-    /** Smooth real 3D ground elevation across floors & real walkable staircases. */
+    fun isGenieEscapeZone(floor: Int, tx: Int, tz: Int): Boolean =
+        floor == 0 && tz >= 19 && tx in 12..14
+
+    fun isForestEscapeZone(floor: Int, tx: Int, tz: Int): Boolean =
+        floor == FLOOR_DARK_FOREST && tz <= 1 && tx in 13..15
+
+    /** Smooth real 3D ground elevation across floors & real walkable staircases (Stair A, B, C). */
     fun groundElevationAt(floor: Int, wx: Float, wz: Float): Float {
         val (tx, tz) = worldToTile(wx, wz)
         if ((floor == 0 || floor == 1) && isStairATile(tx, tz)) {
@@ -251,16 +368,107 @@ object ManorMap {
             val t = ((wz - 14f * TILE_SIZE) / (3f * TILE_SIZE)).coerceIn(0f, 1f)
             return FLOOR_HEIGHT + t * FLOOR_HEIGHT
         }
+        if ((floor == 2 || floor == 3) && isStairCTile(tx, tz)) {
+            val t = ((wz - 10f * TILE_SIZE) / (3f * TILE_SIZE)).coerceIn(0f, 1f)
+            return 2f * FLOOR_HEIGHT + t * FLOOR_HEIGHT
+        }
         return floorBaseY(floor)
     }
 
-    /** Automatically resolves floor handoff when walking across Staircase A or Staircase B. */
+    /** Surface elevation for dropped/thrown items so they rest cleanly on tables/benches/floor without clipping! */
+    fun surfaceElevationAt(floor: Int, wx: Float, wz: Float): Float {
+        val base = groundElevationAt(floor, wx, wz)
+        for (dt in DINING_TABLES) {
+            if (dt.floor == floor &&
+                wx in (dt.cx - dt.width * 0.50f)..(dt.cx + dt.width * 0.50f) &&
+                wz in (dt.cz - dt.length * 0.50f)..(dt.cz + dt.length * 0.50f)
+            ) {
+                return floorBaseY(floor) + 0.86f
+            }
+        }
+        if (floor == 0) {
+            val (lx1, lz1) = tileCenter(LAB_BENCH_1_TILE.first, LAB_BENCH_1_TILE.second)
+            if (wx in (lx1 - 1.0f)..(lx1 + 1.0f) && wz in (lz1 - 0.48f)..(lz1 + 0.48f)) return floorBaseY(0) + 0.90f
+            val (lx2, lz2) = tileCenter(LAB_BENCH_2_TILE.first, LAB_BENCH_2_TILE.second)
+            if (wx in (lx2 - 0.82f)..(lx2 + 0.82f) && wz in (lz2 - 0.45f)..(lz2 + 0.45f)) return floorBaseY(0) + 0.90f
+        }
+        if (floor == 2) {
+            val (kx, kz) = tileCenter(KITCHEN_TABLE_TILE.first, KITCHEN_TABLE_TILE.second)
+            if (wx in (kx - 0.50f)..(kx + 0.50f) && wz in (kz - 0.86f)..(kz + 0.86f)) return floorBaseY(2) + 0.88f
+        }
+        for (dp in DECOR_PROPS) {
+            if (dp.floor == floor && (dp.kind == DecorKind.SIDE_TABLE || dp.kind == DecorKind.STUDY_DESK)) {
+                val r = if (dp.kind == DecorKind.STUDY_DESK) 0.50f else 0.34f
+                if (wx in (dp.x - r)..(dp.x + r) && wz in (dp.z - r)..(dp.z + r)) {
+                    return floorBaseY(floor) + if (dp.kind == DecorKind.STUDY_DESK) 0.80f else 0.68f
+                }
+            }
+        }
+        return base + 0.04f
+    }
+
+    /** Exact tray-anchored world position for an item resting inside a drawer/cabinet/safe/chest/painting. */
+    fun containerItemWorldPos(furn: InteractiveFurniture, slotIndex: Int = 0): Triple<Float, Float, Float> {
+        val fwdX = sin(furn.facingYaw)
+        val fwdZ = cos(furn.facingYaw)
+        val rightX = cos(furn.facingYaw)
+        val rightZ = -sin(furn.facingYaw)
+        val lateral = if (slotIndex == 0) 0f else if (slotIndex % 2 == 1) 0.16f else -0.16f
+        val baseY = floorBaseY(furn.floor)
+        return when (furn.kind) {
+            FurnitureKind.DRAWER -> {
+                // Moves smoothly INSIDE the sliding drawer tray — never floats above or clips through walls!
+                val pull = 0.06f + furn.openProgress * 0.38f
+                Triple(
+                    furn.worldX + fwdX * pull + rightX * lateral,
+                    baseY + 0.66f,
+                    furn.worldZ + fwdZ * pull + rightZ * lateral
+                )
+            }
+            FurnitureKind.CABINET, FurnitureKind.BOOKSHELF_SECRET -> {
+                val pull = 0.08f + furn.openProgress * 0.24f
+                Triple(
+                    furn.worldX + fwdX * pull + rightX * lateral,
+                    baseY + 0.72f,
+                    furn.worldZ + fwdZ * pull + rightZ * lateral
+                )
+            }
+            FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.LAB_SAFE -> {
+                val pull = 0.06f + furn.openProgress * 0.22f
+                Triple(
+                    furn.worldX + fwdX * pull + rightX * lateral,
+                    baseY + 0.44f,
+                    furn.worldZ + fwdZ * pull + rightZ * lateral
+                )
+            }
+            FurnitureKind.CHEST -> {
+                Triple(
+                    furn.worldX + fwdX * 0.06f + rightX * lateral,
+                    baseY + 0.46f + furn.openProgress * 0.08f,
+                    furn.worldZ + fwdZ * 0.06f + rightZ * lateral
+                )
+            }
+            FurnitureKind.CLUE_PAINTING -> {
+                // Hidden neatly behind painting frame; steps forward cleanly once painting is slid aside!
+                Triple(
+                    furn.worldX + fwdX * (0.14f + furn.openProgress * 0.12f),
+                    baseY + 1.48f,
+                    furn.worldZ + fwdZ * (0.14f + furn.openProgress * 0.12f)
+                )
+            }
+            else -> Triple(furn.worldX + fwdX * 0.25f, baseY + 0.72f, furn.worldZ + fwdZ * 0.25f)
+        }
+    }
+
+    /** Automatically resolves floor handoff when walking across Staircase A, B, or C. */
     fun resolveFloorTransition(currentFloor: Int, wx: Float, wz: Float): Int {
         val (tx, tz) = worldToTile(wx, wz)
         if (currentFloor == 0 && isStairATile(tx, tz) && wz < 10.45f * TILE_SIZE) return 1
-        if (currentFloor == 1 && isStairATile(tx, tz) && wz > 12.55f * TILE_SIZE) return 0
+        if (currentFloor == 1 && isStairATile(tx, tz) && wz > 12.25f * TILE_SIZE) return 0
         if (currentFloor == 1 && isStairBTile(tx, tz) && wz > 16.55f * TILE_SIZE) return 2
         if (currentFloor == 2 && isStairBTile(tx, tz) && wz < 14.45f * TILE_SIZE) return 1
+        if (currentFloor == 2 && isStairCTile(tx, tz) && wz > 12.55f * TILE_SIZE) return 3
+        if (currentFloor == 3 && isStairCTile(tx, tz) && wz < 10.45f * TILE_SIZE) return 2
         return currentFloor
     }
 
@@ -274,7 +482,9 @@ object ManorMap {
         floor == 0 && tx in 1..6 && tz in 0..6
 
     fun isSolidStaticTile(ch: Char): Boolean =
-        ch == '#' || ch == 'F' || ch == 'R' || ch == 'X'
+        ch == '#' || ch == 'F' || ch == 'R' || ch == 'X' || ch == 'Y'
+
+    fun isCrouchOnlyTile(ch: Char): Boolean = ch == 'c'
 
     fun isInLabZone(floor: Int, wx: Float, wz: Float): Boolean {
         if (floor != 0) return false
@@ -284,8 +494,8 @@ object ManorMap {
 
     fun isInGardenZone(floor: Int, wx: Float, wz: Float): Boolean {
         if (floor != 1) return false
-        val (_, tz) = worldToTile(wx, wz)
-        return tz <= 4
+        val (tx, tz) = worldToTile(wx, wz)
+        return tz <= 4 || (tx >= 24 && tz <= 9)
     }
 
     /** Strict Fat Cook patrol territory: ONLY Royal Kitchen + Kings' Promenade access + the 3 Large Dining Rooms! */
@@ -303,10 +513,12 @@ object ManorMap {
                 tx in 14..20 && tz in 3..9 -> "scientist_lab"
                 tx in 4..6 && tz in 13..15 -> "cell_1"
                 tx in 14..17 && tz in 13..15 -> "iron_storage"
+                tz >= 16 -> "lower_genie_corridor"
                 isStairATile(tx, tz) -> "stairs_main"
                 else -> "basement_hall"
             }
             1 -> when {
+                tx >= 24 && tz <= 9 -> "garden_statues"
                 tz <= 4 -> "garden"
                 tx in 1..6 && tz in 6..12 -> "west_library"
                 tx in 1..6 && tz in 14..18 -> "main_storage"
@@ -316,17 +528,20 @@ object ManorMap {
                 isStairATile(tx, tz) -> "stairs_main"
                 else -> "main_hall"
             }
-            else -> when {
+            2 -> when {
                 tx in 2..6 && tz in 2..5 -> "dining_west"
                 tx in 8..14 && tz in 2..5 -> "dining_center"
                 tx in 16..20 && tz in 2..5 -> "dining_east"
                 tx in 2..6 && tz in 9..12 -> "royal_kitchen"
                 tx in 15..21 && tz in 9..14 -> "nosferatu_room"
                 tx in 3..6 && tz in 14..16 -> "defense_room"
-                tx in 10..11 && tz in 10..11 -> "alpha2_stairs"
+                isStairCTile(tx, tz) -> "alpha2_stairs"
                 isStairBTile(tx, tz) -> "stairs_kings"
                 else -> "kings_hall"
             }
+            3 -> "third_floor_hall"
+            4 -> "yellow_maze"
+            else -> "dark_forest"
         }
     }
 
@@ -510,10 +725,87 @@ object ManorMap {
         addProp("painting_prom_1", 2, DecorKind.WALL_PAINTING, 7, 7, offZ = -1.14f, yaw = 0f)
         addProp("painting_prom_2", 2, DecorKind.WALL_PAINTING, 15, 7, offZ = -1.14f, yaw = 0f)
 
+        // ==================== ALPHA 2: STAIRCASE A SAFETY RAILING + DROP MARKER ====================
+        // West Stair A railing (solid barrier along x = 9.95*TILE_SIZE)
+        addProp("rail_stairA_w1", 1, DecorKind.STAIR_RAILING, 9, 10, offX = 1.08f, offZ = 0f, yaw = halfPi, radius = 0f)
+        addProp("rail_stairA_w2", 1, DecorKind.STAIR_RAILING, 9, 11, offX = 1.08f, offZ = 0f, yaw = halfPi, radius = 0f)
+        addProp("rail_stairA_w3", 1, DecorKind.STAIR_RAILING, 9, 12, offX = 1.08f, offZ = 0f, yaw = halfPi, radius = 0f)
+        // East Stair A railing (solid at tz=10 and tz=12, INTENTIONAL DROP GAP at tz=11!)
+        addProp("rail_stairA_e1", 1, DecorKind.STAIR_RAILING, 12, 10, offX = -1.08f, offZ = 0f, yaw = halfPi, radius = 0f)
+        addProp("rail_stairA_e3", 1, DecorKind.STAIR_RAILING, 12, 12, offX = -1.08f, offZ = 0f, yaw = halfPi, radius = 0f)
+        addProp("stairA_drop_marker", 1, DecorKind.STAIR_DROP_MARKER, 12, 11, offX = -0.85f, offZ = 0f, yaw = -halfPi, radius = 0f)
+        // South Stair A railing (solid barrier at tz=13 north lip)
+        addProp("rail_stairA_s1", 1, DecorKind.STAIR_RAILING, 10, 13, offX = 0f, offZ = -1.12f, yaw = 0f, radius = 0f)
+        addProp("rail_stairA_s2", 1, DecorKind.STAIR_RAILING, 11, 13, offX = 0f, offZ = -1.12f, yaw = 0f, radius = 0f)
+
+        // ==================== ALPHA 2: EXPANDED BACKYARD GARDEN & GOTHIC NOSFERATU STATUES ====================
+        // 3 Dramatic Static Stone Statues of Nosferatu (ZERO CROSSES!)
+        addProp("statue_nosferatu_west", 1, DecorKind.NOSFERATU_STATUE_1, 5, 2, offX = 0f, offZ = -0.25f, yaw = 0.25f, radius = 0.62f)
+        addProp("statue_nosferatu_east", 1, DecorKind.NOSFERATU_STATUE_2, 21, 2, offX = 0f, offZ = -0.20f, yaw = -0.40f, radius = 0.62f)
+        addProp("statue_nosferatu_grove", 1, DecorKind.NOSFERATU_STATUE_3, 26, 6, offX = 0f, offZ = 0f, yaw = -halfPi, radius = 0.68f)
+
+        // Expanded Garden Lush Gothic Trees & Bushes (clear sightlines & wide walkable paths!)
+        addProp("gtree_1", 1, DecorKind.GARDEN_TREE, 2, 1, offX = -0.2f, offZ = -0.2f, radius = 0.48f)
+        addProp("gtree_2", 1, DecorKind.GARDEN_TREE, 8, 1, offX = 0f, offZ = -0.35f, radius = 0.48f)
+        addProp("gtree_3", 1, DecorKind.GARDEN_TREE, 15, 1, offX = 0f, offZ = -0.35f, radius = 0.48f)
+        addProp("gtree_4", 1, DecorKind.GARDEN_TREE, 24, 1, offX = 0f, offZ = -0.2f, radius = 0.48f)
+        addProp("gtree_5", 1, DecorKind.GARDEN_TREE, 28, 2, offX = 0.2f, offZ = 0f, radius = 0.48f)
+        addProp("gtree_6", 1, DecorKind.GARDEN_TREE, 28, 8, offX = 0.2f, offZ = 0.2f, radius = 0.48f)
+        addProp("gtree_7", 1, DecorKind.GARDEN_TREE, 2, 4, offX = -0.25f, offZ = 0.25f, radius = 0.48f)
+        addProp("gtree_8", 1, DecorKind.GARDEN_TREE, 25, 9, offX = -0.1f, offZ = 0.2f, radius = 0.48f)
+        addProp("gbush_1", 1, DecorKind.GARDEN_BUSH, 6, 4, offX = 0f, offZ = 0.3f, radius = 0.38f)
+        addProp("gbush_2", 1, DecorKind.GARDEN_BUSH, 16, 4, offX = 0f, offZ = 0.3f, radius = 0.38f)
+        addProp("gbush_3", 1, DecorKind.GARDEN_BUSH, 23, 4, offX = 0f, offZ = 0.2f, radius = 0.38f)
+        addProp("gbush_4", 1, DecorKind.GARDEN_BUSH, 25, 4, offX = 0f, offZ = 0f, radius = 0.38f)
+        addProp("gbush_5", 1, DecorKind.GARDEN_BUSH, 27, 5, offX = 0.2f, offZ = 0f, radius = 0.38f)
+        addProp("gbush_6", 1, DecorKind.GARDEN_BUSH, 24, 8, offX = -0.2f, offZ = 0f, radius = 0.38f)
+
+        // ==================== ALPHA 2: SECRET CROUCH-ONLY WALL ARCHES (FLOOR 2) ====================
+        addProp("crouch_arch_dining", 2, DecorKind.CROUCH_TUNNEL_ARCH, 7, 3, offX = 0f, offZ = 0f, yaw = halfPi, radius = 0f)
+        addProp("crouch_arch_kitchen", 2, DecorKind.CROUCH_TUNNEL_ARCH, 7, 10, offX = 0f, offZ = 0f, yaw = halfPi, radius = 0f)
+
+        // ==================== ALPHA 2: COLORED DISC CLUE PLAQUES (ORDER 1 RED, 2 BLUE, 3 GREEN, 4 GOLD) ====================
+        addProp("clue_sign_1_red", 1, DecorKind.WALL_CLUE_SIGN, 3, 6, offX = 0f, offZ = -1.12f, yaw = 0f, radius = 0f)
+        addProp("clue_sign_2_blue", 2, DecorKind.WALL_CLUE_SIGN, 9, 2, offX = 0f, offZ = -1.12f, yaw = 0f, radius = 0f)
+        addProp("clue_sign_3_green", 3, DecorKind.WALL_CLUE_SIGN, 9, 17, offX = 0f, offZ = 1.12f, yaw = pi, radius = 0f)
+        addProp("clue_sign_4_gold", 3, DecorKind.WALL_CLUE_SIGN, 13, 17, offX = 0f, offZ = 1.12f, yaw = pi, radius = 0f)
+
+        // ==================== ALPHA 2: FLOOR 3 GRAND MUSIC HALL DECOR ====================
+        addProp("rug_f3_music", 3, DecorKind.CRIMSON_RUG, 11, 15, yaw = 0f)
+        addProp("rug_f3_north", 3, DecorKind.CRIMSON_RUG, 11, 6, yaw = 0f)
+        addProp("pillar_f3_1", 3, DecorKind.GOTHIC_PILLAR, 8, 14, offX = -0.35f, offZ = -0.35f, radius = 0.34f)
+        addProp("pillar_f3_2", 3, DecorKind.GOTHIC_PILLAR, 15, 14, offX = 0.35f, offZ = -0.35f, radius = 0.34f)
+        addProp("candelabra_f3_1", 3, DecorKind.FLOOR_CANDELABRA, 7, 17, offX = -0.40f, offZ = 0.40f, radius = 0.28f)
+        addProp("candelabra_f3_2", 3, DecorKind.FLOOR_CANDELABRA, 16, 17, offX = 0.40f, offZ = 0.40f, radius = 0.28f)
+        addProp("sofa_f3_1", 3, DecorKind.VELVET_SOFA, 15, 6, offX = 0.42f, offZ = 0f, yaw = -halfPi, radius = 0.50f)
+        addProp("clock_f3_1", 3, DecorKind.GRANDFATHER_CLOCK, 8, 2, offX = -0.45f, offZ = -0.40f, yaw = halfPi, radius = 0.36f)
+
+        // ==================== ALPHA 2: FLOOR 0 LOWER GENIE CORRIDOR DECOR ====================
+        addProp("candelabra_genie_1", 0, DecorKind.FLOOR_CANDELABRA, 11, 16, offX = 0f, offZ = -0.45f, radius = 0.28f)
+        addProp("candelabra_genie_2", 0, DecorKind.FLOOR_CANDELABRA, 15, 16, offX = 0f, offZ = -0.45f, radius = 0.28f)
+        addProp("rug_genie_chamber", 0, DecorKind.CRIMSON_RUG, 13, 17, yaw = 0f)
+
+        // ==================== ALPHA 2: PART 2 DARK FOREST TREES (FLOOR 5) ====================
+        val forestTrees = listOf(
+            3 to 3, 7 to 3, 11 to 3, 18 to 3, 22 to 3, 26 to 3,
+            5 to 5, 9 to 5, 16 to 5, 20 to 5, 25 to 5,
+            3 to 7, 8 to 7, 12 to 7, 17 to 7, 23 to 7, 27 to 7,
+            4 to 9, 10 to 9, 15 to 9, 19 to 9, 25 to 9,
+            2 to 11, 7 to 11, 12 to 11, 18 to 11, 22 to 11, 27 to 11,
+            5 to 13, 9 to 13, 17 to 13, 21 to 13, 25 to 13,
+            3 to 15, 8 to 15, 11 to 15, 18 to 15, 23 to 15, 27 to 15,
+            6 to 17, 10 to 17, 19 to 17, 24 to 17
+        )
+        forestTrees.forEachIndexed { idx, (tx, tz) ->
+            val jitterX = ((idx * 37 % 7) - 3) * 0.12f
+            val jitterZ = ((idx * 53 % 7) - 3) * 0.12f
+            addProp("ftree_$idx", FLOOR_DARK_FOREST, DecorKind.FOREST_TREE, tx, tz, offX = jitterX, offZ = jitterZ, yaw = idx * 0.7f, radius = 0.46f)
+        }
+
         list
     }
 
-    // --- STATIC COLLIDERS (Tables, Shelves, Lab Benches, Kitchen Table, Furniture, Wardrobes, Solid Decor) ---
+    // --- STATIC COLLIDERS (Tables, Shelves, Lab Benches, Kitchen Table, Furniture, Wardrobes, Railings, Solid Decor) ---
     val STATIC_COLLIDERS: List<StaticCollider> by lazy {
         val list = mutableListOf<StaticCollider>()
         for (dt in DINING_TABLES) {
@@ -532,17 +824,33 @@ object ManorMap {
         val (kx, kz) = tileCenter(KITCHEN_TABLE_TILE.first, KITCHEN_TABLE_TILE.second)
         list += StaticCollider(2, kx - 0.52f, kx + 0.52f, kz - 0.90f, kz + 0.90f)
 
+        // Floor 1 Staircase A Safety Railings (SOLID barriers preventing accidental falls, with ONE intentional drop gap!)
+        // West railing along x = 9.95*TILE_SIZE across z = 10..13
+        list += StaticCollider(1, 9.88f * TILE_SIZE, 10.02f * TILE_SIZE, 10.0f * TILE_SIZE, 13.0f * TILE_SIZE)
+        // East railing north half (z = 10.0 .. 11.16)
+        list += StaticCollider(1, 11.98f * TILE_SIZE, 12.12f * TILE_SIZE, 10.0f * TILE_SIZE, STAIR_A_DROP_Z_MIN)
+        // East railing south half (z = 11.84 .. 13.0)
+        list += StaticCollider(1, 11.98f * TILE_SIZE, 12.12f * TILE_SIZE, STAIR_A_DROP_Z_MAX, 13.0f * TILE_SIZE)
+        // South railing along z = 12.96..13.10*TILE_SIZE (blocks walking off from South Hall tz=13 without blocking Stair A descent!)
+        list += StaticCollider(1, 10.0f * TILE_SIZE, 12.0f * TILE_SIZE, 12.96f * TILE_SIZE, 13.10f * TILE_SIZE)
+
         // Solid Interactive Furniture colliders
         for (f in initialFurniture()) {
+            if (f.kind == FurnitureKind.CLUE_PAINTING || f.kind == FurnitureKind.GENIE_NPC || f.kind == FurnitureKind.BETA_DOOR_SIGN) {
+                continue
+            }
             val (hx, hz) = when (f.kind) {
                 FurnitureKind.DRAWER -> 0.40f to 0.25f
                 FurnitureKind.CABINET -> 0.44f to 0.27f
                 FurnitureKind.CHEST -> 0.44f to 0.26f
-                FurnitureKind.SAFE, FurnitureKind.RED_SAFE -> 0.44f to 0.34f
+                FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.LAB_SAFE -> 0.44f to 0.34f
                 FurnitureKind.BOOKSHELF_SECRET -> 0.58f to 0.28f
                 FurnitureKind.LAB_APPARATUS -> 0.62f to 0.38f
                 FurnitureKind.NOTE_STAND -> 0.26f to 0.24f
                 FurnitureKind.ALPHA2_SIGN -> 0.60f to 0.16f
+                FurnitureKind.RECORD_PLAYER -> 0.48f to 0.48f
+                FurnitureKind.LANTERN_TABLE -> 0.52f to 0.42f
+                else -> 0.30f to 0.30f
             }
             val swap = kotlin.math.abs(sin(f.facingYaw)) > 0.7f
             val rx = if (swap) hz else hx
@@ -626,17 +934,50 @@ object ManorMap {
         addHiddenGlow(2, 18, 12, 1.02f, 0.76f, 0.62f, 15.5f)       // Nosferatu's Chamber
         addHiddenGlow(2, 5, 15, 0.88f, 0.58f, 0.64f, 12.0f)        // Defense Room crimson evening glow
         addHiddenGlow(2, 11, 17, 0.86f, 0.72f, 0.64f, 13.5f)       // South Upper Landing
+
+        // Alpha 2 — Floor 0 Lower Genie Corridor (warm mystic cyan-gold glow)
+        addHiddenGlow(0, 10, 17, 0.65f, 0.76f, 0.92f, 14.0f)
+        addHiddenGlow(0, 14, 17, 0.55f, 0.95f, 0.88f, 15.0f)
+        addHiddenGlow(0, 18, 17, 0.98f, 0.86f, 0.36f, 12.0f)
+
+        // Alpha 2 — Floor 1 Expanded East Garden & Nosferatu Statue Grove
+        addHiddenGlow(1, 25, 2, 0.58f, 0.72f, 1.08f, 18.0f)
+        addHiddenGlow(1, 26, 7, 0.56f, 0.70f, 1.06f, 18.0f)
+
+        // Alpha 2 — Floor 3 Large Third Floor Music Hall
+        addHiddenGlow(3, 11, 15, 1.05f, 0.86f, 0.66f, 18.0f)
+        addHiddenGlow(3, 11, 6, 0.88f, 0.78f, 0.74f, 17.0f)
+        addHiddenGlow(3, 8, 11, 0.84f, 0.72f, 0.66f, 14.0f)
+        addHiddenGlow(3, 14, 11, 0.84f, 0.72f, 0.66f, 14.0f)
+
+        // Alpha 2 — Floor 4 Yellow Lamp Maze (eerie Backrooms-horror amber-yellow lighting!)
+        addHiddenGlow(4, 5, 5, 1.08f, 0.96f, 0.42f, 19.0f)
+        addHiddenGlow(4, 15, 5, 1.08f, 0.96f, 0.42f, 19.0f)
+        addHiddenGlow(4, 24, 5, 1.08f, 0.96f, 0.42f, 19.0f)
+        addHiddenGlow(4, 5, 14, 1.08f, 0.96f, 0.42f, 19.0f)
+        addHiddenGlow(4, 15, 14, 1.08f, 0.96f, 0.42f, 19.0f)
+        addHiddenGlow(4, 24, 14, 1.08f, 0.96f, 0.42f, 19.0f)
+
+        // Alpha 2 — Floor 5 Part 2 Dark Forest (eerie moonlit green-blue woodland mist)
+        addHiddenGlow(5, 14, 16, 0.52f, 0.74f, 0.84f, 22.0f)
+        addHiddenGlow(5, 14, 9, 0.46f, 0.70f, 0.78f, 22.0f)
+        addHiddenGlow(5, 14, 2, 0.56f, 0.96f, 0.74f, 22.0f)
+        addHiddenGlow(5, 5, 10, 0.42f, 0.62f, 0.76f, 20.0f)
+        addHiddenGlow(5, 23, 10, 0.42f, 0.62f, 0.76f, 20.0f)
         list
     }
 
-    // --- ALL DOORS ACROSS THE 3 REDESIGNED FLOORS (100% matched to 'D' & 'G' markers!) ---
+    // --- ALL DOORS ACROSS ALL 6 ZONES (100% matched to 'D' & 'G' markers!) ---
     fun initialDoors(): List<DoorState> = listOf(
-        // Floor 0 — Basement (5 doors)
+        // Floor 0 — Basement (Alpha 1 + Alpha 2 Lower Genie Corridor)
         DoorState(DoorId.CELL_1_DOOR, 0, 7, 14, "باب الزنزانة الأولى", isVerticalAxis = true, requiredKey = ItemId.CELL_KEY, isLocked = true, isIronBars = true),
         DoorState(DoorId.BASEMENT_IRON_STORAGE_DOOR, 0, 13, 14, "باب مخزن القبو الحديدي", isVerticalAxis = true, requiredKey = ItemId.RUSTY_KEY, isLocked = true, isIronBars = true),
         DoorState(DoorId.LAB_DOOR, 0, 13, 7, "باب معمل العالم المجنون", isVerticalAxis = true, isLocked = false),
         DoorState(DoorId.MINE_CONTROL_DOOR, 0, 9, 4, "باب غرفة تحكم المنجم", isVerticalAxis = false, requiredKey = ItemId.MINE_CONTROL_KEY, isLocked = true),
         DoorState(DoorId.MINE_ENTRANCE_GATE, 0, 7, 5, "بوابة مدخل المنجم", isVerticalAxis = true, requiredKey = ItemId.MINE_KEY, isLocked = true, isIronBars = true),
+        DoorState(DoorId.LOWER_CORRIDOR_DOOR, 0, 10, 15, "باب الممر السفلي السري", isVerticalAxis = false, requiredKey = ItemId.LOWER_CORRIDOR_KEY, isLocked = true),
+        DoorState(DoorId.GENIE_MAZE_PORTAL_DOOR, 0, 19, 17, "بوابة المتاهة الصفراء", isVerticalAxis = true, isLocked = true, isMazePortal = true),
+        DoorState(DoorId.GENIE_ESCAPE_DOOR, 0, 13, 19, "باب الهروب الثالث (المارد)", isVerticalAxis = false, requiredKey = ItemId.GENIE_ESCAPE_KEY, isLocked = true, isGenieEscapeDoor = true),
 
         // Floor 1 — Main Floor & Backyard Garden (6 doors)
         DoorState(DoorId.WEST_LIBRARY_DOOR, 1, 7, 9, "باب المكتبة الغربية", isVerticalAxis = true, isLocked = false),
@@ -652,7 +993,17 @@ object ManorMap {
         DoorState(DoorId.DINING_EAST_DOOR, 2, 18, 6, "باب قاعة الطعام الشرقية", isVerticalAxis = false, isLocked = false),
         DoorState(DoorId.KITCHEN_DOOR, 2, 4, 8, "باب المطبخ الملكي", isVerticalAxis = false, isLocked = false),
         DoorState(DoorId.NOSFERATU_CHAMBER_DOOR, 2, 18, 8, "باب غرفة نوسفراتو", isVerticalAxis = false, isLocked = false),
-        DoorState(DoorId.DEFENSE_ROOM_DOOR, 2, 7, 16, "باب غرفة الدفاع", isVerticalAxis = true, isLocked = false)
+        DoorState(DoorId.DEFENSE_ROOM_DOOR, 2, 7, 16, "باب غرفة الدفاع", isVerticalAxis = true, isLocked = false),
+
+        // Floor 3 — Beta Sealed Doors ("قادمة في إصدارات البيتا")
+        DoorState(DoorId.BETA_DOOR_1, 3, 7, 6, "بوابة الجناح العلوي الغربي", isVerticalAxis = true, isLocked = true, isBetaLocked = true),
+        DoorState(DoorId.BETA_DOOR_2, 3, 16, 6, "بوابة الجناح العلوي الشرقي", isVerticalAxis = true, isLocked = true, isBetaLocked = true),
+
+        // Floor 4 — Yellow Maze Return Portal Door
+        DoorState(DoorId.GENIE_MAZE_PORTAL_DOOR, 4, 2, 17, "بوابة العودة إلى المارد", isVerticalAxis = false, isLocked = false, isOpen = true, openProgress = 1f, isMazePortal = true),
+
+        // Floor 5 — Part 2 Dark Forest Sanctuary Exit Gate
+        DoorState(DoorId.FOREST_EXIT_GATE, 5, 14, 1, "بوابة الخروج من الغابة", isVerticalAxis = false, isLocked = false, isIronBars = true, isForestExitGate = true)
     )
 
     // --- 4 CURATED, 100% SOFTLOCK-FREE RANDOMIZED ITEM LAYOUT PRESETS (BOTH ENDINGS + RED SAFE!) ---
@@ -723,7 +1074,23 @@ object ManorMap {
             f("note_nosferatu_room", 2, FurnitureKind.NOTE_STAND, "يوميات نوسفراتو", 17, 10, offX = 0f, offZ = 0f, yaw = 0f, note = "note_nosferatu_room"),
             f("safe_defense_red", 2, FurnitureKind.RED_SAFE, "الخزنة الحمراء (سلاح الدفاع)", 3, 14, offX = -0.42f, offZ = -0.45f, yaw = 0f, req = ItemId.DEFENSE_KEY, note = "safe_defense_red"),
             f("drawer_defense_room", 2, FurnitureKind.DRAWER, "درج غرفة الدفاع", 6, 14, offX = 0.55f, offZ = -0.55f, yaw = 0f),
-            f("sign_alpha2_blocked", 2, FurnitureKind.ALPHA2_SIGN, "لافتة Alpha 2", 10, 9, offX = 1.20f, offZ = 0.35f, yaw = pi, note = "sign_alpha2_blocked")
+
+            // ==================== ALPHA 2: ENDING 3 (GENIE OF THE LANTERN) INTERACTIVE FURNITURE ====================
+            // Floor 0: Mad Scientist Lab Safe (holds Ancient Lantern!) + Lower Corridor Lantern Altar + Genie NPC
+            f("safe_lab_ancient", 0, FurnitureKind.LAB_SAFE, "خزنة معمل العالم", 19, 3, offX = 0f, offZ = -0.68f, yaw = 0f, req = ItemId.LAB_SAFE_KEY, provokes = true),
+            f("table_lantern_altar", 0, FurnitureKind.LANTERN_TABLE, "طاولة استدعاء الفانوس", LANTERN_TABLE_TILE.first, LANTERN_TABLE_TILE.second, offX = 0f, offZ = 0f, yaw = pi),
+            f("genie_npc_anchor", 0, FurnitureKind.GENIE_NPC, "مارد الفانوس", GENIE_NPC_TILE.first, GENIE_NPC_TILE.second, offX = 0f, offZ = 0f, yaw = -halfPi),
+
+            // Floor 3: Grand Music Hall Record Player + Chest + 4 Interactive Wall Paintings hiding the 4 Music Discs!
+            f("record_player_f3", 3, FurnitureKind.RECORD_PLAYER, "جهاز تشغيل الأغاني", RECORD_PLAYER_TILE.first, RECORD_PLAYER_TILE.second, offX = 0f, offZ = 0f, yaw = pi),
+            f("chest_third_floor", 3, FurnitureKind.CHEST, "صندوق الطابق الثالث", 15, 16, offX = 0.55f, offZ = 0f, yaw = -halfPi),
+            f("drawer_third_floor", 3, FurnitureKind.DRAWER, "درج الطابق الثالث", 8, 16, offX = -0.55f, offZ = 0f, yaw = halfPi),
+
+            // 4 Interactive Wall Paintings concealing the 4 Musical Discs (Red #1, Blue #2, Green #3, Gold #4)!
+            f("painting_disc_1", 1, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الحمراء", 11, 6, offX = 0f, offZ = -1.06f, yaw = 0f),
+            f("painting_disc_2", 1, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الزرقاء", 22, 7, offX = 1.06f, offZ = 0f, yaw = -halfPi),
+            f("painting_disc_3", 2, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الخضراء", 9, 2, offX = 0f, offZ = -1.06f, yaw = 0f),
+            f("painting_disc_4", 3, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الذهبية", 11, 2, offX = 0f, offZ = -1.06f, yaw = 0f)
         )
     }
 
@@ -875,9 +1242,41 @@ object ManorMap {
         }
     }
 
-    // --- INTERACTIVE FURNITURE (synchronized with chosen item preset; ZERO overlaps!) ---
+    private fun alpha2SharedPlacements(): List<ItemPlacementSpec> {
+        fun inBox(uid: String, id: ItemId, boxId: String) = ItemPlacementSpec(uid, id, containerId = boxId)
+        fun onFloor(uid: String, id: ItemId, floor: Int, tx: Int, tz: Int, offX: Float = 0f, offZ: Float = 0f) =
+            ItemPlacementSpec(uid, id, containerId = null, floor = floor, tx = tx, tz = tz, offX = offX, offZ = offZ, yOff = 0.08f)
+
+        return listOf(
+            // 4 Musical Discs hidden behind 4 interactive wall paintings!
+            inBox("music_disc_1", ItemId.MUSIC_DISC_1, "painting_disc_1"),
+            inBox("music_disc_2", ItemId.MUSIC_DISC_2, "painting_disc_2"),
+            inBox("music_disc_3", ItemId.MUSIC_DISC_3, "painting_disc_3"),
+            inBox("music_disc_4", ItemId.MUSIC_DISC_4, "painting_disc_4"),
+
+            // Lower Corridor Key (in Floor 3 Chest) & Ancient Lantern (inside Mad Scientist Lab Safe!)
+            inBox("lower_corridor_key", ItemId.LOWER_CORRIDOR_KEY, "chest_third_floor"),
+            inBox("ancient_lantern", ItemId.ANCIENT_LANTERN, "safe_lab_ancient"),
+            inBox("dart_f3_extra", ItemId.WOODEN_DART, "drawer_third_floor"),
+
+            // 8 Small Lamps inside Floor 4 Yellow Lamp Maze (all 100% reachable!)
+            onFloor("small_lamp_1", ItemId.SMALL_LAMP, FLOOR_YELLOW_MAZE, 1, 1),
+            onFloor("small_lamp_2", ItemId.SMALL_LAMP, FLOOR_YELLOW_MAZE, 12, 1),
+            onFloor("small_lamp_3", ItemId.SMALL_LAMP, FLOOR_YELLOW_MAZE, 28, 1),
+            onFloor("small_lamp_4", ItemId.SMALL_LAMP, FLOOR_YELLOW_MAZE, 1, 7),
+            onFloor("small_lamp_5", ItemId.SMALL_LAMP, FLOOR_YELLOW_MAZE, 16, 7),
+            onFloor("small_lamp_6", ItemId.SMALL_LAMP, FLOOR_YELLOW_MAZE, 28, 9),
+            onFloor("small_lamp_7", ItemId.SMALL_LAMP, FLOOR_YELLOW_MAZE, 1, 15),
+            onFloor("small_lamp_8", ItemId.SMALL_LAMP, FLOOR_YELLOW_MAZE, 28, 16),
+
+            // Part 2 Dark Forest Ground Knife (gleaming near start clearing!)
+            onFloor("forest_knife", ItemId.FOREST_KNIFE, FLOOR_DARK_FOREST, FOREST_KNIFE_TILE.first, FOREST_KNIFE_TILE.second)
+        )
+    }
+
+    // --- INTERACTIVE FURNITURE (synchronized with chosen item preset + Alpha 2 items; ZERO overlaps!) ---
     fun initialFurniture(presetIndex: Int = 0): List<InteractiveFurniture> {
-        val placements = presetPlacements(presetIndex)
+        val placements = presetPlacements(presetIndex) + alpha2SharedPlacements()
         val byContainer = placements.filter { it.containerId != null }.groupBy { it.containerId!! }
         return baseFurnitureTemplates().map { furn ->
             val contained = byContainer[furn.id]?.map { it.uid }.orEmpty()
@@ -885,19 +1284,23 @@ object ManorMap {
         }
     }
 
-    // --- ALL WORLD ITEMS (synchronized with chosen item preset; 1–2 per room, 100% reachable!) ---
+    // --- ALL WORLD ITEMS (container-anchored tray positions — zero floating or drawer clipping!) ---
     fun initialWorldItems(presetIndex: Int = 0): List<WorldItem> {
         val furnById = baseFurnitureTemplates().associateBy { it.id }
-        return presetPlacements(presetIndex).map { spec ->
+        val slotCounter = HashMap<String, Int>()
+        return (presetPlacements(presetIndex) + alpha2SharedPlacements()).map { spec ->
             if (spec.containerId != null) {
                 val furn = furnById.getValue(spec.containerId)
+                val slotIdx = slotCounter.getOrDefault(furn.id, 0)
+                slotCounter[furn.id] = slotIdx + 1
+                val (ix, iy, iz) = containerItemWorldPos(furn, slotIdx)
                 WorldItem(
                     uid = spec.uid,
                     itemId = spec.itemId,
                     floor = furn.floor,
-                    worldX = furn.worldX,
-                    worldY = floorBaseY(furn.floor) + 0.04f,
-                    worldZ = furn.worldZ,
+                    worldX = ix,
+                    worldY = iy,
+                    worldZ = iz,
                     roomNameAr = roomNameAt(furn.floor, furn.worldX, furn.worldZ),
                     revealed = false,
                     containerFurnitureId = furn.id
@@ -940,7 +1343,8 @@ object ManorMap {
             spot("wardrobe_storage", 1, "خزانة المخزن", 3, 18, 0f, 0.74f, pi),
             spot("wardrobe_manager", 1, "خزانة مكتب الإدارة", 16, 17, -0.74f, 0f, halfPi),
             spot("wardrobe_nosferatu", 2, "خزانة غرفة نوسفراتو", 15, 14, -0.70f, 0.25f, halfPi),
-            spot("wardrobe_dining_e", 2, "خزانة قاعة الطعام", 20, 3, 0.74f, 0f, -halfPi)
+            spot("wardrobe_dining_e", 2, "خزانة قاعة الطعام", 20, 3, 0.74f, 0f, -halfPi),
+            spot("wardrobe_third_floor", 3, "خزانة الطابق الثالث", 8, 4, -0.72f, 0f, halfPi)
         )
     }
 
@@ -1043,7 +1447,46 @@ object ManorMap {
                     FloorWaypoint(0, 5, 5), FloorWaypoint(0, 4, 3), FloorWaypoint(0, 6, 4),
                     FloorWaypoint(0, 5, 6)
                 )
-            )
+            ),
+            // 9. ALPHA 2: GIANT SPIDER — Hunts inside the Yellow Lamp Maze (Floor 4)!
+            enemy(
+                id = "maze_spider", type = EnemyType.MAZE_SPIDER, floor = FLOOR_YELLOW_MAZE, tx = 20, tz = 5,
+                patrolSpd = 2.45f, chaseSpd = 3.35f, sight = 18.0f, hear = 22.0f, minNoise = 0.16f,
+                catchR = 1.05f, canChangeFloors = false,
+                waypoints = listOf(
+                    FloorWaypoint(FLOOR_YELLOW_MAZE, 20, 5), FloorWaypoint(FLOOR_YELLOW_MAZE, 11, 5),
+                    FloorWaypoint(FLOOR_YELLOW_MAZE, 5, 11), FloorWaypoint(FLOOR_YELLOW_MAZE, 15, 13),
+                    FloorWaypoint(FLOOR_YELLOW_MAZE, 26, 13), FloorWaypoint(FLOOR_YELLOW_MAZE, 26, 5)
+                )
+            ),
+            // 10-12. ALPHA 2 PART 2: FLYING GLOWING GREEN NOSFERATU GHOSTS (Floor 5 Dark Forest!)
+            enemy(
+                id = "forest_ghost_1", type = EnemyType.NOSFERATU_GHOST, floor = FLOOR_DARK_FOREST, tx = 8, tz = 6,
+                patrolSpd = 2.55f, chaseSpd = 3.45f, sight = 24.0f, hear = 24.0f, minNoise = 0.15f,
+                catchR = 1.15f, canChangeFloors = false,
+                waypoints = listOf(
+                    FloorWaypoint(FLOOR_DARK_FOREST, 8, 6), FloorWaypoint(FLOOR_DARK_FOREST, 14, 10),
+                    FloorWaypoint(FLOOR_DARK_FOREST, 22, 6), FloorWaypoint(FLOOR_DARK_FOREST, 14, 4)
+                )
+            ).copy(isFlying = true, hoverY = 1.65f),
+            enemy(
+                id = "forest_ghost_2", type = EnemyType.NOSFERATU_GHOST, floor = FLOOR_DARK_FOREST, tx = 22, tz = 10,
+                patrolSpd = 2.45f, chaseSpd = 3.35f, sight = 24.0f, hear = 24.0f, minNoise = 0.15f,
+                catchR = 1.15f, canChangeFloors = false,
+                waypoints = listOf(
+                    FloorWaypoint(FLOOR_DARK_FOREST, 22, 10), FloorWaypoint(FLOOR_DARK_FOREST, 14, 12),
+                    FloorWaypoint(FLOOR_DARK_FOREST, 6, 10), FloorWaypoint(FLOOR_DARK_FOREST, 14, 6)
+                )
+            ).copy(isFlying = true, hoverY = 1.85f),
+            enemy(
+                id = "forest_ghost_3", type = EnemyType.NOSFERATU_GHOST, floor = FLOOR_DARK_FOREST, tx = 14, tz = 3,
+                patrolSpd = 2.60f, chaseSpd = 3.55f, sight = 26.0f, hear = 26.0f, minNoise = 0.15f,
+                catchR = 1.15f, canChangeFloors = false,
+                waypoints = listOf(
+                    FloorWaypoint(FLOOR_DARK_FOREST, 14, 3), FloorWaypoint(FLOOR_DARK_FOREST, 10, 8),
+                    FloorWaypoint(FLOOR_DARK_FOREST, 18, 8), FloorWaypoint(FLOOR_DARK_FOREST, 14, 2)
+                )
+            ).copy(isFlying = true, hoverY = 1.75f)
         )
     }
 
@@ -1084,7 +1527,7 @@ object ManorMap {
                 for (sx in 0 until SUB_WIDTH) {
                     val tx = sx / SUB_GRID_SCALE
                     val ch = tileAt(floor, tx, tz)
-                    if (isSolidStaticTile(ch)) {
+                    if (isSolidStaticTile(ch) || isCrouchOnlyTile(ch)) {
                         grid[sz * SUB_WIDTH + sx] = true
                         continue
                     }
@@ -1121,7 +1564,9 @@ object ManorMap {
         radius: Float,
         doors: List<DoorState>,
         puzzle: PuzzleProgress = PuzzleProgress(),
-        ignoreUnlockedDoors: Boolean = false
+        ignoreUnlockedDoors: Boolean = false,
+        isCrouching: Boolean = false,
+        isEnemy: Boolean = false
     ): Boolean {
         if (floor !in 0 until FLOOR_COUNT) return false
         val minTx = ((wx - radius) / TILE_SIZE).toInt()
@@ -1132,7 +1577,9 @@ object ManorMap {
         for (tz in minTz..maxTz) {
             for (tx in minTx..maxTx) {
                 val ch = tileAt(floor, tx, tz)
-                if (ch == '#' || ch == 'F' || ch == 'X') return false
+                if (isSolidStaticTile(ch)) return false
+                // Secret crouch-only wall crawlholes: ONLY a crouching player can pass — NEVER enemies or standing player!
+                if (isCrouchOnlyTile(ch) && (isEnemy || !isCrouching)) return false
                 if (ch == 'W' && !puzzle.mineWallBreached) return false
                 if (floor == 0 && !puzzle.minecartMoved && tx == MINECART_TILE.first && tz == MINECART_TILE.second) {
                     return false
@@ -1140,8 +1587,9 @@ object ManorMap {
                 if (ch == 'D' || ch == 'G') {
                     val door = doors.firstOrNull { it.floor == floor && it.gridX == tx && it.gridZ == tz }
                     if (door != null) {
+                        if (door.isBetaLocked) return false
                         val passableDoor = door.isOpen || door.openProgress > 0.55f ||
-                            (ignoreUnlockedDoors && !door.isLocked && !door.isMetalBarred && !door.isMountainGate)
+                            (ignoreUnlockedDoors && !door.isLocked && !door.isMetalBarred && !door.isMountainGate && !door.isMazePortal && !door.isGenieEscapeDoor)
                         if (!passableDoor) return false
                     }
                 }
@@ -1161,6 +1609,26 @@ object ManorMap {
         return true
     }
 
+    /** Counts wall tiles intersecting segment (x1,z1)->(x2,z2) for realistic sound attenuation through walls! */
+    fun countWallsBetween(floor: Int, x1: Float, z1: Float, x2: Float, z2: Float): Int {
+        val dist = hypot(x2 - x1, z2 - z1)
+        if (dist < 0.4f) return 0
+        val steps = (dist / 0.65f).toInt().coerceIn(2, 40)
+        var walls = 0
+        var prevTx = -1
+        var prevTz = -1
+        for (i in 1 until steps) {
+            val t = i.toFloat() / steps
+            val (tx, tz) = worldToTile(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t)
+            if (tx == prevTx && tz == prevTz) continue
+            prevTx = tx
+            prevTz = tz
+            val ch = tileAt(floor, tx, tz)
+            if (isSolidStaticTile(ch)) walls++
+        }
+        return walls
+    }
+
     fun hasLineOfSight(
         floor: Int,
         x1: Float, z1: Float,
@@ -1177,7 +1645,7 @@ object ManorMap {
             val sz = z1 + (z2 - z1) * t
             val (tx, tz) = worldToTile(sx, sz)
             val ch = tileAt(floor, tx, tz)
-            if (ch == '#' || ch == 'X') return false
+            if (isSolidStaticTile(ch)) return false
             if (ch == 'W' && !puzzle.mineWallBreached) return false
             if (ch == 'D') {
                 val door = doors.firstOrNull { it.floor == floor && it.gridX == tx && it.gridZ == tz }

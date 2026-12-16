@@ -107,12 +107,12 @@ class CharacterModelRenderer(
         val sh = MeshBuilder(); sh.addFloorShadowQuad(); contactShadowMesh = sh.build()
     }
 
-    fun drawEnemy(enemy: EnemyEntity, timeSec: Float) {
+    fun drawEnemy(enemy: EnemyEntity, timeSec: Float, cuteSpiderMode: Boolean = false) {
         drawEnemyShadow(enemy)
-        drawEnemyOpaque(enemy, timeSec)
+        drawEnemyOpaque(enemy, timeSec, cuteSpiderMode)
     }
 
-    fun drawEnemyOpaque(enemy: EnemyEntity, timeSec: Float) {
+    fun drawEnemyOpaque(enemy: EnemyEntity, timeSec: Float, cuteSpiderMode: Boolean = false) {
         val baseY = ManorMap.groundElevationAt(enemy.floor, enemy.x, enemy.z)
         val scale = characterScale(enemy.type)
         when (enemy.type) {
@@ -124,6 +124,8 @@ class CharacterModelRenderer(
             EnemyType.FAT_COOK -> drawFatCook(enemy, baseY, scale, timeSec)
             EnemyType.MAD_SCIENTIST -> drawMadScientist(enemy, baseY, scale, timeSec)
             EnemyType.MINE_GIANT -> drawMineGiant(enemy, baseY, scale, timeSec)
+            EnemyType.MAZE_SPIDER -> drawMazeSpider(enemy, baseY, scale, timeSec, cuteSpiderMode)
+            EnemyType.NOSFERATU_GHOST -> drawNosferatuGhost(enemy, baseY, scale, timeSec)
         }
     }
 
@@ -142,6 +144,8 @@ class CharacterModelRenderer(
         EnemyType.FAT_COOK -> 1.16f        // ~2.14m broad imposing butcher
         EnemyType.MAD_SCIENTIST -> 1.12f   // ~1.98m lanky manic scientist
         EnemyType.MINE_GIANT -> 1.54f      // ~2.78m colossal mine horror
+        EnemyType.MAZE_SPIDER -> 1.10f     // Wide menacing Yellow Maze spider
+        EnemyType.NOSFERATU_GHOST -> 1.18f // Flying glowing emerald ghost
     }
 
     private fun drawCharacterContactShadow(e: EnemyEntity, baseY: Float, scale: Float) {
@@ -1002,6 +1006,204 @@ class CharacterModelRenderer(
     }
 
     // =========================================================================
+    // 7. GIANT MAZE SPIDER — Yellow Lamp Maze (Horror Mode + Cute Spider Mode!)
+    // =========================================================================
+    private fun drawMazeSpider(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float, cuteMode: Boolean) {
+        val asleep = e.aiState == EnemyAiState.TRANQUILIZED
+        val chasing = e.aiState == EnemyAiState.CHASE
+        val bob = if (asleep) 0f else abs(sin(e.animPhase)) * (if (cuteMode) 0.08f else 0.045f)
+        val yawDeg = e.yaw * (180f / PI.toFloat())
+
+        ms.loadIdentity()
+        ms.translate(e.x, baseY + if (asleep) 0.20f else 0.56f + bob, e.z)
+        ms.rotateY(yawDeg)
+        if (asleep) ms.rotateZ(180f)
+        ms.scale(scale, scale, scale)
+
+        if (cuteMode) {
+            // CUTE SPIDER MODE — adorable round pastel plush spider with big sparkling eyes & pink bow!
+            setSpecPower(0.32f)
+            drawLocalSphere(TextureKind.SPIDER_CUTE, 0f, 0.06f, -0.34f, 0.72f, 0.62f, 0.74f, 1.0f, 0.88f, 0.96f)
+            drawLocalSphere(TextureKind.SPIDER_CUTE, 0f, 0.04f, 0.22f, 0.58f, 0.52f, 0.56f, 1.0f, 0.92f, 0.98f)
+            // Tiny crimson-pink hair bow on top of head
+            drawLocalBox(TextureKind.ITEM_RED, -0.10f, 0.32f, 0.20f, 0.14f, 0.08f, 0.06f, 1.0f, 0.45f, 0.68f)
+            drawLocalBox(TextureKind.ITEM_RED, 0.10f, 0.32f, 0.20f, 0.14f, 0.08f, 0.06f, 1.0f, 0.45f, 0.68f)
+            drawLocalSphere(TextureKind.ITEM_GOLD, 0f, 0.32f, 0.21f, 0.08f, 0.08f, 0.08f, 1.0f, 0.82f, 0.42f)
+            // Big glossy cartoon eyes + white catchlights
+            setUnlit(true)
+            drawLocalSphere(TextureKind.VAMPIRE_HAIR, -0.12f, 0.10f, 0.47f, 0.15f, 0.17f, 0.08f, 0.08f, 0.06f, 0.12f)
+            drawLocalSphere(TextureKind.VAMPIRE_HAIR, 0.12f, 0.10f, 0.47f, 0.15f, 0.17f, 0.08f, 0.08f, 0.06f, 0.12f)
+            drawLocalSphere(TextureKind.EYE_SCLERA, -0.14f, 0.13f, 0.51f, 0.06f, 0.06f, 0.04f, 1f, 1f, 1f)
+            drawLocalSphere(TextureKind.EYE_SCLERA, 0.10f, 0.13f, 0.51f, 0.06f, 0.06f, 0.04f, 1f, 1f, 1f)
+            // Rosy cheeks
+            drawLocalSphere(TextureKind.ITEM_RED, -0.22f, 0.01f, 0.43f, 0.09f, 0.06f, 0.05f, 1.0f, 0.58f, 0.72f)
+            drawLocalSphere(TextureKind.ITEM_RED, 0.22f, 0.01f, 0.43f, 0.09f, 0.06f, 0.05f, 1.0f, 0.58f, 0.72f)
+            setUnlit(false)
+            // 8 bouncy stubby plush legs
+            for (side in listOf(-1f, 1f)) {
+                for (idx in 0 until 4) {
+                    val phase = e.animPhase + idx * 1.15f + (if (side > 0f) 1.5f else 0f)
+                    val lift = if (asleep) 0f else sin(phase) * (if (chasing) 18f else 10f)
+                    ms.push()
+                    ms.translate(side * 0.26f, -0.04f, 0.20f - idx * 0.16f)
+                    ms.rotateY(side * (26f - idx * 18f))
+                    ms.rotateZ(side * (35f + lift))
+                    drawLocalCyl(TextureKind.SPIDER_CUTE, side * 0.16f, -0.14f, 0f, 0.12f, 0.42f, 0.12f, 0.96f, 0.78f, 0.94f)
+                    ms.pop()
+                }
+            }
+        } else {
+            // HORROR MODE — terrifying giant dark chitinous spider with 8 articulated legs & glowing red eye cluster!
+            setSpecPower(0.62f)
+            drawLocalSphere(TextureKind.SPIDER_DARK, 0f, 0.14f, -0.44f, 0.86f, 0.64f, 0.96f, 0.85f, 0.82f, 0.90f)
+            drawLocalSphere(TextureKind.SPIDER_DARK, 0f, 0.04f, 0.20f, 0.56f, 0.44f, 0.62f, 0.90f, 0.86f, 0.94f)
+            // Venomous fangs
+            drawLocalCyl(TextureKind.BONE, -0.10f, -0.10f, 0.52f, 0.06f, 0.22f, 0.06f, 0.92f, 0.86f, 0.76f)
+            drawLocalCyl(TextureKind.BONE, 0.10f, -0.10f, 0.52f, 0.06f, 0.22f, 0.06f, 0.92f, 0.86f, 0.76f)
+            // 6 glowing crimson arachnid eyes
+            if (!asleep) {
+                setUnlit(true)
+                for (ex in listOf(-0.14f, -0.05f, 0.05f, 0.14f)) {
+                    drawLocalSphere(TextureKind.EYE_CRIMSON, ex, 0.08f, 0.49f, 0.065f, 0.065f, 0.04f, 1.0f, 0.14f, 0.14f)
+                }
+                drawLocalSphere(TextureKind.EYE_CRIMSON, -0.09f, 0.16f, 0.46f, 0.05f, 0.05f, 0.04f, 1.0f, 0.22f, 0.12f)
+                drawLocalSphere(TextureKind.EYE_CRIMSON, 0.09f, 0.16f, 0.46f, 0.05f, 0.05f, 0.04f, 1.0f, 0.22f, 0.12f)
+                setUnlit(false)
+            }
+            // 8 long 2-segment jointed spider legs
+            for (side in listOf(-1f, 1f)) {
+                for (idx in 0 until 4) {
+                    val phase = e.animPhase * 1.4f + idx * 1.4f + (if (side > 0f) 1.57f else 0f)
+                    val lift = if (asleep) 0f else sin(phase) * (if (chasing) 24f else 13f)
+                    ms.push()
+                    ms.translate(side * 0.26f, 0.04f, 0.24f - idx * 0.18f)
+                    ms.rotateY(side * (36f - idx * 24f))
+                    ms.rotateZ(side * (-28f + lift))
+                    drawLocalCyl(TextureKind.SPIDER_DARK, side * 0.22f, 0.14f, 0f, 0.075f, 0.56f, 0.075f, 0.88f, 0.84f, 0.92f)
+                    ms.translate(side * 0.44f, 0.26f, 0f)
+                    ms.rotateZ(side * 78f)
+                    drawLocalCyl(TextureKind.SPIDER_DARK, 0f, -0.44f, 0f, 0.058f, 0.88f, 0.058f, 0.82f, 0.78f, 0.86f)
+                    ms.pop()
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // 8. FLYING GLOWING GREEN NOSFERATU GHOST — Part 2: The Dark Forest!
+    // =========================================================================
+    private fun drawNosferatuGhost(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float) {
+        if (e.aiState == EnemyAiState.TRANQUILIZED) return // Banished by the Forest Knife!
+        val hover = e.hoverY + sin(timeSec * 3.4f + e.x) * 0.18f
+        val sway = sin(timeSec * 2.2f + e.z) * 7f
+        val yawDeg = e.yaw * (180f / PI.toFloat())
+
+        ms.loadIdentity()
+        ms.translate(e.x, baseY + hover, e.z)
+        ms.rotateY(yawDeg)
+        ms.rotateZ(sway * 0.5f)
+        ms.scale(scale, scale, scale)
+
+        val pulse = 0.84f + 0.16f * sin(timeSec * 6.5f + e.x)
+        setUnlit(true)
+        // Floating tattered ectoplasmic vampire shroud & ethereal tail
+        ms.push()
+        ms.translate(0f, 0.52f, 0f)
+        drawCallback(coatSkirtFlared, TextureKind.GHOST_GREEN, ms.current(), 0.25f * pulse, 1.0f * pulse, 0.46f * pulse)
+        ms.pop()
+        ms.push()
+        ms.translate(0f, 0.96f, 0f)
+        drawCallback(taperedTorso, TextureKind.GHOST_GREEN, ms.current(), 0.34f * pulse, 1.0f * pulse, 0.52f * pulse)
+        // High spectral Nosferatu collar & billowing phantom cape
+        ms.push()
+        ms.translate(0f, 0.62f, -0.02f)
+        drawCallback(nosferatuCollar, TextureKind.GHOST_GREEN, ms.current(), 0.22f * pulse, 0.96f * pulse, 0.44f * pulse)
+        ms.pop()
+        ms.push()
+        ms.translate(0f, 0.62f, -0.14f)
+        ms.rotateX(16f + sin(timeSec * 5.2f) * 10f)
+        drawCallback(sculptedCape, TextureKind.GHOST_GREEN, ms.current(), 0.18f * pulse, 0.88f * pulse, 0.40f * pulse)
+        ms.pop()
+        // Outstretched spectral claws lunging forward
+        drawAnatomicalArm(
+            -0.25f, 0.58f, 0.04f, -72f + sin(timeSec * 4.8f) * 14f, -18f, -26f,
+            0.34f, 0.32f, 0.86f, 0.11f,
+            TextureKind.GHOST_GREEN, TextureKind.GHOST_GREEN,
+            0.28f * pulse, 1.0f * pulse, 0.50f * pulse,
+            0.48f * pulse, 1.0f * pulse, 0.68f * pulse,
+            useClaws = true
+        )
+        drawAnatomicalArm(
+            0.25f, 0.58f, 0.04f, -72f - sin(timeSec * 4.8f) * 14f, 18f, -26f,
+            0.34f, 0.32f, 0.86f, 0.11f,
+            TextureKind.GHOST_GREEN, TextureKind.GHOST_GREEN,
+            0.28f * pulse, 1.0f * pulse, 0.50f * pulse,
+            0.48f * pulse, 1.0f * pulse, 0.68f * pulse,
+            useClaws = true
+        )
+        // Glowing spectral Nosferatu head & piercing bright neon-emerald eyes
+        ms.push()
+        ms.translate(0f, 0.68f, 0.02f)
+        drawCallback(nosferatuHeadMesh, TextureKind.GHOST_GREEN, ms.current(), 0.45f * pulse, 1.0f * pulse, 0.62f * pulse)
+        drawLocalSphere(TextureKind.EYE_SCLERA, -0.055f, 0.19f, 0.14f, 0.052f, 0.042f, 0.03f, 0.88f, 1.0f, 0.88f)
+        drawLocalSphere(TextureKind.EYE_SCLERA, 0.055f, 0.19f, 0.14f, 0.052f, 0.042f, 0.03f, 0.88f, 1.0f, 0.88f)
+        ms.pop()
+        ms.pop()
+        setUnlit(false)
+    }
+
+    // =========================================================================
+    // 9. FRIENDLY GENIE OF THE LANTERN NPC (Ending 3 Quest Guide!)
+    // =========================================================================
+    fun drawGenieNpc(wx: Float, baseY: Float, wz: Float, yaw: Float, timeSec: Float) {
+        val hover = 1.10f + sin(timeSec * 2.6f) * 0.14f
+        val pulse = 0.88f + 0.12f * sin(timeSec * 4.2f)
+        ms.loadIdentity()
+        ms.translate(wx, baseY + hover, wz)
+        ms.rotateY(yaw * (180f / PI.toFloat()))
+
+        setUnlit(true)
+        // Swirling luminous turquoise mist tail descending into the Ancient Lantern
+        drawLocalCyl(TextureKind.GENIE_AURA, 0f, -0.32f, 0f, 0.18f, 0.56f, 0.18f, 0.30f * pulse, 0.92f * pulse, 1.0f * pulse)
+        drawLocalCyl(TextureKind.GENIE_AURA, 0f, 0.12f, 0f, 0.34f, 0.42f, 0.34f, 0.36f * pulse, 0.94f * pulse, 1.0f * pulse)
+        // Golden sash & ornate bracers
+        drawLocalCyl(TextureKind.GOLD_BRASS, 0f, 0.28f, 0f, 0.40f, 0.14f, 0.36f, 1.0f, 0.86f, 0.36f)
+        // Broad mystical Genie upper torso
+        ms.push()
+        ms.translate(0f, 0.34f, 0f)
+        drawCallback(taperedTorso, TextureKind.GENIE_AURA, ms.current(), 0.38f * pulse, 0.94f * pulse, 1.0f * pulse)
+        // Welcoming hovering arms with golden cuffs
+        val gesture = sin(timeSec * 2.4f) * 10f
+        drawAnatomicalArm(
+            -0.27f, 0.56f, 0.02f, -38f + gesture, -22f, -34f,
+            0.30f, 0.28f, 0.95f, 0.12f,
+            TextureKind.GENIE_AURA, TextureKind.GENIE_AURA,
+            0.38f * pulse, 0.94f * pulse, 1.0f * pulse,
+            0.52f * pulse, 0.96f * pulse, 1.0f * pulse,
+            cuffTex = TextureKind.GOLD_BRASS
+        )
+        drawAnatomicalArm(
+            0.27f, 0.56f, 0.02f, -38f - gesture, 22f, -34f,
+            0.30f, 0.28f, 0.95f, 0.12f,
+            TextureKind.GENIE_AURA, TextureKind.GENIE_AURA,
+            0.38f * pulse, 0.94f * pulse, 1.0f * pulse,
+            0.52f * pulse, 0.96f * pulse, 1.0f * pulse,
+            cuffTex = TextureKind.GOLD_BRASS
+        )
+        // Friendly sculpted Genie head + ornate golden-silk turban & glowing warm golden eyes
+        ms.push()
+        ms.translate(0f, 0.66f, 0.02f)
+        drawCallback(humanHeadMesh, TextureKind.GENIE_AURA, ms.current(), 0.45f * pulse, 0.95f * pulse, 1.0f * pulse)
+        drawLocalSphere(TextureKind.GOLD_BRASS, 0f, 0.28f, -0.01f, 0.34f, 0.19f, 0.34f, 1.0f, 0.88f, 0.42f)
+        drawLocalSphere(TextureKind.ITEM_RED, 0f, 0.30f, 0.14f, 0.08f, 0.10f, 0.06f, 1.0f, 0.30f, 0.36f)
+        drawLocalSphere(TextureKind.ITEM_GOLD, -0.052f, 0.18f, 0.138f, 0.046f, 0.040f, 0.025f, 1.0f, 0.94f, 0.52f)
+        drawLocalSphere(TextureKind.ITEM_GOLD, 0.052f, 0.18f, 0.138f, 0.046f, 0.040f, 0.025f, 1.0f, 0.94f, 0.52f)
+        ms.pop()
+        ms.pop()
+        setUnlit(false)
+    }
+
+    // =========================================================================
     // BAT SWARMS
     // =========================================================================
     fun drawBatSwarm(swarm: BatSwarm, timeSec: Float) {
@@ -1056,7 +1258,8 @@ class CharacterModelRenderer(
         gunReload: Float = 0f,
         loadedDarts: Int = 2,
         swayYawDeg: Float = 0f,
-        swayPitchDeg: Float = 0f
+        swayPitchDeg: Float = 0f,
+        knifeSwingTimer: Float = 0f
     ) {
         // POSITIVE +yawRad matches OpenGL camera forward (-sin(yaw), +sin(pitch), -cos(yaw)) 100% accurately!
         val yawDeg = yawRad * (180f / PI.toFloat())
@@ -1067,18 +1270,21 @@ class CharacterModelRenderer(
 
         setSpecPower(0.38f)
 
-        // Flashlight removed — right hand holds equipped tools/keys/wooden tranquilizer gun cleanly!
+        // Flashlight removed — right hand holds equipped tools/keys/wooden tranquilizer gun/forest knife cleanly!
         @Suppress("UNUSED_EXPRESSION")
         hasFlashlight
         @Suppress("UNUSED_EXPRESSION")
         flashlightOn
 
-        // RIGHT HAND + SLEEVE + HELD TOOL / WOODEN TRANQUILIZER GUN
+        // RIGHT HAND + SLEEVE + HELD TOOL / WOODEN TRANQUILIZER GUN / PART 2 FOREST KNIFE
         if (heldItem != null) {
             val recoilBack = gunRecoil * 0.14f
             val recoilKickDeg = gunRecoil * 24f
             val reloadDip = sin(gunReload * PI.toFloat()) * 0.16f
             val reloadTiltDeg = sin(gunReload * PI.toFloat()) * -36f
+            val swingPhase = if (heldItem == ItemId.FOREST_KNIFE && knifeSwingTimer > 0f) {
+                sin(((0.32f - knifeSwingTimer) / 0.32f).coerceIn(0f, 1f) * PI.toFloat())
+            } else 0f
 
             ms.loadIdentity()
             ms.translate(camX, camY, camZ)
@@ -1086,9 +1292,14 @@ class CharacterModelRenderer(
             ms.rotateX(pitchDeg)
             ms.rotateY(swayYawDeg)
             ms.rotateX(swayPitchDeg)
-            ms.translate(0.26f - bobX, -0.22f - bobY - reloadDip + breathe, -0.44f + recoilBack)
-            ms.rotateX(6f + recoilKickDeg + reloadTiltDeg)
-            ms.rotateY(-8f)
+            ms.translate(
+                0.26f - bobX - swingPhase * 0.24f,
+                -0.22f - bobY - reloadDip + breathe - swingPhase * 0.06f,
+                -0.44f + recoilBack - swingPhase * 0.16f
+            )
+            ms.rotateX(6f + recoilKickDeg + reloadTiltDeg - swingPhase * 42f)
+            ms.rotateY(-8f + swingPhase * 52f)
+            ms.rotateZ(swingPhase * 34f)
 
             // Properly oriented horizontal forearm sleeve & cuff extending forward from right shoulder to wrist
             ms.push()
@@ -1173,7 +1384,8 @@ class CharacterModelRenderer(
             }
             ItemId.CELL_KEY, ItemId.RUSTY_KEY, ItemId.OFFICE_KEY, ItemId.SAFE_KEY,
             ItemId.MOUNTAIN_GATE_KEY, ItemId.ROAD_KEY, ItemId.MINE_KEY,
-            ItemId.MINE_CONTROL_KEY, ItemId.DEFENSE_KEY -> {
+            ItemId.MINE_CONTROL_KEY, ItemId.DEFENSE_KEY,
+            ItemId.LAB_SAFE_KEY, ItemId.LOWER_CORRIDOR_KEY, ItemId.GENIE_ESCAPE_KEY -> {
                 val (tex, r, g, b) = keyVisual(item)
                 setSpecPower(0.92f)
                 // Key bow held securely between thumb & index finger, blade extending forward (-Z)
@@ -1181,6 +1393,42 @@ class CharacterModelRenderer(
                 drawLocalBox(tex, 0.005f, 0.012f, -0.115f, 0.020f, 0.016f, 0.175f, r, g, b)
                 drawLocalBox(tex, 0.026f, 0.012f, -0.178f, 0.030f, 0.016f, 0.020f, r, g, b)
                 drawLocalBox(tex, 0.022f, 0.012f, -0.145f, 0.022f, 0.016f, 0.018f, r, g, b)
+                setSpecPower(0.38f)
+            }
+            ItemId.MUSIC_DISC_1, ItemId.MUSIC_DISC_2, ItemId.MUSIC_DISC_3, ItemId.MUSIC_DISC_4 -> {
+                val (lTex, lr, lg, lb) = when (item) {
+                    ItemId.MUSIC_DISC_1 -> QuadTex(TextureKind.ITEM_RED, 1.0f, 0.24f, 0.22f)
+                    ItemId.MUSIC_DISC_2 -> QuadTex(TextureKind.ITEM_CYAN, 0.26f, 0.76f, 1.0f)
+                    ItemId.MUSIC_DISC_3 -> QuadTex(TextureKind.GHOST_GREEN, 0.26f, 0.96f, 0.44f)
+                    else -> QuadTex(TextureKind.ITEM_GOLD, 1.0f, 0.84f, 0.22f)
+                }
+                drawLocalCyl(TextureKind.VAMPIRE_HAIR, 0.0f, 0.012f, -0.105f, 0.22f, 0.016f, 0.22f, 0.16f, 0.16f, 0.20f)
+                setUnlit(true)
+                drawLocalCyl(lTex, 0.0f, 0.016f, -0.105f, 0.09f, 0.018f, 0.09f, lr, lg, lb)
+                setUnlit(false)
+            }
+            ItemId.ANCIENT_LANTERN -> {
+                setSpecPower(0.92f)
+                drawLocalCyl(TextureKind.GOLD_BRASS, 0.0f, 0.04f, -0.10f, 0.16f, 0.11f, 0.16f, 1.0f, 0.86f, 0.36f)
+                drawLocalBox(TextureKind.GOLD_BRASS, 0.0f, 0.06f, -0.19f, 0.05f, 0.05f, 0.12f, 1.0f, 0.86f, 0.36f)
+                setUnlit(true)
+                drawLocalCyl(TextureKind.GENIE_AURA, 0.0f, 0.13f, -0.10f, 0.06f, 0.09f, 0.06f, 0.38f, 0.96f, 1.0f)
+                setUnlit(false)
+            }
+            ItemId.SMALL_LAMP -> {
+                drawLocalCyl(TextureKind.GOLD_BRASS, 0.0f, 0.01f, -0.08f, 0.11f, 0.04f, 0.11f, 1.0f, 0.86f, 0.38f)
+                setUnlit(true)
+                drawLocalCyl(TextureKind.ITEM_GOLD, 0.0f, 0.08f, -0.08f, 0.09f, 0.12f, 0.09f, 1.0f, 0.90f, 0.36f)
+                setUnlit(false)
+            }
+            ItemId.FOREST_KNIFE -> {
+                // Gleaming Part 2 Hunting Knife gripped upright in right hand ready to slash ghosts!
+                drawLocalBox(TextureKind.DARK_WOOD, 0.004f, -0.005f, -0.015f, 0.036f, 0.115f, 0.042f, 0.54f, 0.34f, 0.20f)
+                setSpecPower(0.95f)
+                drawLocalBox(TextureKind.GOLD_BRASS, 0.004f, 0.058f, -0.022f, 0.088f, 0.022f, 0.044f, 1.0f, 0.86f, 0.40f)
+                setUnlit(true)
+                drawLocalBox(TextureKind.SAFE_METAL, 0.004f, 0.175f, -0.065f, 0.018f, 0.24f, 0.058f, 0.86f, 0.98f, 0.94f)
+                setUnlit(false)
                 setSpecPower(0.38f)
             }
             ItemId.PLIERS -> {
@@ -1332,6 +1580,9 @@ class CharacterModelRenderer(
         ItemId.MINE_KEY -> QuadTex(TextureKind.RUSTED_IRON, 0.88f, 0.62f, 0.42f)
         ItemId.SAFE_KEY -> QuadTex(TextureKind.ITEM_GOLD, 1.0f, 0.78f, 0.28f)
         ItemId.ROAD_KEY -> QuadTex(TextureKind.SAFE_METAL, 0.92f, 0.94f, 1.0f)
+        ItemId.LAB_SAFE_KEY -> QuadTex(TextureKind.GHOST_GREEN, 0.32f, 0.96f, 0.62f)
+        ItemId.LOWER_CORRIDOR_KEY -> QuadTex(TextureKind.GENIE_AURA, 0.42f, 0.84f, 1.0f)
+        ItemId.GENIE_ESCAPE_KEY -> QuadTex(TextureKind.ITEM_GOLD, 1.0f, 0.94f, 0.42f)
         else -> QuadTex(TextureKind.GOLD_BRASS, 0.96f, 0.84f, 0.50f)
     }
 

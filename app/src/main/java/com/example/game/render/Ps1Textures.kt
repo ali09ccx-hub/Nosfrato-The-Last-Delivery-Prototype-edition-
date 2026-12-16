@@ -72,7 +72,16 @@ enum class TextureKind {
     ROYAL_WALL,
     KITCHEN_WALL,
     LIBRARY_WALL,
-    CONTACT_SHADOW
+    CONTACT_SHADOW,
+    YELLOW_MAZE_WALL,
+    YELLOW_MAZE_FLOOR,
+    FOREST_GROUND,
+    STATUE_STONE,
+    GENIE_AURA,
+    GHOST_GREEN,
+    SPIDER_DARK,
+    SPIDER_CUTE,
+    BETA_SIGN_TEX
 }
 
 object Ps1Textures {
@@ -842,27 +851,81 @@ object Ps1Textures {
                         val alpha = (f * f * 220f).toInt()
                         rgba(5, 4, 10, alpha)
                     }
+                    TextureKind.YELLOW_MAZE_WALL -> {
+                        // Eerie aged damp mustard-yellow wallpaper with subtle vertical damask stripes & water stains
+                        val stripe = if ((x / 16) % 2 == 0) 10 else -8
+                        val damp = if (y > 195) -((y - 195) / 2) else 0
+                        val stain = (sin(x * 0.045 + y * 0.032) * 14).toInt()
+                        val trim = if (y < 14 || y > 238) -32 else 0
+                        rgb(184 + stripe + damp + stain + trim + n, 152 + stripe + damp + stain + trim + n, 56 + damp / 2 + n / 2)
+                    }
+                    TextureKind.YELLOW_MAZE_FLOOR -> {
+                        // Damp worn ochre-amber carpeted maze floor with woven flecks
+                        val weave = if (((x / 4) + (y / 4)) % 2 == 0) 8 else -7
+                        val blot = (sin(x * 0.06) * cos(y * 0.06) * 14).toInt()
+                        rgb(122 + weave + blot + n, 102 + weave + blot + n, 44 + blot / 2 + n / 2)
+                    }
+                    TextureKind.FOREST_GROUND -> {
+                        // Moonlit dark pine needles, damp moss & nocturnal forest loam
+                        val moss = (sin(x * 0.07 + y * 0.05) * 12).toInt()
+                        val twig = if ((x * 5 + y * 9) % 43 < 2) -10 else 0
+                        rgb(22 + twig + n / 2, 36 + moss + twig + n / 2, 26 + moss / 2 + n / 2)
+                    }
+                    TextureKind.STATUE_STONE -> {
+                        // Weathered gothic cathedral marble & lichen-streaked dark granite for Nosferatu statues
+                        val vein = (sin(x * 0.05 + y * 0.08) * 14).toInt()
+                        val moss = if (y > 175 && ((x + y) % 7 < 2)) 12 else 0
+                        rgb(104 + vein + n, 108 + vein + moss + n, 114 + vein + n)
+                    }
+                    TextureKind.GENIE_AURA -> {
+                        // Luminous mystical turquoise-gold genie silk & celestial glow
+                        val swirl = (sin(x * 0.06 + sin(y * 0.05) * 3.0) * 26).toInt()
+                        val goldRim = if (y % 48 < 5) 45 else 0
+                        rgb(46 + goldRim + n, 182 + swirl + n, 212 + swirl / 2 + n)
+                    }
+                    TextureKind.GHOST_GREEN -> {
+                        // Spectral ectoplasmic neon-emerald shroud for Flying Nosferatu Ghosts
+                        val wisp = (sin(x * 0.09 + y * 0.07) * 32).toInt()
+                        rgb(42 + wisp / 2 + n, 224 + wisp / 2 + n, 108 + wisp / 2 + n)
+                    }
+                    TextureKind.SPIDER_DARK -> {
+                        // Bristled obsidian chitin & dusty dark arachnid fur
+                        val bristle = if ((x + y * 3) % 7 == 0) 14 else -6
+                        val sheen = (sin(x * 0.08) * 10).toInt()
+                        rgb(26 + bristle + sheen + n / 2, 22 + bristle + n / 2, 30 + bristle + sheen + n / 2)
+                    }
+                    TextureKind.SPIDER_CUTE -> {
+                        // Soft pastel lavender-pink plush knit for Cute Spider Mode!
+                        val knit = if (((x / 6) + (y / 6)) % 2 == 0) 10 else -8
+                        val sparkle = if ((x * 13 + y * 7) % 97 == 0) 35 else 0
+                        rgb(232 + knit + sparkle + n / 2, 162 + knit + sparkle + n / 2, 218 + knit + sparkle + n / 2)
+                    }
+                    TextureKind.BETA_SIGN_TEX -> {
+                        val border = x < 14 || x > 241 || y < 14 || y > 241
+                        if (border) rgb(146 + n, 108 + n, 46 + n)
+                        else rgb(36 + n / 2, 26 + n / 2, 32 + n / 2)
+                    }
                 }
                 bmp.setPixel(x, y, color)
             }
         }
 
-        if (kind == TextureKind.ALPHA2_SIGN_TEX) {
+        if (kind == TextureKind.ALPHA2_SIGN_TEX || kind == TextureKind.BETA_SIGN_TEX) {
             val canvas = Canvas(bmp)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.rgb(245, 212, 128)
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.SERIF
             }
-            paint.textSize = 26f
-            canvas.drawText("COMING SOON", 128f, 96f, paint)
-            paint.textSize = 44f
+            paint.textSize = 24f
+            canvas.drawText("COMING IN", 128f, 92f, paint)
+            paint.textSize = 42f
             paint.typeface = Typeface.DEFAULT_BOLD
-            paint.color = Color.rgb(255, 112, 92)
-            canvas.drawText("ALPHA 2", 128f, 158f, paint)
-            paint.textSize = 22f
+            paint.color = Color.rgb(255, 118, 86)
+            canvas.drawText("BETA", 128f, 154f, paint)
+            paint.textSize = 20f
             paint.color = Color.rgb(218, 206, 186)
-            canvas.drawText("SEALED", 128f, 208f, paint)
+            canvas.drawText("SEALED WING", 128f, 206f, paint)
         }
         return bmp
     }

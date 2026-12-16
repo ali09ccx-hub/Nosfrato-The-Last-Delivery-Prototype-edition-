@@ -34,6 +34,7 @@ import com.example.game.model.IntroState
 import com.example.game.model.ItemId
 import com.example.game.model.NoiseEvent
 import com.example.game.model.NoiseFloorTrap
+import com.example.game.model.Part2IntroState
 import com.example.game.model.PlayerState
 import com.example.game.model.PuzzleProgress
 import com.example.game.model.ThrownProjectile
@@ -100,6 +101,9 @@ data class GameUiState(
     val shoveCooldown: Float = 0f,
     val captureCutscene: CaptureCutsceneState? = null,
     val deathCutscene: DeathCutsceneState? = null,
+    val part2Intro: Part2IntroState? = null,
+    val genieDialogueText: String = "",
+    val genieDialogueTimer: Float = 0f,
     val completedEnding: EscapeEndingKind? = null,
     val caughtByNameAr: String = "",
     val currentDay: Int = 1,
@@ -151,11 +155,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var loadingJob: Job? = null
     private var introSfxFlags = 0
     private var deathSfxFlags = 0
+    private var part2IntroSfxFlags = 0
+    private var ghostHurtCooldown = 0f
 
     init {
         val loadedSettings = saveStore.loadSettings()
         val setupDone = saveStore.isInitialSetupCompleted()
         soundEngine.masterVolume = loadedSettings.masterVolume
+        soundEngine.musicVolume = loadedSettings.musicVolume
+        soundEngine.sfxVolume = loadedSettings.sfxVolume
         soundEngine.isMuted = loadedSettings.isMuted
         // CRITICAL: Zero music may play before the player completes First-Launch Setup!
         soundEngine.musicEnabled = if (setupDone) loadedSettings.musicEnabled else false
@@ -195,8 +203,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         saveStore.saveSettings(updated)
         saveStore.markInitialSetupCompleted()
         soundEngine.masterVolume = updated.masterVolume
+        soundEngine.musicVolume = updated.musicVolume
+        soundEngine.sfxVolume = updated.sfxVolume
         soundEngine.isMuted = updated.isMuted
         soundEngine.musicEnabled = updated.musicEnabled
+        soundEngine.updateDiscVolume()
         soundEngine.updateMusicState(
             mode = GameScreenMode.TITLE,
             floor = s.player.floor,
@@ -210,6 +221,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             currentRoomAr = GameWorldLocalization.roomName(language, "cell_1")
         )
         emitHudImmediate()
+    }
+
+    fun playMenuClick() {
+        soundEngine.play(SoundEffect.MENU_CLICK, 0.55f, minIntervalMs = 50L)
+    }
+
+    fun stopDiscAudio() {
+        soundEngine.stopDiscTrack()
     }
 
     fun latestRenderSnapshot(): RenderSceneSnapshot {
@@ -258,6 +277,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val s = _state.value
         if (s.mode != GameScreenMode.PLAYING || s.player.isHiding) return
         val nextCrouch = !s.player.isCrouching
+        if (!nextCrouch) {
+            val (tx, tz) = ManorMap.worldToTile(s.player.x, s.player.z)
+            if (ManorMap.isCrouchOnlyTile(ManorMap.tileAt(s.player.floor, tx, tz))) {
+                return
+            }
+        }
         _state.value = s.copy(player = s.player.copy(isCrouching = nextCrouch))
         emitHudImmediate()
     }
@@ -302,8 +327,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val updated = transform(s.settings)
         saveStore.saveSettings(updated)
         soundEngine.masterVolume = updated.masterVolume
+        soundEngine.musicVolume = updated.musicVolume
+        soundEngine.sfxVolume = updated.sfxVolume
         soundEngine.isMuted = updated.isMuted
         soundEngine.musicEnabled = if (s.mode == GameScreenMode.FIRST_LAUNCH_SETUP) false else updated.musicEnabled
+        soundEngine.updateDiscVolume()
         val langChanged = updated.language != s.settings.language
         val nextRoom = if (langChanged) {
             GameWorldLocalization.roomName(updated.language, ManorMap.roomKeyAt(s.player.floor, s.player.x, s.player.z))
@@ -532,14 +560,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val furniture = ManorMap.initialFurniture(preset).map { f ->
             if (f.id in data.openedFurnitureIds) f.copy(isOpen = true, openProgress = 1f) else f
         }
+        val furnById = furniture.associateBy { it.id }
         val revealedUids = furniture.filter { it.isOpen }.flatMap { it.containedItemUids }.toSet()
         val items = ManorMap.initialWorldItems(preset).map { it ->
             val collected = it.uid in data.collectedUids
             val revealed = it.revealed || it.uid in revealedUids
-            it.copy(collected = collected, revealed = revealed)
+            val container = it.containerFurnitureId?.let { cid -> furnById[cid] }
+            if (container != null && container.isOpen && !collected) {
+                val idx = container.containedItemUids.indexOf(it.uid).coerceAtLeast(0)
+                val (ix, iy, iz) = ManorMap.containerItemWorldPos(container, idx)
+                it.copy(collected = false, revealed = true, worldX = ix, worldY = iy, worldZ = iz)
+            } else {
+                it.copy(collected = collected, revealed = revealed)
+            }
         }
+        val restoredFloor = data.playerFloor.coerceIn(0, ManorMap.FLOOR_COUNT - 1)
         val player = PlayerState(
-            floor = data.playerFloor.coerceIn(0, ManorMap.FLOOR_COUNT - 1),
+            floor = restoredFloor,
             x = data.playerX,
             z = data.playerZ,
             yaw = data.playerYaw,
@@ -547,7 +584,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             flashlightOn = false,
             batteryLevel = 100f,
             gunLoadedDarts = data.gunLoadedDarts.coerceIn(0, 2),
-            reserveWoodenDarts = data.reserveWoodenDarts.coerceAtLeast(0)
+            reserveWoodenDarts = data.reserveWoodenDarts.coerceAtLeast(0),
+            inPart2Forest = data.inPart2Forest || restoredFloor == ManorMap.FLOOR_DARK_FOREST,
+            isInYellowMaze = restoredFloor == ManorMap.FLOOR_YELLOW_MAZE,
+            health = data.health.coerceIn(1f, 100f),
+            hasKnife = data.hasKnife
         )
         _state.value = GameUiState(
             mode = GameScreenMode.PLAYING,
@@ -581,7 +622,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             s.mode != GameScreenMode.PAUSED &&
             s.mode != GameScreenMode.DAY_TRANSITION
         ) return
-        val unlockedIds = s.doors.filter { !it.isLocked && !it.isMetalBarred }.map { it.id }.toSet()
+        val unlockedIds = s.doors.filter { !it.isLocked && !it.isMetalBarred && !it.isBetaLocked }.map { it.id }.toSet()
         val openedFurnIds = s.furniture.filter { it.isOpen }.map { it.id }.toSet()
         val collectedUids = s.items.filter { it.collected }.map { it.uid }.toSet()
         saveStore.saveProgress(
@@ -603,10 +644,147 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 unlockedDoorIds = unlockedIds,
                 openedFurnitureIds = openedFurnIds,
                 puzzle = s.puzzle,
-                elapsedTimeSec = s.elapsedTimeSec
+                elapsedTimeSec = s.elapsedTimeSec,
+                inPart2Forest = s.player.inPart2Forest,
+                health = s.player.health,
+                hasKnife = s.player.hasKnife
             )
         )
         _state.value = s.copy(hasSavedGame = true)
+    }
+
+    // =========================================================================
+    // PART 2: THE DARK FOREST (Triggered after ANY of the 3 Manor Endings!)
+    // =========================================================================
+
+    fun triggerPart2AfterEnding(ending: EscapeEndingKind) {
+        val s = _state.value
+        val lang = s.settings.language
+        saveStore.recordCompletedEnding(ending)
+        soundEngine.stopDiscTrack()
+        soundEngine.play(SoundEffect.ESCAPE_CHIME, 0.92f)
+        moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        part2IntroSfxFlags = 0
+        val completed = saveStore.loadCompletedEndingKinds()
+        _state.value = s.copy(
+            mode = GameScreenMode.PART2_INTRO,
+            completedEnding = ending,
+            completedEndings = completed,
+            part2Intro = Part2IntroState(
+                escapeTitle = GameWorldLocalization.escapeEndingTitle(lang, ending),
+                timer = 0f,
+                duration = 4.6f,
+                subtitle = GameWorldLocalization.part2IntroSubtitle(lang)
+            ),
+            activeShoveEnemyId = null,
+            shovePromptTimer = 0f,
+            genieDialogueText = "",
+            genieDialogueTimer = 0f
+        )
+        emitHudImmediate()
+    }
+
+    fun skipPart2Intro() {
+        if (_state.value.mode == GameScreenMode.PART2_INTRO) {
+            enterPart2DarkForest()
+        }
+    }
+
+    fun enterPart2DarkForest() {
+        val s = _state.value
+        val lang = s.settings.language
+        val (fx, fz) = ManorMap.tileCenter(ManorMap.FOREST_SPAWN_TILE.first, ManorMap.FOREST_SPAWN_TILE.second)
+        val freshForestEnemies = ManorMap.initialEnemies().filter { it.floor == ManorMap.FLOOR_DARK_FOREST }
+        val nonForestEnemies = s.enemies.filterNot { it.floor == ManorMap.FLOOR_DARK_FOREST }
+        val resetItems = s.items.map {
+            if (it.uid == "forest_knife") it.copy(collected = false, revealed = true) else it
+        }
+        moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        ghostHurtCooldown = 0f
+        val forestPlayer = s.player.copy(
+            floor = ManorMap.FLOOR_DARK_FOREST,
+            x = fx,
+            z = fz,
+            yaw = 0f,
+            pitch = 0f,
+            isCrouching = false,
+            isHiding = false,
+            hidingSpotId = null,
+            inPart2Forest = true,
+            isInYellowMaze = false,
+            health = 100f,
+            maxHealth = 100f,
+            hasKnife = false,
+            knifeSwingTimer = 0f,
+            hurtFlashTimer = 0f,
+            spawnGraceTimer = 2.0f
+        )
+        soundEngine.play(SoundEffect.FOREST_OWL, 0.80f)
+        _state.value = s.copy(
+            mode = GameScreenMode.PLAYING,
+            player = forestPlayer,
+            items = resetItems,
+            enemies = nonForestEnemies + freshForestEnemies,
+            inventory = emptyList(),
+            selectedSlot = 0,
+            part2Intro = null,
+            dangerIntensity = 0f,
+            jumpscareFlash = 0f,
+            currentRoomAr = GameWorldLocalization.roomName(lang, "dark_forest")
+        )
+        saveCurrentProgress()
+        emitHudImmediate()
+    }
+
+    fun retryPart2Forest() {
+        enterPart2DarkForest()
+    }
+
+    /**
+     * Slashes with the Part 2 Forest Knife to banish nearby Flying Glowing Green Nosferatu Ghosts!
+     */
+    fun slashForestKnife() {
+        val s = _state.value
+        if (s.mode != GameScreenMode.PLAYING || s.player.isHiding) return
+        val p = s.player
+        if (!p.hasKnife && s.activeHeldItem != ItemId.FOREST_KNIFE) return
+        if (p.knifeSwingTimer > 0.08f) return
+
+        soundEngine.play(SoundEffect.KNIFE_SLASH, 0.96f, minIntervalMs = 120L)
+        val fx = -sin(p.yaw)
+        val fz = -cos(p.yaw)
+        var banishedAny = false
+        val updatedEnemies = s.enemies.map { e ->
+            if (e.type != EnemyType.NOSFERATU_GHOST || e.floor != p.floor || e.ghostBanishTimer > 0f) {
+                e
+            } else {
+                val dx = e.x - p.x
+                val dz = e.z - p.z
+                val dist = hypot(dx, dz).coerceAtLeast(0.01f)
+                val dot = (dx * fx + dz * fz) / dist
+                if (dist <= 3.85f && (dot >= 0.35f || dist <= 1.75f)) {
+                    banishedAny = true
+                    val pushX = (e.x + (dx / dist) * 2.4f).coerceIn(3f, ManorMap.MAP_WIDTH * ManorMap.TILE_SIZE - 3f)
+                    val pushZ = (e.z + (dz / dist) * 2.4f).coerceIn(3f, ManorMap.MAP_HEIGHT * ManorMap.TILE_SIZE - 3f)
+                    e.copy(
+                        x = pushX,
+                        z = pushZ,
+                        ghostBanishTimer = 7.5f,
+                        aiState = EnemyAiState.STUNNED,
+                        dodgeFlashTimer = 0.45f
+                    )
+                } else e
+            }
+        }
+        _state.value = s.copy(
+            player = p.copy(knifeSwingTimer = 0.36f),
+            enemies = updatedEnemies
+        )
+        if (banishedAny) {
+            soundEngine.play(SoundEffect.GHOST_WAIL, 0.90f)
+            showToastKey(ToastKey.GHOST_BANISHED)
+        }
+        emitHudImmediate()
     }
 
     /**
@@ -870,6 +1048,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         emitHudImmediate()
     }
 
+    /**
+     * Upgraded Alpha 2 3D Ray-vs-Capsule enemy targeting for accurate, responsive Wooden Tranq Gun shots.
+     */
     private fun findAimedEnemyForGun(
         p: PlayerState,
         enemies: List<EnemyEntity>,
@@ -885,20 +1066,35 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var best: EnemyEntity? = null
         var bestScore = Float.MAX_VALUE
         for (e in enemies) {
-            if (e.floor != p.floor || e.aiState == EnemyAiState.TRANQUILIZED) continue
+            if (e.floor != p.floor || e.aiState == EnemyAiState.TRANQUILIZED || e.type == EnemyType.NOSFERATU_GHOST) continue
             val eGround = ManorMap.groundElevationAt(e.floor, e.x, e.z)
-            val aimY = eGround + if (e.type == EnemyType.MINE_GIANT) 1.55f else 1.18f
+            val bodyHeight = when (e.type) {
+                EnemyType.MINE_GIANT -> 2.70f
+                EnemyType.MAZE_SPIDER -> 1.35f
+                else -> 2.15f
+            }
+            val hitRadius = when (e.type) {
+                EnemyType.MINE_GIANT -> 0.88f
+                EnemyType.MAZE_SPIDER -> 0.78f
+                else -> 0.62f
+            }
             val dx = e.x - p.x
-            val dy = aimY - eyeY
             val dz = e.z - p.z
-            val d = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
-            if (d > maxRange || d < 0.25f) continue
-            val dot = (dx * fx + dy * fy + dz * fz) / d
-            // Tight aim cone at medium distance, slightly forgiving at point-blank (<3.5m)
-            val minDot = if (d < 3.5f) 0.905f else 0.948f
-            if (dot < minDot) continue
+            val aimMidY = eGround + bodyHeight * 0.55f
+            val dy = aimMidY - eyeY
+            val proj = dx * fx + dy * fy + dz * fz
+            if (proj < 0.25f || proj > maxRange) continue
+
+            // Closest point on camera ray to enemy capsule vertical axis
+            val rayX = p.x + fx * proj
+            val rayY = eyeY + fy * proj
+            val rayZ = p.z + fz * proj
+            val horizErr = hypot(rayX - e.x, rayZ - e.z)
+            val withinVert = rayY >= (eGround - 0.18f) && rayY <= (eGround + bodyHeight + 0.18f)
+            if (horizErr > hitRadius || !withinVert) continue
             if (!ManorMap.hasLineOfSight(p.floor, p.x, p.z, e.x, e.z, doors, puzzle)) continue
-            val score = d * (1.2f - dot)
+
+            val score = proj * (0.35f + horizErr)
             if (score < bestScore) {
                 bestScore = score
                 best = e
@@ -930,8 +1126,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val target = s.aimTarget ?: return
         when (target.kind) {
             InteractionTargetKind.ITEM -> handlePickupItem(target.targetId)
-            InteractionTargetKind.DOOR -> handleInteractDoor(target.targetId)
-            InteractionTargetKind.FURNITURE -> handleInteractFurniture(target.targetId)
+            InteractionTargetKind.DOOR, InteractionTargetKind.BETA_DOOR, InteractionTargetKind.FOREST_EXIT ->
+                handleInteractDoor(target.targetId)
+            InteractionTargetKind.FURNITURE, InteractionTargetKind.RECORD_PLAYER,
+            InteractionTargetKind.LANTERN_TABLE, InteractionTargetKind.GENIE_NPC ->
+                handleInteractFurniture(target.targetId)
             InteractionTargetKind.HIDING_SPOT -> handleEnterHidingSpot(target.targetId)
             InteractionTargetKind.MOUNTAIN_MECHANISM -> handleMountainMechanism()
             InteractionTargetKind.MOUNTAIN_ROAD_LOCK -> handleMountainRoadLock()
@@ -982,6 +1181,35 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 player = s.player.copy(reserveWoodenDarts = nextReserve)
             )
             showToastKey(ToastKey.DART_PICKED, nextReserve.toString())
+            emitHudImmediate()
+            return
+        }
+
+        // Yellow Maze Small Lamps increment counter directly without occupying the 1-item hand slot!
+        if (worldItem.itemId == ItemId.SMALL_LAMP) {
+            soundEngine.play(SoundEffect.LAMP_PICKUP, 0.90f)
+            val updatedItems = s.items.map { if (it.uid == uid) it.copy(collected = true) else it }
+            val nextCount = (s.puzzle.lampsCollected + 1).coerceAtMost(8)
+            _state.value = s.copy(
+                items = updatedItems,
+                puzzle = s.puzzle.copy(lampsCollected = nextCount)
+            )
+            showToastKey(ToastKey.LAMP_COLLECTED, nextCount.toString())
+            emitHudImmediate()
+            return
+        }
+
+        // Part 2 Dark Forest Knife equips permanently into player's combat hand!
+        if (worldItem.itemId == ItemId.FOREST_KNIFE) {
+            soundEngine.play(SoundEffect.EQUIP_TOOL, 0.92f)
+            val updatedItems = s.items.map { if (it.uid == uid) it.copy(collected = true) else it }
+            _state.value = s.copy(
+                items = updatedItems,
+                player = s.player.copy(hasKnife = true),
+                inventory = listOf(ItemId.FOREST_KNIFE),
+                selectedSlot = 0
+            )
+            showToastKey(ToastKey.KNIFE_PICKED)
             emitHudImmediate()
             return
         }
@@ -1037,8 +1265,105 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun handleInteractDoor(doorIdName: String) {
         val s = _state.value
         val lang = s.settings.language
-        val door = s.doors.firstOrNull { it.id.name == doorIdName } ?: return
+        val door = s.doors.firstOrNull { it.id.name == doorIdName && it.floor == s.player.floor }
+            ?: s.doors.firstOrNull { it.id.name == doorIdName } ?: return
         val held = s.activeHeldItem
+
+        // Alpha 2 Beta Sealed Doors on Floor 3 -> Display "قادمة في إصدارات البيتا"
+        if (door.isBetaLocked) {
+            soundEngine.play(SoundEffect.LOCK_RATTLE, 0.78f)
+            val betaMsg = GameWorldLocalization.betaComingMessage(lang)
+            showToastKey(ToastKey.BETA_DOOR_SEALED)
+            _state.value = _state.value.copy(lockFeedbackMessage = betaMsg, lockFeedbackTimer = 2.8f)
+            emitHudImmediate()
+            return
+        }
+
+        // Alpha 2 Genie Maze Portal (Floor 0 <-> Floor 4 Yellow Lamp Maze)
+        if (door.isMazePortal) {
+            if (s.player.floor == ManorMap.FLOOR_BASEMENT) {
+                if (!s.puzzle.genieSummoned) {
+                    soundEngine.play(SoundEffect.LOCK_RATTLE, 0.78f)
+                    showToastKey(ToastKey.DOOR_LOCKED_NEED, GameWorldLocalization.itemName(lang, ItemId.ANCIENT_LANTERN))
+                    showLockFeedback(ItemId.ANCIENT_LANTERN)
+                    return
+                }
+                val (mx, mz) = ManorMap.tileCenter(ManorMap.MAZE_SPAWN_TILE.first, ManorMap.MAZE_SPAWN_TILE.second)
+                soundEngine.play(SoundEffect.GENIE_SUMMON, 0.85f)
+                _state.value = s.copy(
+                    player = s.player.copy(
+                        floor = ManorMap.FLOOR_YELLOW_MAZE,
+                        x = mx,
+                        z = mz,
+                        yaw = 0f,
+                        isInYellowMaze = true,
+                        spawnGraceTimer = 1.6f
+                    ),
+                    currentRoomAr = GameWorldLocalization.roomName(lang, "yellow_maze")
+                )
+                showToastKey(ToastKey.MAZE_ENTERED)
+                emitHudImmediate()
+            } else if (s.player.floor == ManorMap.FLOOR_YELLOW_MAZE) {
+                val (bx, bz) = ManorMap.tileCenter(ManorMap.MAZE_PORTAL_BASEMENT_TILE.first - 1, ManorMap.MAZE_PORTAL_BASEMENT_TILE.second)
+                soundEngine.play(SoundEffect.GENIE_SUMMON, 0.80f)
+                _state.value = s.copy(
+                    player = s.player.copy(
+                        floor = ManorMap.FLOOR_BASEMENT,
+                        x = bx,
+                        z = bz,
+                        yaw = PI.toFloat() * 0.5f,
+                        isInYellowMaze = false
+                    ),
+                    currentRoomAr = GameWorldLocalization.roomName(lang, "lower_genie_corridor")
+                )
+                showToastKey(ToastKey.MAZE_RETURNED)
+                emitHudImmediate()
+            }
+            return
+        }
+
+        // Alpha 2 Ending 3: Genie Escape Door (Floor 0, 13, 19) -> Unlocks with GENIE_ESCAPE_KEY & starts Part 2!
+        if (door.isGenieEscapeDoor) {
+            if (door.isLocked) {
+                if (held != ItemId.GENIE_ESCAPE_KEY && ItemId.GENIE_ESCAPE_KEY !in s.inventory) {
+                    soundEngine.play(SoundEffect.LOCK_RATTLE, 0.78f)
+                    showToastKey(ToastKey.DOOR_LOCKED_NEED, GameWorldLocalization.itemName(lang, ItemId.GENIE_ESCAPE_KEY))
+                    showLockFeedback(ItemId.GENIE_ESCAPE_KEY)
+                    return
+                }
+                val nextInv = s.inventory.filterNot { it == ItemId.GENIE_ESCAPE_KEY }
+                val nextDoors = s.doors.map {
+                    if (it.id == door.id) it.copy(isLocked = false, isOpen = true, openProgress = 1f) else it
+                }
+                _state.value = s.copy(
+                    doors = nextDoors,
+                    inventory = nextInv,
+                    selectedSlot = 0,
+                    puzzle = s.puzzle.copy(genieDoorUnlocked = true),
+                    lockFeedbackMessage = "",
+                    lockFeedbackTimer = 0f
+                )
+                showToastKey(ToastKey.GENIE_DOOR_OPENED)
+                triggerPart2AfterEnding(EscapeEndingKind.GENIE)
+                return
+            } else {
+                triggerPart2AfterEnding(EscapeEndingKind.GENIE)
+                return
+            }
+        }
+
+        // Alpha 2 Part 2 Dark Forest Sanctuary Exit Gate -> Full Victory!
+        if (door.isForestExitGate) {
+            soundEngine.play(SoundEffect.ESCAPE_CHIME, 1.0f)
+            saveStore.clearSave()
+            _state.value = s.copy(
+                mode = GameScreenMode.ESCAPED,
+                hasSavedGame = false,
+                completedEndings = saveStore.loadCompletedEndingKinds()
+            )
+            emitHudImmediate()
+            return
+        }
 
         // Special Ending 1 Mountain Exit Gate checks ALL 3 mountain mechanisms!
         if (door.isMountainGate && door.isLocked) {
@@ -1122,6 +1447,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 if (door.id == DoorId.MANAGER_OFFICE_DOOR) nextPuzzle = nextPuzzle.copy(managerOfficeUnlocked = true)
                 if (door.id == DoorId.MINE_ENTRANCE_GATE) nextPuzzle = nextPuzzle.copy(mineGateUnlocked = true)
                 if (door.id == DoorId.MINE_CONTROL_DOOR) nextPuzzle = nextPuzzle.copy(mineControlUnlocked = true)
+                if (door.id == DoorId.LOWER_CORRIDOR_DOOR) nextPuzzle = nextPuzzle.copy(lowerCorridorUnlocked = true)
 
                 _state.value = s.copy(
                     doors = nextDoors,
@@ -1188,7 +1514,129 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // Safe & Red Defense Safe require their respective keys (SAFE_KEY / DEFENSE_KEY)
+        // Alpha 2: Third Floor Record Player — Plays 4 Musical Discs in order (1 -> 2 -> 3 -> 4) -> Awards LAB_SAFE_KEY!
+        if (furn.kind == FurnitureKind.RECORD_PLAYER) {
+            if (s.puzzle.recordPlayerSolved) {
+                showToastKey(ToastKey.RECORD_PLAYER_SOLVED)
+                emitHudImmediate()
+                return
+            }
+            val nextDiscNum = s.puzzle.discsPlacedCount + 1
+            val expectedDisc = when (nextDiscNum) {
+                1 -> ItemId.MUSIC_DISC_1
+                2 -> ItemId.MUSIC_DISC_2
+                3 -> ItemId.MUSIC_DISC_3
+                else -> ItemId.MUSIC_DISC_4
+            }
+            val held = s.activeHeldItem
+            val isAnyDisc = held == ItemId.MUSIC_DISC_1 || held == ItemId.MUSIC_DISC_2 ||
+                held == ItemId.MUSIC_DISC_3 || held == ItemId.MUSIC_DISC_4
+            if (held != expectedDisc && expectedDisc !in s.inventory) {
+                soundEngine.play(SoundEffect.LOCK_RATTLE, 0.72f)
+                if (isAnyDisc) {
+                    showToastKey(ToastKey.DISC_WRONG_ORDER, nextDiscNum.toString())
+                } else {
+                    showToastKey(ToastKey.DISC_WRONG_ORDER, nextDiscNum.toString())
+                    showLockFeedback(expectedDisc)
+                }
+                emitHudImmediate()
+                return
+            }
+
+            // Valid next disc! Play real bundled user MP3 track on the Record Player!
+            soundEngine.playDiscTrack(getApplication(), nextDiscNum)
+            var nextPuzzle = when (nextDiscNum) {
+                1 -> s.puzzle.copy(disc1Placed = true)
+                2 -> s.puzzle.copy(disc2Placed = true)
+                3 -> s.puzzle.copy(disc3Placed = true)
+                else -> s.puzzle.copy(disc4Placed = true, recordPlayerSolved = true)
+            }
+            val remainingInv = s.inventory.filterNot { it == expectedDisc }
+            val solvedNow = nextPuzzle.recordPlayerSolved
+            val nextInv = if (solvedNow) listOf(ItemId.LAB_SAFE_KEY) else remainingInv
+            if (solvedNow) {
+                soundEngine.play(SoundEffect.ESCAPE_CHIME, 0.90f)
+            }
+            _state.value = s.copy(
+                inventory = nextInv,
+                selectedSlot = 0,
+                puzzle = nextPuzzle,
+                lockFeedbackMessage = "",
+                lockFeedbackTimer = 0f
+            )
+            if (solvedNow) {
+                showToastKey(ToastKey.RECORD_PLAYER_SOLVED)
+            } else {
+                showToastKey(ToastKey.DISC_PLACED, nextDiscNum.toString(), "4")
+            }
+            emitHudImmediate()
+            return
+        }
+
+        // Alpha 2: Lantern Summoning Altar Table (Place Ancient Lantern -> Rub to summon Friendly Genie!)
+        if (furn.kind == FurnitureKind.LANTERN_TABLE) {
+            if (!s.puzzle.lanternPlaced) {
+                if (s.activeHeldItem != ItemId.ANCIENT_LANTERN && ItemId.ANCIENT_LANTERN !in s.inventory) {
+                    soundEngine.play(SoundEffect.LOCK_RATTLE, 0.74f)
+                    showToastKey(ToastKey.DOOR_LOCKED_NEED, GameWorldLocalization.itemName(lang, ItemId.ANCIENT_LANTERN))
+                    showLockFeedback(ItemId.ANCIENT_LANTERN)
+                    return
+                }
+                soundEngine.play(SoundEffect.LEVER_CLUNK, 0.85f)
+                val nextInv = s.inventory.filterNot { it == ItemId.ANCIENT_LANTERN }
+                _state.value = s.copy(
+                    inventory = nextInv,
+                    selectedSlot = 0,
+                    puzzle = s.puzzle.copy(lanternPlaced = true),
+                    lockFeedbackMessage = "",
+                    lockFeedbackTimer = 0f
+                )
+                showToastKey(ToastKey.LANTERN_PLACED)
+                emitHudImmediate()
+                return
+            }
+            if (!s.puzzle.genieSummoned) {
+                soundEngine.play(SoundEffect.GENIE_SUMMON, 1.0f)
+                val unlockedDoors = s.doors.map { d ->
+                    if (d.id == DoorId.GENIE_MAZE_PORTAL_DOOR && d.floor == ManorMap.FLOOR_BASEMENT) {
+                        d.copy(isLocked = false, isOpen = true, openProgress = 1f)
+                    } else d
+                }
+                _state.value = s.copy(
+                    doors = unlockedDoors,
+                    puzzle = s.puzzle.copy(genieSummoned = true),
+                    genieDialogueText = GameWorldLocalization.genieDialogue(lang, s.puzzle.lampsCollected, false),
+                    genieDialogueTimer = 6.5f
+                )
+                showToastKey(ToastKey.GENIE_SUMMONED)
+                emitHudImmediate()
+                return
+            }
+            // Already summoned -> speak with Genie!
+            handleSpeakWithGenie()
+            return
+        }
+
+        // Alpha 2: Friendly Genie of the Lantern NPC
+        if (furn.kind == FurnitureKind.GENIE_NPC) {
+            handleSpeakWithGenie()
+            return
+        }
+
+        // Alpha 2: Clue Painting (slides aside smoothly to reveal hidden Music Disc behind!)
+        if (furn.kind == FurnitureKind.CLUE_PAINTING) {
+            val nextOpen = !furn.isOpen
+            soundEngine.play(SoundEffect.DRAWER_OPEN, 0.72f)
+            val updatedFurn = furn.copy(isOpen = nextOpen)
+            val nextFurnList = s.furniture.map { if (it.id == furn.id) updatedFurn else it }
+            val nextItems = if (nextOpen) revealContainerItems(s.items, updatedFurn.copy(openProgress = 1f)) else s.items
+            _state.value = s.copy(furniture = nextFurnList, items = nextItems)
+            if (nextOpen) showToastKey(ToastKey.PAINTING_MOVED)
+            emitHudImmediate()
+            return
+        }
+
+        // Safe, Red Defense Safe & Lab Safe require their respective keys (SAFE_KEY / DEFENSE_KEY / LAB_SAFE_KEY)
         if (!furn.isOpen && furn.requiredItem != null) {
             val req = furn.requiredItem
             if (s.activeHeldItem != req && req !in s.inventory) {
@@ -1200,11 +1648,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             soundEngine.play(SoundEffect.SAFE_UNLOCK, 0.90f)
             val nextInv = s.inventory.filterNot { it == req }
             val openedFurn = s.furniture.map { if (it.id == furn.id) it.copy(isOpen = true) else it }
-            val revealedItems = revealContainerItems(s.items, furn)
-            val nextPuzzle = if (furn.kind == FurnitureKind.RED_SAFE) {
-                s.puzzle.copy(defenseSafeOpened = true)
-            } else {
-                s.puzzle.copy(safeOpened = true)
+            val revealedItems = revealContainerItems(s.items, furn.copy(isOpen = true, openProgress = 1f))
+            val nextPuzzle = when (furn.kind) {
+                FurnitureKind.RED_SAFE -> s.puzzle.copy(defenseSafeOpened = true)
+                FurnitureKind.LAB_SAFE -> s.puzzle.copy(labSafeOpened = true)
+                else -> s.puzzle.copy(safeOpened = true)
             }
             val (nTitle, nBody) = if (furn.noteTextAr.isNotEmpty()) {
                 GameWorldLocalization.noteContent(lang, furn.id)
@@ -1222,10 +1670,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 lockFeedbackMessage = "",
                 lockFeedbackTimer = 0f
             )
-            if (furn.kind == FurnitureKind.RED_SAFE) {
-                showToastKey(ToastKey.RED_SAFE_OPENED)
-            } else {
-                showToastKey(ToastKey.SAFE_OPENED)
+            when (furn.kind) {
+                FurnitureKind.RED_SAFE -> showToastKey(ToastKey.RED_SAFE_OPENED)
+                FurnitureKind.LAB_SAFE -> showToastKey(ToastKey.LAB_SAFE_OPENED)
+                else -> showToastKey(ToastKey.SAFE_OPENED)
             }
             emitHudImmediate()
             return
@@ -1235,14 +1683,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val nextOpen = !furn.isOpen
         val sfx = when (furn.kind) {
             FurnitureKind.CHEST -> SoundEffect.CHEST_OPEN
-            FurnitureKind.SAFE, FurnitureKind.RED_SAFE -> SoundEffect.SAFE_UNLOCK
+            FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.LAB_SAFE -> SoundEffect.SAFE_UNLOCK
             else -> SoundEffect.DRAWER_OPEN
         }
         soundEngine.play(sfx, 0.72f)
         pendingNoises += NoiseEvent(furn.floor, furn.worldX, furn.worldZ, 8.5f, 0.42f, ManorMap.isInLabZone(furn.floor, furn.worldX, furn.worldZ))
 
         val nextFurn = s.furniture.map { if (it.id == furn.id) it.copy(isOpen = nextOpen) else it }
-        val nextItems = if (nextOpen) revealContainerItems(s.items, furn) else s.items
+        val nextItems = if (nextOpen) revealContainerItems(s.items, furn.copy(isOpen = true, openProgress = 1f)) else s.items
         val hasItemsInside = nextOpen && furn.containedItemUids.any { uid -> nextItems.any { it.uid == uid && !it.collected } }
         _state.value = s.copy(furniture = nextFurn, items = nextItems)
         if (hasItemsInside) {
@@ -1253,41 +1701,51 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         emitHudImmediate()
     }
 
+    private fun handleSpeakWithGenie() {
+        val s = _state.value
+        val lang = s.settings.language
+        if (!s.puzzle.genieSummoned) return
+        if (s.puzzle.lampsCollected >= 8 && !s.puzzle.genieRewardClaimed) {
+            soundEngine.play(SoundEffect.ESCAPE_CHIME, 0.95f)
+            _state.value = s.copy(
+                inventory = listOf(ItemId.GENIE_ESCAPE_KEY),
+                selectedSlot = 0,
+                puzzle = s.puzzle.copy(genieRewardClaimed = true),
+                genieDialogueText = GameWorldLocalization.genieDialogue(lang, 8, true),
+                genieDialogueTimer = 6.5f
+            )
+            showToastKey(ToastKey.GENIE_KEY_GIVEN)
+        } else if (s.puzzle.genieRewardClaimed) {
+            soundEngine.play(SoundEffect.LAMP_PICKUP, 0.65f)
+            _state.value = s.copy(
+                genieDialogueText = GameWorldLocalization.genieDialogue(lang, s.puzzle.lampsCollected, true),
+                genieDialogueTimer = 5.0f
+            )
+        } else {
+            soundEngine.play(SoundEffect.LAMP_PICKUP, 0.65f)
+            _state.value = s.copy(
+                genieDialogueText = GameWorldLocalization.genieDialogue(lang, s.puzzle.lampsCollected, false),
+                genieDialogueTimer = 5.5f
+            )
+        }
+        emitHudImmediate()
+    }
+
     /**
-     * Positions revealed items cleanly INSIDE the hollow drawer tray / cabinet shelf / safe shelf
-     * so they never float or clip through walls!
+     * Positions revealed items cleanly INSIDE the hollow drawer tray / cabinet shelf / safe shelf / behind painting
+     * using ManorMap.containerItemWorldPos so items move smoothly with drawers and NEVER float or clip!
      */
     private fun revealContainerItems(items: List<WorldItem>, furn: InteractiveFurniture): List<WorldItem> {
         if (furn.containedItemUids.isEmpty()) return items
-        val baseY = ManorMap.floorBaseY(furn.floor)
-        val fwdX = sin(furn.facingYaw)
-        val fwdZ = cos(furn.facingYaw)
-        val rightX = cos(furn.facingYaw)
-        val rightZ = -sin(furn.facingYaw)
-
         return items.map { item ->
             val idx = furn.containedItemUids.indexOf(item.uid)
-            if (idx >= 0) {
-                val sideOff = if (furn.containedItemUids.size > 1) (idx - 0.5f) * 0.28f else 0f
-                val forwardOff = when (furn.kind) {
-                    FurnitureKind.DRAWER -> 0.36f
-                    FurnitureKind.BOOKSHELF_SECRET -> 0.08f
-                    FurnitureKind.CHEST -> 0.0f
-                    else -> 0.04f
-                }
-                val restY = baseY + when (furn.kind) {
-                    FurnitureKind.DRAWER -> 0.45f
-                    FurnitureKind.CABINET -> 0.72f
-                    FurnitureKind.CHEST -> 0.11f
-                    FurnitureKind.SAFE, FurnitureKind.RED_SAFE -> 0.625f
-                    FurnitureKind.BOOKSHELF_SECRET -> 0.82f
-                    else -> 0.66f
-                }
+            if (idx >= 0 && !item.collected) {
+                val (ix, iy, iz) = ManorMap.containerItemWorldPos(furn, idx)
                 item.copy(
                     revealed = true,
-                    worldX = furn.worldX + fwdX * forwardOff + rightX * sideOff,
-                    worldY = restY,
-                    worldZ = furn.worldZ + fwdZ * forwardOff + rightZ * sideOff
+                    worldX = ix,
+                    worldY = iy,
+                    worldZ = iz
                 )
             } else item
         }
@@ -1738,6 +2196,35 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        // Alpha 2 Part 2 Intro Transition (4.6s) -> Enters Floor 5 Dark Forest after ANY of the 3 Manor Endings!
+        if (s.mode == GameScreenMode.PART2_INTRO && s.part2Intro != null) {
+            val p2 = s.part2Intro
+            val nt = p2.timer + dt
+            soundEngine.updateMusicState(GameScreenMode.PART2_INTRO, floor = ManorMap.FLOOR_DARK_FOREST, isChasing = false, nosferatuChasing = false, danger = 0.35f)
+            if ((part2IntroSfxFlags and 1) == 0 && nt >= 0.15f) {
+                part2IntroSfxFlags = part2IntroSfxFlags or 1
+                soundEngine.play(SoundEffect.WIND_GUST, 0.78f)
+            }
+            if ((part2IntroSfxFlags and 2) == 0 && nt >= 1.55f) {
+                part2IntroSfxFlags = part2IntroSfxFlags or 2
+                soundEngine.play(SoundEffect.FOREST_OWL, 0.86f)
+            }
+            if (nt >= p2.duration) {
+                enterPart2DarkForest()
+            } else {
+                _state.value = s.copy(
+                    part2Intro = p2.copy(timer = nt),
+                    elapsedTimeSec = s.elapsedTimeSec + dt
+                )
+                hudEmitAccum += dt
+                if (hudEmitAccum >= 0.10f) {
+                    hudEmitAccum = 0f
+                    _hudState.value = _state.value
+                }
+            }
+            return
+        }
+
         if (s.mode != GameScreenMode.PLAYING || s.showInventoryModal || s.showSettingsModal || s.activeNoteTitleAr != null) {
             soundEngine.updateMusicState(s.mode, s.player.floor, isChasing = false, nosferatuChasing = false, danger = 0f)
             return
@@ -1759,12 +2246,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             pendingLookPitch = 0f
         }
 
+        ghostHurtCooldown = (ghostHurtCooldown - dt).coerceAtLeast(0f)
         var p = s.player.copy(
             yaw = s.player.yaw + dyaw,
             pitch = (s.player.pitch + dpitch).coerceIn(-1.22f, 1.22f),
             spawnGraceTimer = (s.player.spawnGraceTimer - dt).coerceAtLeast(0f),
             gunRecoilTimer = (s.player.gunRecoilTimer - dt).coerceAtLeast(0f),
-            gunReloadTimer = (s.player.gunReloadTimer - dt).coerceAtLeast(0f)
+            gunReloadTimer = (s.player.gunReloadTimer - dt).coerceAtLeast(0f),
+            knifeSwingTimer = (s.player.knifeSwingTimer - dt).coerceAtLeast(0f),
+            hurtFlashTimer = (s.player.hurtFlashTimer - dt).coerceAtLeast(0f)
         )
 
         // 2. Player movement (no sprint — ideal balanced walk speed 3.45 m/s, silent crouch 1.90 m/s)
@@ -1783,6 +2273,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var newZ = p.z
         var bobPhase = p.walkBobPhase
         var currentNoise = (p.noiseLevel - dt * 1.4f).coerceAtLeast(0f)
+        var frameToastMsg = s.toastMessageAr
+        var frameToastTimer = (s.toastTimer - dt).coerceAtLeast(0f)
 
         if (!p.isHiding && mag > 0.06f) {
             val sinY = sin(p.yaw)
@@ -1798,16 +2290,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
             val r = 0.34f
             val moved = when {
-                ManorMap.isWalkable(newFloor, candX, candZ, r, s.doors, s.puzzle) -> {
+                ManorMap.isWalkable(newFloor, candX, candZ, r, s.doors, s.puzzle, isCrouching = p.isCrouching, isEnemy = false) -> {
                     newX = candX; newZ = candZ; true
                 }
-                ManorMap.isWalkable(newFloor, candX, newZ, r, s.doors, s.puzzle) -> {
+                ManorMap.isWalkable(newFloor, candX, newZ, r, s.doors, s.puzzle, isCrouching = p.isCrouching, isEnemy = false) -> {
                     newX = candX; true
                 }
-                ManorMap.isWalkable(newFloor, newX, candZ, r, s.doors, s.puzzle) -> {
+                ManorMap.isWalkable(newFloor, newX, candZ, r, s.doors, s.puzzle, isCrouching = p.isCrouching, isEnemy = false) -> {
                     newZ = candZ; true
                 }
                 else -> false
+            }
+
+            // Alpha 2 Intentional Staircase A Drop Point (Floor 1 East gap in safety railing -> drops safely onto Stair A!)
+            if (newFloor == ManorMap.FLOOR_MAIN &&
+                ManorMap.isStairDropPoint(newFloor, newX, newZ) &&
+                vx < -0.25f &&
+                newX < 12.12f * ManorMap.TILE_SIZE
+            ) {
+                val (sx, sz) = ManorMap.tileCenter(11, 11)
+                newX = sx
+                newZ = sz
+                soundEngine.play(SoundEffect.STAIR_DROP_THUD, 0.88f)
+                frameNoises += NoiseEvent(newFloor, newX, newZ, 12.5f, 0.62f)
+                frameToastMsg = GameWorldLocalization.toast(lang, ToastKey.STAIR_DROP_LANDED)
+                frameToastTimer = 2.6f
             }
 
             if (moved) {
@@ -1822,16 +2329,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     val (tx, tz) = ManorMap.worldToTile(newX, newZ)
                     val tileCh = ManorMap.tileAt(newFloor, tx, tz)
                     val stepSfx = when {
-                        tileCh == 'g' -> SoundEffect.STEP_GRASS
-                        tileCh == ',' -> SoundEffect.STEP_WOOD
+                        tileCh == 'g' || tileCh == 'f' -> SoundEffect.STEP_GRASS
+                        tileCh == ',' || tileCh == 'y' -> SoundEffect.STEP_WOOD
                         else -> SoundEffect.STEP_PLAYER
                     }
                     val vol = if (p.isCrouching) 0.14f else 0.36f
                     soundEngine.play(stepSfx, vol, minIntervalMs = 180L)
 
-                    // Differentiated noise rules!
-                    // Crouch = 0.0 (silent even next to Blind Mine Giant!)
-                    // Walk = 0.32 (heard by Blind Mine Giant [0.06] & Nosferatu [0.22], ignored by Fat Cook [0.68]!)
                     if (!p.isCrouching) {
                         val loudness = 0.32f
                         val radius = 10.5f
@@ -1853,14 +2357,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             floor = newFloor, x = newX, z = newZ,
             stamina = nextStamina, batteryLevel = 100f,
             hasFlashlight = false, flashlightOn = false,
-            isSprinting = isSprinting, walkBobPhase = bobPhase, noiseLevel = currentNoise
+            isSprinting = isSprinting, walkBobPhase = bobPhase, noiseLevel = currentNoise,
+            isInYellowMaze = newFloor == ManorMap.FLOOR_YELLOW_MAZE,
+            inPart2Forest = p.inPart2Forest || newFloor == ManorMap.FLOOR_DARK_FOREST
         )
 
         // 3. Floor Noise Traps (skip list allocation when no trap is active or triggered)
-        var frameToastMsg = s.toastMessageAr
-        var frameToastTimer = (s.toastTimer - dt).coerceAtLeast(0f)
         val frameLockFeedbackTimer = (s.lockFeedbackTimer - dt).coerceAtLeast(0f)
         val frameLockFeedbackMsg = if (frameLockFeedbackTimer <= 0f) "" else s.lockFeedbackMessage
+        val frameGenieTimer = (s.genieDialogueTimer - dt).coerceAtLeast(0f)
+        val frameGenieText = if (frameGenieTimer <= 0f) "" else s.genieDialogueText
 
         var trapsNeedUpdate = false
         for (i in s.floorTraps.indices) {
@@ -1941,7 +2447,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            val groundY = ManorMap.groundElevationAt(proj.floor, nx, nz) + 0.032f
+            // Use surfaceElevationAt so dropped/thrown items land cleanly on tables, desks & floors and NEVER disappear!
+            val groundY = ManorMap.surfaceElevationAt(proj.floor, nx, nz) + 0.032f
             if (ny <= groundY || nextAge > 3.2f) {
                 ny = groundY
                 if (!emittedNoise) {
@@ -1998,7 +2505,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 5. Smooth door & furniture animations (zero list allocation when all stationary!)
+        // 5. Smooth door & furniture animations + live drawer tray item anchoring (zero floating/clipping!)
         var anyDoorMoving = false
         for (i in s.doors.indices) {
             val d = s.doors[i]
@@ -2020,6 +2527,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val target = if (f.isOpen) 1f else 0f
             val nextP = moveToward(f.openProgress, target, dt * 3.5f)
             if (nextP != f.openProgress) f.copy(openProgress = nextP) else f
+        }
+        // Synchronize uncollected items inside animating drawers/cabinets/safes/paintings with tray openProgress!
+        if (anyFurnMoving) {
+            val furnById = updatedFurniture.associateBy { it.id }
+            updatedItems = updatedItems.map { item ->
+                val cid = item.containerFurnitureId
+                if (cid != null && !item.collected) {
+                    val f = furnById[cid]
+                    if (f != null) {
+                        val idx = f.containedItemUids.indexOf(item.uid).coerceAtLeast(0)
+                        val (ix, iy, iz) = ManorMap.containerItemWorldPos(f, idx)
+                        item.copy(
+                            worldX = ix,
+                            worldY = iy,
+                            worldZ = iz,
+                            revealed = f.openProgress >= 0.35f
+                        )
+                    } else item
+                } else item
+            }
         }
 
         // 6. Run Multi-Floor Horror AI Engine with velocity-predicted corner pursuit & hiding-spot witness check
@@ -2071,6 +2598,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN ->
                     soundEngine.play(SoundEffect.SKELETON_CHATTER, 0.82f, minIntervalMs = 1600L)
                 EnemyType.OLD_ASSISTANT -> soundEngine.play(SoundEffect.SERVANT_ALERT, 0.84f, minIntervalMs = 1700L)
+                EnemyType.MAZE_SPIDER -> soundEngine.play(SoundEffect.SPIDER_HISS, 0.88f, minIntervalMs = 1800L)
+                EnemyType.NOSFERATU_GHOST -> soundEngine.play(SoundEffect.GHOST_WAIL, 0.86f, minIntervalMs = 2200L)
             }
         }
         for ((type, vol) in ai.ambientVoiceSfxEnemies) {
@@ -2082,6 +2611,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 EnemyType.MINE_GIANT -> SoundEffect.GIANT_GROAN
                 EnemyType.OLD_ASSISTANT -> SoundEffect.ASSISTANT_MUTTER
                 EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN -> SoundEffect.SKELETON_CHATTER
+                EnemyType.MAZE_SPIDER -> SoundEffect.SPIDER_HISS
+                EnemyType.NOSFERATU_GHOST -> SoundEffect.GHOST_WAIL
             }
             val minGap = if (sfx == SoundEffect.COOK_CHOP) 650L else 2800L
             soundEngine.play(sfx, vol, minIntervalMs = minGap)
@@ -2094,6 +2625,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 EnemyType.FAT_COOK -> SoundEffect.STEP_COOK
                 EnemyType.MAD_SCIENTIST -> SoundEffect.STEP_SCIENTIST
                 EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN -> SoundEffect.STEP_SKELETON
+                EnemyType.MAZE_SPIDER -> SoundEffect.SPIDER_SKITTER
+                EnemyType.NOSFERATU_GHOST -> SoundEffect.GHOST_WAIL
             }
             soundEngine.play(sfx, vol, minIntervalMs = 230L)
         }
@@ -2145,26 +2678,42 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 8. Check BOTH Independent Escape Endings!
+        // Part 2 Dark Forest Ghost HP Damage (100 HP Health Bar!)
+        if (ai.ghostDamageHit && p.floor == ManorMap.FLOOR_DARK_FOREST && ghostHurtCooldown <= 0f) {
+            val nextHp = (p.health - 24f).coerceAtLeast(0f)
+            ghostHurtCooldown = 1.25f
+            p = p.copy(health = nextHp, hurtFlashTimer = 0.50f)
+            soundEngine.play(SoundEffect.PLAYER_HURT, 0.96f)
+            nextFlash = 0.65f
+            if (nextHp <= 0f) {
+                nextMode = GameScreenMode.PART2_GAME_OVER
+                soundEngine.play(SoundEffect.JUMPSCARE, 0.95f)
+            }
+        }
+
+        // 8. Check ALL 3 Independent Manor Escape Endings (ALL transition into Part 2: The Dark Forest!) + Part 2 Exit
         var completedEnding = s.completedEnding
         var completedEndings = s.completedEndings
+        var triggeredPart2Ending: EscapeEndingKind? = null
         if (nextMode == GameScreenMode.PLAYING) {
             val (ptx, ptz) = ManorMap.worldToTile(p.x, p.z)
-            // ENDING 1: Mountain Escape (walk out through unlocked Mountain Exit Gate at Floor 1, row 0)
+            // ENDING 1: Mountain Escape -> Part 2 Dark Forest
             val mountainGateOpen = updatedDoors.any { it.id == DoorId.MOUNTAIN_EXIT_GATE && it.isOpen }
             if (mountainGateOpen && ManorMap.isMountainEscapeZone(p.floor, ptx, ptz)) {
-                nextMode = GameScreenMode.ESCAPED
-                completedEnding = EscapeEndingKind.MOUNTAIN
-                saveStore.recordCompletedEnding(EscapeEndingKind.MOUNTAIN)
-                saveStore.clearSave()
-                completedEndings = saveStore.loadCompletedEndingKinds()
-                soundEngine.play(SoundEffect.ESCAPE_CHIME, 1.0f)
+                triggeredPart2Ending = EscapeEndingKind.MOUNTAIN
             }
-            // ENDING 2: Mine Escape (walk out through breached Stone Wall at Floor 0, tile (2, 0))
+            // ENDING 2: Mine Escape -> Part 2 Dark Forest
             if (s.puzzle.mineWallBreached && ManorMap.isMineEscapeZone(p.floor, ptx, ptz)) {
+                triggeredPart2Ending = EscapeEndingKind.MINE
+            }
+            // ENDING 3: Genie Escape -> Part 2 Dark Forest
+            val genieDoorOpen = updatedDoors.any { it.id == DoorId.GENIE_ESCAPE_DOOR && it.isOpen }
+            if (genieDoorOpen && ManorMap.isGenieEscapeZone(p.floor, ptx, ptz)) {
+                triggeredPart2Ending = EscapeEndingKind.GENIE
+            }
+            // PART 2 FULL VICTORY: Dark Forest Sanctuary Exit Gate!
+            if (p.floor == ManorMap.FLOOR_DARK_FOREST && ManorMap.isForestEscapeZone(p.floor, ptx, ptz)) {
                 nextMode = GameScreenMode.ESCAPED
-                completedEnding = EscapeEndingKind.MINE
-                saveStore.recordCompletedEnding(EscapeEndingKind.MINE)
                 saveStore.clearSave()
                 completedEndings = saveStore.loadCompletedEndingKinds()
                 soundEngine.play(SoundEffect.ESCAPE_CHIME, 1.0f)
@@ -2207,6 +2756,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             caughtByNameAr = nextCaughtName,
             completedEnding = completedEnding,
             completedEndings = completedEndings,
+            genieDialogueText = frameGenieText,
+            genieDialogueTimer = frameGenieTimer,
             toastTimer = frameToastTimer,
             toastMessageAr = if (frameToastTimer <= 0f) "" else frameToastMsg,
             lockFeedbackTimer = frameLockFeedbackTimer,
@@ -2214,6 +2765,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             elapsedTimeSec = s.elapsedTimeSec + dt
         )
         _state.value = nextState
+
+        if (triggeredPart2Ending != null) {
+            triggerPart2AfterEnding(triggeredPart2Ending)
+            return
+        }
 
         // Continuously drive real-time Gothic Horror & Dynamic Chase Music Mixer!
         soundEngine.updateMusicState(
@@ -2263,6 +2819,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         h = 31 * h + s.player.floor
         h = 31 * h + (if (s.player.isCrouching) 1 else 0)
         h = 31 * h + (if (s.player.isHiding) 2 else 0)
+        h = 31 * h + (if (s.player.inPart2Forest) 4 else 0)
+        h = 31 * h + (if (s.player.isInYellowMaze) 8 else 0)
+        h = 31 * h + (if (s.player.hasKnife) 16 else 0)
+        h = 31 * h + s.player.health.toInt()
+        h = 31 * h + s.puzzle.lampsCollected * 17 + s.puzzle.discsPlacedCount * 23
+        h = 31 * h + s.genieDialogueText.hashCode()
         h = 31 * h + s.selectedSlot
         h = 31 * h + s.inventory.hashCode()
         h = 31 * h + s.player.gunLoadedDarts * 7 + s.player.reserveWoodenDarts * 13
@@ -2275,6 +2837,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         h = 31 * h + (if (s.showInventoryModal) 16 else 0)
         h = 31 * h + (if (s.showSettingsModal) 32 else 0)
         h = 31 * h + (s.activeNoteTitleAr?.hashCode() ?: 0)
+        h = 31 * h + (if (s.settings.cuteSpiderMode) 512 else 0)
         return h
     }
 
@@ -2346,19 +2909,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        // 2. Doors (shows required key/tool ONLY if door is locked/barred and player lacks the required item)
+        // 2. Doors (shows required key/tool ONLY if door is locked/barred and player lacks the required item, or Beta sealed hint!)
         val baseY = ManorMap.floorBaseY(p.floor)
         for (d in doors) {
             if (d.floor != p.floor) continue
             val (dcx, dcz) = ManorMap.tileCenter(d.gridX, d.gridZ)
             val dName = GameWorldLocalization.doorName(lang, d.id)
             val action = when {
+                d.isBetaLocked -> dName
+                d.isForestExitGate -> dName
+                d.isMazePortal -> dName
                 d.isMetalBarred -> "${ui.cutBarrierPrefix} $dName"
                 d.isLocked -> "${ui.openPrefix} $dName"
                 d.isOpen -> "${ui.closePrefix} $dName"
                 else -> "${ui.openPrefix} $dName"
             }
             val missingReq = when {
+                d.isBetaLocked -> null
                 d.isMountainGate && d.isLocked -> when {
                     !puzzle.mountainHandleInstalled -> ItemId.MECHANICAL_HANDLE
                     !puzzle.mountainRoadUnlocked -> ItemId.ROAD_KEY
@@ -2368,29 +2935,63 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 d.isLocked -> d.requiredKey
                 else -> null
             }
+            val hintStr = when {
+                d.isBetaLocked -> GameWorldLocalization.betaComingMessage(lang)
+                else -> needHintIfMissing(missingReq)
+            }
+            val kind = when {
+                d.isBetaLocked -> InteractionTargetKind.BETA_DOOR
+                d.isForestExitGate -> InteractionTargetKind.FOREST_EXIT
+                else -> InteractionTargetKind.DOOR
+            }
             consider(
-                InteractionTargetKind.DOOR, d.id.name, action,
-                dcx, baseY + 1.25f, dcz, 2.75f, 0.78f,
-                requiredItemHint = needHintIfMissing(missingReq)
+                kind, d.id.name, action,
+                dcx, baseY + 1.25f, dcz, 2.85f, 0.78f,
+                requiredItemHint = hintStr
             )
         }
 
-        // 3. Interactive Furniture (Safe & Red Safe show required key ONLY when locked and player lacks key)
+        // 3. Interactive Furniture (Safe, Red Safe, Lab Safe, Record Player, Clue Paintings, Lantern Table & Genie NPC!)
         for (f in furniture) {
             if (f.floor != p.floor) continue
-            if ((f.kind == FurnitureKind.SAFE || f.kind == FurnitureKind.RED_SAFE) && f.isOpen) continue
+            if ((f.kind == FurnitureKind.SAFE || f.kind == FurnitureKind.RED_SAFE || f.kind == FurnitureKind.LAB_SAFE) && f.isOpen) continue
+            if (f.kind == FurnitureKind.GENIE_NPC && !puzzle.genieSummoned) continue
             val fName = GameWorldLocalization.furnitureKindName(lang, f.kind)
             val label = when (f.kind) {
                 FurnitureKind.ALPHA2_SIGN -> ui.alpha2Prompt
                 FurnitureKind.NOTE_STAND -> "${ui.readPrefix} $fName"
                 FurnitureKind.LAB_APPARATUS -> "${ui.inspectPrefix} $fName"
-                FurnitureKind.SAFE, FurnitureKind.RED_SAFE -> "${ui.openPrefix} $fName"
+                FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.LAB_SAFE -> "${ui.openPrefix} $fName"
+                FurnitureKind.RECORD_PLAYER -> fName
+                FurnitureKind.LANTERN_TABLE -> fName
+                FurnitureKind.GENIE_NPC -> fName
+                FurnitureKind.CLUE_PAINTING -> if (f.isOpen) "${ui.closePrefix} $fName" else "${ui.inspectPrefix} $fName"
                 else -> if (f.isOpen) "${ui.closePrefix} $fName" else "${ui.openPrefix} $fName"
             }
-            val reqHint = if (!f.isOpen && f.requiredItem != null) needHintIfMissing(f.requiredItem) else ""
+            val reqHint = when {
+                f.kind == FurnitureKind.RECORD_PLAYER && !puzzle.recordPlayerSolved -> {
+                    val nextDisc = when (puzzle.discsPlacedCount + 1) {
+                        1 -> ItemId.MUSIC_DISC_1
+                        2 -> ItemId.MUSIC_DISC_2
+                        3 -> ItemId.MUSIC_DISC_3
+                        else -> ItemId.MUSIC_DISC_4
+                    }
+                    needHintIfMissing(nextDisc)
+                }
+                f.kind == FurnitureKind.LANTERN_TABLE && !puzzle.lanternPlaced -> needHintIfMissing(ItemId.ANCIENT_LANTERN)
+                !f.isOpen && f.requiredItem != null -> needHintIfMissing(f.requiredItem)
+                else -> ""
+            }
+            val targetKind = when (f.kind) {
+                FurnitureKind.RECORD_PLAYER -> InteractionTargetKind.RECORD_PLAYER
+                FurnitureKind.LANTERN_TABLE -> InteractionTargetKind.LANTERN_TABLE
+                FurnitureKind.GENIE_NPC -> InteractionTargetKind.GENIE_NPC
+                else -> InteractionTargetKind.FURNITURE
+            }
+            val targetY = if (f.kind == FurnitureKind.CLUE_PAINTING || f.kind == FurnitureKind.GENIE_NPC) baseY + 1.48f else f.worldY
             consider(
-                InteractionTargetKind.FURNITURE, f.id, label,
-                f.worldX, f.worldY, f.worldZ, 2.65f, 0.80f,
+                targetKind, f.id, label,
+                f.worldX, targetY, f.worldZ, 2.75f, 0.78f,
                 requiredItemHint = reqHint
             )
         }

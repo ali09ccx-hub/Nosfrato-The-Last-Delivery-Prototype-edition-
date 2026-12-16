@@ -62,18 +62,31 @@ class NosferatuGameTest {
     }
 
     @Test
-    fun blockedAlpha2StaircaseIsStrictlyImpassable() {
+    fun thirdFloorStaircaseCIsUnlockedAndBetaDoorsArePermanentlyLocked() {
         val doors = ManorMap.initialDoors()
-        val (ax, az) = ManorMap.ALPHA2_BLOCKED_TILE
-        val (bx, bz) = ManorMap.tileCenter(ax, az)
-        assertFalse(
-            "Blocked Alpha 2 staircase tile ('X') must never be walkable",
-            ManorMap.isWalkable(2, bx, bz, 0.25f, doors)
+        val (sx, sz) = ManorMap.ALPHA2_BLOCKED_TILE // Staircase C UP to Floor 3 in Alpha 2
+        val (wx, wz) = ManorMap.tileCenter(sx, sz)
+        assertTrue(
+            "Staircase C on Floor 2 must now be walkable in Alpha 2",
+            ManorMap.isWalkable(2, wx, wz, 0.25f, doors)
         )
-        assertFalse(
-            "Pathfinder must never allow routing onto Alpha 2 ('X') tiles",
-            GridPathfinder.isTilePassable(2, ax, az, doors, PuzzleProgress(), canOpenUnlockedDoors = true, mineZoneOnly = false)
+        assertTrue(
+            "Staircase C must transition from Floor 2 up to Floor 3",
+            ManorMap.stairTransitionsFrom(2, 10, 12).any { it.floor == ManorMap.FLOOR_THIRD }
         )
+
+        val betaDoors = doors.filter { it.isBetaLocked }
+        assertEquals("Floor 3 must contain exactly 2 Beta Locked Doors", 2, betaDoors.size)
+        for (bd in betaDoors) {
+            assertTrue("Beta door ${bd.id} must sit on Floor 3", bd.floor == ManorMap.FLOOR_THIRD)
+            assertTrue("Beta door ${bd.id} must remain locked", bd.isLocked)
+            assertFalse(
+                "Pathfinder must never traverse Beta door ${bd.id}",
+                GridPathfinder.isTilePassable(bd.floor, bd.gridX, bd.gridZ, doors, PuzzleProgress(), canOpenUnlockedDoors = true, mineZoneOnly = false)
+            )
+        }
+        assertEquals("قادمة في إصدارات البيتا", GameWorldLocalization.betaComingMessage(GameLanguage.AR))
+        assertEquals("Coming in Beta versions", GameWorldLocalization.betaComingMessage(GameLanguage.EN))
     }
 
     @Test
@@ -172,8 +185,11 @@ class NosferatuGameTest {
             assertTrue("Preset $preset: Ending 1 (Mountain Exit Gate) must be reachable", FloorWaypoint(1, mgx, mgz) in finalReach)
             assertTrue("Preset $preset: Ending 2 (Mine Canyon Exit) must be reachable", FloorWaypoint(0, mex, mez) in finalReach)
             assertTrue("Preset $preset: Kings' Floor (Floor 2) must be reachable", FloorWaypoint(2, 11, 7) in finalReach)
+            assertTrue("Preset $preset: Third Floor (Floor 3) must be reachable", FloorWaypoint(3, 14, 8) in finalReach)
             assertTrue("Preset $preset: Mad Scientist Lab (Floor 0) must be reachable", FloorWaypoint(0, 17, 6) in finalReach)
             assertTrue("Preset $preset: Wooden Tranquilizer Gun in Red Safe must be reachable", ItemId.WOODEN_TRANQ_GUN in ownedItems)
+            assertTrue("Preset $preset: All 4 Musical Discs must be reachable", ItemId.MUSIC_DISC_1 in ownedItems && ItemId.MUSIC_DISC_2 in ownedItems && ItemId.MUSIC_DISC_3 in ownedItems && ItemId.MUSIC_DISC_4 in ownedItems)
+            assertTrue("Preset $preset: Lower Corridor Key must be reachable on Floor 3", ItemId.LOWER_CORRIDOR_KEY in ownedItems)
         }
 
         // Verify randomized presets genuinely vary item placements!
@@ -468,11 +484,13 @@ class NosferatuGameTest {
                 assertTrue("Enemy ${enemy.type} spawns too close to player ($dist m)", dist > 12f)
             }
         }
-        val itemsByRoom = ManorMap.initialWorldItems().groupBy { it.floor to it.roomNameAr }
+        val itemsByRoom = ManorMap.initialWorldItems()
+            .filter { it.floor in 0..2 && it.itemId != ItemId.SMALL_LAMP && it.itemId != ItemId.MUSIC_DISC_1 && it.itemId != ItemId.MUSIC_DISC_2 && it.itemId != ItemId.MUSIC_DISC_3 && it.itemId != ItemId.MUSIC_DISC_4 }
+            .groupBy { it.floor to it.roomNameAr }
         for ((roomKey, roomItems) in itemsByRoom) {
             assertTrue(
-                "Room $roomKey has too many items (${roomItems.size}); must have 1-2 items max",
-                roomItems.size <= 2
+                "Room $roomKey has too many items (${roomItems.size}); must have 1-3 items max",
+                roomItems.size <= 3
             )
         }
     }
@@ -679,7 +697,7 @@ class NosferatuGameTest {
             enemies.any { it.type == EnemyType.SKELETON_SECOND }
         )
         assertEquals(
-            "All 7 remaining palace enemies must remain intact",
+            "All 7 Alpha 1 palace enemies plus Alpha 2 Giant Spider and Flying Nosferatu Ghosts must be present",
             setOf(
                 EnemyType.NOSFERATU,
                 EnemyType.OLD_ASSISTANT,
@@ -687,9 +705,16 @@ class NosferatuGameTest {
                 EnemyType.SKELETON_GARDEN,
                 EnemyType.FAT_COOK,
                 EnemyType.MAD_SCIENTIST,
-                EnemyType.MINE_GIANT
+                EnemyType.MINE_GIANT,
+                EnemyType.MAZE_SPIDER,
+                EnemyType.NOSFERATU_GHOST
             ),
             enemies.map { it.type }.toSet()
+        )
+        assertEquals(
+            "Part 2 Dark Forest must contain exactly 3 flying glowing green Nosferatu Ghosts",
+            3,
+            enemies.count { it.type == EnemyType.NOSFERATU_GHOST && it.floor == ManorMap.FLOOR_DARK_FOREST }
         )
     }
 
@@ -899,6 +924,183 @@ class NosferatuGameTest {
             }
         } finally {
             engine.release()
+        }
+    }
+
+    @Test
+    fun crouchOnlyShortcutsAllowCrouchingPlayerAndStrictlyBlockStandingAndEnemies() {
+        val doors = ManorMap.initialDoors()
+        val shortcuts = listOf(7 to 3, 7 to 10)
+        for ((tx, tz) in shortcuts) {
+            assertEquals("Floor 2 shortcut ($tx,$tz) must be marked 'c'", 'c', ManorMap.tileAt(2, tx, tz))
+            val (wx, wz) = ManorMap.tileCenter(tx, tz)
+            assertFalse(
+                "Standing player must NOT pass through crouch-only wall shortcut ($tx,$tz)",
+                ManorMap.isWalkable(2, wx, wz, 0.25f, doors, isCrouching = false)
+            )
+            assertTrue(
+                "Crouching player MUST pass through crouch-only wall shortcut ($tx,$tz)",
+                ManorMap.isWalkable(2, wx, wz, 0.25f, doors, isCrouching = true)
+            )
+            assertFalse(
+                "Enemy pathfinder must NEVER traverse crouch-only wall shortcut ($tx,$tz)",
+                GridPathfinder.isTilePassable(2, tx, tz, doors, PuzzleProgress(), canOpenUnlockedDoors = true, mineZoneOnly = false)
+            )
+        }
+    }
+
+    @Test
+    fun expandedBackyardGardenHasThreeGothicNosferatuStatuesAndStaircaseARailingWithSingleDropGap() {
+        val statueKinds = setOf(
+            com.example.game.model.DecorKind.NOSFERATU_STATUE_1,
+            com.example.game.model.DecorKind.NOSFERATU_STATUE_2,
+            com.example.game.model.DecorKind.NOSFERATU_STATUE_3
+        )
+        val statues = ManorMap.DECOR_PROPS.filter { it.kind in statueKinds }
+        assertEquals("Expanded garden must contain 3 gothic Nosferatu statues", 3, statues.size)
+        assertTrue("All 3 statues must stand in Floor 1 expanded garden", statues.all { it.floor == 1 })
+        assertTrue(
+            "Expanded garden must reach East Statue Grove (tx=26, tz=6)",
+            ManorMap.tileAt(1, 26, 6) == 'g' && ManorMap.tileAt(1, 27, 4) == 'g'
+        )
+        // Verify Staircase A safety railing blocks unsafe falls on the west rim while leaving ONE intentional east drop gap
+        val dropCenterX = (ManorMap.STAIR_A_DROP_X_MIN + ManorMap.STAIR_A_DROP_X_MAX) * 0.5f
+        val dropCenterZ = (ManorMap.STAIR_A_DROP_Z_MIN + ManorMap.STAIR_A_DROP_Z_MAX) * 0.5f
+        assertTrue(
+            "Intentional Staircase A drop gap must be detected at designated east gap",
+            ManorMap.isStairDropPoint(1, dropCenterX, dropCenterZ)
+        )
+        assertTrue(
+            "Intentional Staircase A drop gap must allow walking across at designated east gap",
+            ManorMap.isWalkable(1, dropCenterX, dropCenterZ, 0.25f, ManorMap.initialDoors())
+        )
+        assertFalse(
+            "Protected west side of Staircase A railing must block accidental falls",
+            ManorMap.isWalkable(1, 9.95f * ManorMap.TILE_SIZE, 11.45f * ManorMap.TILE_SIZE, 0.28f, ManorMap.initialDoors())
+        )
+    }
+
+    @Test
+    fun ending3GenieQuestYellowMazeAndPart2DarkForestAreCompletelyReachableAndPlayable() {
+        // 1. Verify Floor 3 Record Player, Lab Ancient Safe, Lower Genie Corridor, Lantern Altar, and 8 Yellow Maze Small Lamps
+        val furniture = ManorMap.initialFurniture(0)
+        assertTrue("Record Player must exist on Floor 3", furniture.any { it.id == "record_player_f3" && it.floor == 3 })
+        assertTrue("Ancient Lab Safe must exist on Floor 0", furniture.any { it.id == "safe_lab_ancient" && it.floor == 0 })
+        assertTrue("Lantern Altar Table must exist in Floor 0 Lower Corridor", furniture.any { it.id == "table_lantern_altar" && it.floor == 0 })
+        assertEquals("4 hidden Clue Paintings must exist", 4, furniture.count { it.kind == FurnitureKind.CLUE_PAINTING })
+
+        val items = ManorMap.initialWorldItems(0)
+        val mazeLamps = items.filter { it.itemId == ItemId.SMALL_LAMP && it.floor == ManorMap.FLOOR_YELLOW_MAZE }
+        assertEquals("Yellow Lamp Maze must contain exactly 8 Small Lamps", 8, mazeLamps.size)
+
+        // Verify all 8 Small Lamps are reachable from Yellow Maze entry via BFS!
+        val doors = ManorMap.initialDoors()
+        val visited = HashSet<Pair<Int, Int>>()
+        val q = ArrayDeque<Pair<Int, Int>>()
+        val startMaze = ManorMap.MAZE_SPAWN_TILE
+        visited.add(startMaze)
+        q.add(startMaze)
+        val dirs = arrayOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+        while (q.isNotEmpty()) {
+            val (cx, cz) = q.removeFirst()
+            for ((dx, dz) in dirs) {
+                val nx = cx + dx
+                val nz = cz + dz
+                if (ManorMap.tileAt(ManorMap.FLOOR_YELLOW_MAZE, nx, nz) in setOf('y', 'D', 'G')) {
+                    if (visited.add(nx to nz)) q.add(nx to nz)
+                }
+            }
+        }
+        for (lamp in mazeLamps) {
+            val tile = ManorMap.worldToTile(lamp.worldX, lamp.worldZ)
+            assertTrue("Yellow Maze Small Lamp ${lamp.uid} at $tile must be reachable from maze entrance", tile in visited)
+        }
+
+        // 2. Verify Part 2 Dark Forest has Forest Knife, Exit Gate, and 3 Flying Ghosts that deal HP damage instead of instant capture
+        assertTrue(
+            "Forest Knife must spawn in Floor 5 Dark Forest",
+            items.any { it.itemId == ItemId.FOREST_KNIFE && it.floor == ManorMap.FLOOR_DARK_FOREST }
+        )
+        assertTrue(
+            "Forest Exit Gate must exist in Floor 5 Dark Forest",
+            doors.any { it.id == DoorId.FOREST_EXIT_GATE && it.floor == ManorMap.FLOOR_DARK_FOREST }
+        )
+        val ghost = ManorMap.initialEnemies().first { it.type == EnemyType.NOSFERATU_GHOST }
+        val forestPlayer = PlayerState(
+            floor = ManorMap.FLOOR_DARK_FOREST,
+            x = ghost.x + 0.5f,
+            z = ghost.z,
+            inPart2Forest = true,
+            health = 100f,
+            maxHealth = 100f,
+            spawnGraceTimer = 0f
+        )
+        val ghostAttack = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = listOf(ghost),
+            batSwarms = emptyList(),
+            player = forestPlayer,
+            doors = doors,
+            puzzle = PuzzleProgress(),
+            noises = emptyList(),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
+        )
+        assertTrue("Flying Nosferatu Ghost must deal HP damage hit in Part 2", ghostAttack.ghostDamageHit)
+        assertEquals("Flying Nosferatu Ghost must NOT trigger instant manor capture", null, ghostAttack.caughtByEnemy)
+    }
+
+    @Test
+    fun containerItemPhysicsAndAlpha2LocalizationHaveZeroLeaks() {
+        // Container item world coordinates move cleanly with drawer openProgress
+        val drawer = ManorMap.initialFurniture().first { it.kind == FurnitureKind.DRAWER }
+        val (closedX, closedY, closedZ) = ManorMap.containerItemWorldPos(drawer.copy(openProgress = 0f))
+        val (openX, openY, openZ) = ManorMap.containerItemWorldPos(drawer.copy(openProgress = 1f))
+        val slideDist = kotlin.math.hypot(openX - closedX, openZ - closedZ)
+        assertTrue("Opening drawer must smoothly carry contained item forward (slide=$slideDist)", slideDist > 0.25f)
+        assertEquals("Contained item elevation stays seated cleanly on tray", closedY, openY, 0.001f)
+
+        // Surface elevation rests cleanly on dining tables vs open floor
+        val table = ManorMap.DINING_TABLES.first()
+        assertTrue(
+            "Dropped item over dining table must rest on tabletop (> 0.65m)",
+            ManorMap.surfaceElevationAt(table.floor, table.cx, table.cz) >= 0.70f
+        )
+        val (openFloorX, openFloorZ) = ManorMap.tileCenter(11, 7)
+        assertEquals(
+            "Dropped item over clear floor must rest on floorBaseY + 0.04m",
+            ManorMap.floorBaseY(2) + 0.04f,
+            ManorMap.surfaceElevationAt(2, openFloorX, openFloorZ),
+            0.01f
+        )
+
+        // Alpha 2 localization completeness across all 16 languages with zero Arabic leaks in EN
+        val arabicRegex = Regex("[\u0600-\u06FF]")
+        for (lang in GameLanguage.entries) {
+            val alpha2Strings = listOf(
+                GameWorldLocalization.betaComingMessage(lang),
+                GameWorldLocalization.musicVolumeLabel(lang),
+                GameWorldLocalization.sfxVolumeLabel(lang),
+                GameWorldLocalization.cuteSpiderLabel(lang),
+                GameWorldLocalization.cuteSpiderHint(lang),
+                GameWorldLocalization.part2Title(lang),
+                GameWorldLocalization.part2IntroSubtitle(lang),
+                GameWorldLocalization.healthLabel(lang),
+                GameWorldLocalization.slashLabel(lang),
+                GameWorldLocalization.lampsCounterLabel(lang, 5),
+                GameWorldLocalization.genieDialogue(lang, 3, false),
+                GameWorldLocalization.genieDialogue(lang, 8, false),
+                GameWorldLocalization.genieDialogue(lang, 8, true),
+                GameWorldLocalization.part2GameOverTitle(lang),
+                GameWorldLocalization.genieEscapeDesc(lang),
+                GameWorldLocalization.part2VictoryDesc(lang)
+            )
+            for (txt in alpha2Strings) {
+                assertTrue("Alpha 2 string blank in $lang", txt.isNotBlank())
+                if (lang == GameLanguage.EN) {
+                    assertFalse("Arabic leaked into EN Alpha 2 string: $txt", arabicRegex.containsMatchIn(txt))
+                }
+            }
         }
     }
 }

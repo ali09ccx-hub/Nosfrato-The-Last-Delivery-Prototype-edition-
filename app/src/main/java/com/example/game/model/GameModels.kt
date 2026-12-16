@@ -13,7 +13,9 @@ enum class GameScreenMode {
     PAUSED,
     INVENTORY,
     GAME_OVER,
-    ESCAPED
+    ESCAPED,
+    PART2_INTRO,
+    PART2_GAME_OVER
 }
 
 enum class GameLanguage(
@@ -43,7 +45,10 @@ enum class GameLanguage(
 enum class FloorLevel(val index: Int, val titleAr: String, val baseY: Float) {
     BASEMENT(0, "الطابق السفلي", 0.0f),
     MAIN_FLOOR(1, "الطابق الرئيسي", 4.0f),
-    KINGS_FLOOR(2, "الطابق الثاني — طابق الملوك", 8.0f);
+    KINGS_FLOOR(2, "الطابق الثاني — طابق الملوك", 8.0f),
+    THIRD_FLOOR(3, "الطابق الثالث — قاعة الأسطوانات", 12.0f),
+    YELLOW_MAZE(4, "متاهة المصابيح الصفراء", 16.0f),
+    DARK_FOREST(5, "الجزء الثاني — الغابة المظلمة", 20.0f);
 
     companion object {
         fun fromIndex(i: Int): FloorLevel = entries.firstOrNull { it.index == i } ?: BASEMENT
@@ -63,9 +68,12 @@ enum class GraphicsQuality(
 data class GameSettings(
     val lookSensitivity: Float = 1.0f,
     val masterVolume: Float = 0.85f,
+    val musicVolume: Float = 0.80f,
+    val sfxVolume: Float = 0.92f,
     val brightness: Float = 0.45f,
     val isMuted: Boolean = false,
     val musicEnabled: Boolean = true,
+    val cuteSpiderMode: Boolean = false,
     val graphicsQuality: GraphicsQuality = GraphicsQuality.STANDARD,
     val shaderQuality: Int = 1, // 0 = Low, 1 = Medium, 2 = High
     val targetFps: Int = 60,    // 30, 45, 60
@@ -88,7 +96,17 @@ enum class DecorKind {
     FLOOR_CANDELABRA,
     STUDY_DESK,
     BATHTUB,
-    GOTHIC_PILLAR
+    GOTHIC_PILLAR,
+    NOSFERATU_STATUE_1,
+    NOSFERATU_STATUE_2,
+    NOSFERATU_STATUE_3,
+    GARDEN_TREE,
+    GARDEN_BUSH,
+    FOREST_TREE,
+    STAIR_RAILING,
+    STAIR_DROP_MARKER,
+    WALL_CLUE_SIGN,
+    CROUCH_TUNNEL_ARCH
 }
 
 data class DecorProp(
@@ -196,7 +214,21 @@ enum class ItemId(
     // Floor 2 (Third Floor) Defense Room — Red Safe & Wooden Tranquilizer Weapon
     DEFENSE_KEY("مفتاح الدفاع", "يفتح الخزنة الحمراء داخل غرفة الدفاع الصغيرة في الطابق الثالث."),
     WOODEN_TRANQ_GUN("مسدس التخدير الخشبي", "يتسع لطقتين من إبر الخشب المخدرة لإسقاط الأعداء من مسافة قريبة أو متوسطة."),
-    WOODEN_DART("إبرة تخدير خشبية", "ذخيرة لمسدس التخدير الخشبي — تُضاف تلقائياً لاحتياطي الطلقات.");
+    WOODEN_DART("إبرة تخدير خشبية", "ذخيرة لمسدس التخدير الخشبي — تُضاف تلقائياً لاحتياطي الطلقات."),
+
+    // Alpha 2 — Ending 3: Genie of the Lantern Quest (4 Discs, Lab Safe, Lantern, Lower Corridor, Lamps, Genie Key)
+    MUSIC_DISC_1("الأسطوانة الحمراء #1", "أسطوانة موسيقية حمراء مخفية خلف لوحة — تُشغّل في جهاز الطابق الثالث."),
+    MUSIC_DISC_2("الأسطوانة الزرقاء #2", "أسطوانة موسيقية زرقاء مخفية خلف لوحة — تُشغّل في جهاز الطابق الثالث."),
+    MUSIC_DISC_3("الأسطوانة الخضراء #3", "أسطوانة موسيقية خضراء مخفية خلف لوحة — تُشغّل في جهاز الطابق الثالث."),
+    MUSIC_DISC_4("الأسطوانة الذهبية #4", "أسطوانة موسيقية ذهبية مخفية خلف لوحة — تُشغّل في جهاز الطابق الثالث."),
+    LAB_SAFE_KEY("مفتاح خزنة المعمل", "مكافأة جهاز الأغاني — يفتح خزنة معمل العالم المجنون للحصول على الفانوس."),
+    ANCIENT_LANTERN("الفانوس القديم", "فانوس غامض يُوضع على الطاولة في الممر السفلي لاستدعاء مارد الفانوس."),
+    LOWER_CORRIDOR_KEY("مفتاح الممر السفلي", "يفتح الباب المقفل للممر السفلي الجديد في الطابق السفلي."),
+    SMALL_LAMP("مصباح صغير", "أحد المصابيح الثمانية المطلوبة لمارد الفانوس داخل المتاهة الصفراء."),
+    GENIE_ESCAPE_KEY("مفتاح هروب المارد", "هدية مارد الفانوس بعد جمع المصابيح الثمانية — يفتح باب الهروب الثالث."),
+
+    // Alpha 2 — Part 2: The Dark Forest Weapon
+    FOREST_KNIFE("السكين", "سكين حادة على أرض الغابة للدفاع عن نفسك ضد أشباح نوسفراتو الطائرة.");
 
     val shortLabelAr: String
         get() = when (this) {
@@ -218,6 +250,16 @@ enum class ItemId(
             DEFENSE_KEY -> "الدفاع"
             WOODEN_TRANQ_GUN -> "المسدس"
             WOODEN_DART -> "إبرة"
+            MUSIC_DISC_1 -> "قرص #1"
+            MUSIC_DISC_2 -> "قرص #2"
+            MUSIC_DISC_3 -> "قرص #3"
+            MUSIC_DISC_4 -> "قرص #4"
+            LAB_SAFE_KEY -> "المعمل"
+            ANCIENT_LANTERN -> "الفانوس"
+            LOWER_CORRIDOR_KEY -> "الممر"
+            SMALL_LAMP -> "مصباح"
+            GENIE_ESCAPE_KEY -> "المارد"
+            FOREST_KNIFE -> "السكين"
         }
 }
 
@@ -250,7 +292,15 @@ enum class DoorId {
     DINING_WEST_DOOR,
     DINING_CENTER_DOOR,
     DINING_EAST_DOOR,
-    DEFENSE_ROOM_DOOR
+    DEFENSE_ROOM_DOOR,
+
+    // Alpha 2 — New Doors (Basement Lower Corridor, Genie Maze Portal, Ending 3, Beta Sealed Doors, Part 2 Forest Exit)
+    LOWER_CORRIDOR_DOOR,
+    GENIE_MAZE_PORTAL_DOOR,
+    GENIE_ESCAPE_DOOR,
+    BETA_DOOR_1,
+    BETA_DOOR_2,
+    FOREST_EXIT_GATE
 }
 
 data class DoorState(
@@ -266,7 +316,11 @@ data class DoorState(
     val openProgress: Float = 0f,
     val isIronBars: Boolean = false,
     val isMetalBarred: Boolean = false,
-    val isMountainGate: Boolean = false
+    val isMountainGate: Boolean = false,
+    val isBetaLocked: Boolean = false,
+    val isMazePortal: Boolean = false,
+    val isGenieEscapeDoor: Boolean = false,
+    val isForestExitGate: Boolean = false
 )
 
 enum class FurnitureKind {
@@ -278,7 +332,13 @@ enum class FurnitureKind {
     BOOKSHELF_SECRET,
     LAB_APPARATUS,
     NOTE_STAND,
-    ALPHA2_SIGN
+    ALPHA2_SIGN,
+    RECORD_PLAYER,
+    CLUE_PAINTING,
+    LAB_SAFE,
+    LANTERN_TABLE,
+    GENIE_NPC,
+    BETA_DOOR_SIGN
 }
 
 data class InteractiveFurniture(
@@ -380,8 +440,25 @@ data class PuzzleProgress(
     val minecartMoved: Boolean = false,
     val blastChargePlaced: Boolean = false,
     val mineWallBreached: Boolean = false,
-    val defenseSafeOpened: Boolean = false
+    val defenseSafeOpened: Boolean = false,
+
+    // Ending 3 (Alpha 2): Genie of the Lantern Escape Route
+    val disc1Placed: Boolean = false,
+    val disc2Placed: Boolean = false,
+    val disc3Placed: Boolean = false,
+    val disc4Placed: Boolean = false,
+    val recordPlayerSolved: Boolean = false,
+    val labSafeOpened: Boolean = false,
+    val lowerCorridorUnlocked: Boolean = false,
+    val lanternPlaced: Boolean = false,
+    val genieSummoned: Boolean = false,
+    val lampsCollected: Int = 0,
+    val genieRewardClaimed: Boolean = false,
+    val genieDoorUnlocked: Boolean = false
 ) {
+    val discsPlacedCount: Int
+        get() = listOf(disc1Placed, disc2Placed, disc3Placed, disc4Placed).count { it }
+
     val mountainStepsDone: Int
         get() = listOf(
             gardenServiceCleared,
@@ -400,6 +477,16 @@ data class PuzzleProgress(
             blastChargePlaced,
             mineWallBreached
         ).count { it }
+
+    val genieStepsDone: Int
+        get() = listOf(
+            recordPlayerSolved,
+            labSafeOpened,
+            lowerCorridorUnlocked,
+            genieSummoned,
+            lampsCollected >= 8,
+            genieDoorUnlocked
+        ).count { it }
 }
 
 enum class EnemyType(val nameAr: String) {
@@ -410,7 +497,9 @@ enum class EnemyType(val nameAr: String) {
     SKELETON_GARDEN("الهيكل العظمي (الحديقة الخلفية)"),
     FAT_COOK("الطباخ السمين"),
     MAD_SCIENTIST("العالم المجنون العجوز"),
-    MINE_GIANT("مارد المنجم")
+    MINE_GIANT("مارد المنجم"),
+    MAZE_SPIDER("العنكبوت الضخم"),
+    NOSFERATU_GHOST("شبح نوسفراتو")
 }
 
 enum class EnemyAiState {
@@ -477,7 +566,12 @@ data class EnemyEntity(
     val dodgeFlashTimer: Float = 0f,
     val inspectionVariant: Int = 0,
     val inspectionTimer: Float = 0f,
-    val workActivityTimer: Float = 0f
+    val workActivityTimer: Float = 0f,
+    val isFlying: Boolean = false,
+    val hoverY: Float = 0f,
+    val witnessedHidingSpotId: String? = null,
+    val checkWardrobeTimer: Float = 0f,
+    val ghostBanishTimer: Float = 0f
 )
 
 data class BatSwarm(
@@ -512,7 +606,12 @@ enum class InteractionTargetKind {
     MOUNTAIN_MECHANISM,
     MOUNTAIN_ROAD_LOCK,
     MINECART,
-    MINE_STONE_WALL
+    MINE_STONE_WALL,
+    RECORD_PLAYER,
+    LANTERN_TABLE,
+    GENIE_NPC,
+    BETA_DOOR,
+    FOREST_EXIT
 }
 
 data class InteractionPrompt(
@@ -576,7 +675,23 @@ data class PlayerState(
     val reserveWoodenDarts: Int = 0,
     val gunRecoilTimer: Float = 0f,
     val gunReloadTimer: Float = 0f,
-    val currentRoomAr: String = "الزنزانة الأولى"
+    val currentRoomAr: String = "الزنزانة الأولى",
+    val inPart2Forest: Boolean = false,
+    val isInYellowMaze: Boolean = false,
+    val health: Float = 100f,
+    val maxHealth: Float = 100f,
+    val hasKnife: Boolean = false,
+    val knifeSwingTimer: Float = 0f,
+    val hurtFlashTimer: Float = 0f,
+    val isFallingDrop: Boolean = false,
+    val dropVelocityY: Float = 0f
+)
+
+data class Part2IntroState(
+    val escapeTitle: String = "",
+    val timer: Float = 0f,
+    val duration: Float = 4.6f,
+    val subtitle: String = ""
 )
 
 enum class DeathCutsceneKind {

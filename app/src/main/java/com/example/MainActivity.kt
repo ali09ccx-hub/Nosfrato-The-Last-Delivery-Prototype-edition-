@@ -33,6 +33,8 @@ import com.example.game.ui.LanguagePickerModal
 import com.example.game.ui.LoadingScreenOverlay
 import com.example.game.ui.LobbySetupOverlay
 import com.example.game.ui.NoteReaderModal
+import com.example.game.ui.Part2GameOverOverlay
+import com.example.game.ui.Part2IntroOverlay
 import com.example.game.ui.PauseMenuOverlay
 import com.example.game.ui.SettingsModal
 import com.example.game.ui.TitleMenuOverlay
@@ -59,7 +61,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        gameViewModel.stopDiscAudio()
         gameViewModel.saveCurrentProgress()
+    }
+
+    override fun onDestroy() {
+        gameViewModel.stopDiscAudio()
+        super.onDestroy()
     }
 
     private fun enterImmersiveMode() {
@@ -180,7 +188,8 @@ private fun NosferatoAlpha1Root(
                     onSelectSlot = { viewModel.selectHotbarSlot(it) },
                     onQuickShove = { viewModel.triggerQuickShove() },
                     onOpenInventory = { viewModel.toggleInventoryModal() },
-                    onPause = { viewModel.pauseGame() }
+                    onPause = { viewModel.pauseGame() },
+                    onSlashKnife = { viewModel.slashForestKnife() }
                 )
             }
             GameScreenMode.PAUSED -> {
@@ -225,6 +234,25 @@ private fun NosferatoAlpha1Root(
                     day = hudState.currentDay,
                     caughtByName = hudState.caughtByNameAr,
                     onContinue = { viewModel.continueFromDayTransition() }
+                )
+            }
+            GameScreenMode.PART2_INTRO -> {
+                val p2 = hudState.part2Intro
+                val p2Fade = if (p2 != null && p2.duration > 0.6f) {
+                    ((p2.timer - (p2.duration - 0.6f)) / 0.6f).coerceIn(0f, 1f)
+                } else 0f
+                Part2IntroOverlay(
+                    lang = lang,
+                    subtitle = p2?.subtitle ?: "",
+                    fadeBlack = p2Fade,
+                    onSkip = { viewModel.skipPart2Intro() }
+                )
+            }
+            GameScreenMode.PART2_GAME_OVER -> {
+                Part2GameOverOverlay(
+                    lang = lang,
+                    onRetryForest = { viewModel.retryPart2Forest() },
+                    onTitle = { viewModel.returnToTitle() }
                 )
             }
             GameScreenMode.INVENTORY -> {}

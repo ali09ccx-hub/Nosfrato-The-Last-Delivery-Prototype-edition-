@@ -30,7 +30,10 @@ data class SavedGameData(
     val reserveWoodenDarts: Int = 0,
     val elapsedTimeSec: Float = 0f,
     val completedEndings: Set<String> = emptySet(),
-    val itemPresetIndex: Int = 0
+    val itemPresetIndex: Int = 0,
+    val inPart2Forest: Boolean = false,
+    val health: Float = 100f,
+    val hasKnife: Boolean = false
 )
 
 class GameSaveStore(context: Context) {
@@ -81,9 +84,12 @@ class GameSaveStore(context: Context) {
         settingsPrefs.edit()
             .putFloat("look_sensitivity", settings.lookSensitivity)
             .putFloat("master_volume", settings.masterVolume)
+            .putFloat("music_volume", settings.musicVolume)
+            .putFloat("sfx_volume", settings.sfxVolume)
             .putFloat("brightness", settings.brightness)
             .putBoolean("is_muted", settings.isMuted)
             .putBoolean("music_enabled", settings.musicEnabled)
+            .putBoolean("cute_spider_mode", settings.cuteSpiderMode)
             .putString("graphics_quality", settings.graphicsQuality.name)
             .putInt("shader_quality", settings.shaderQuality.coerceIn(0, 2))
             .putInt("target_fps", settings.targetFps)
@@ -103,9 +109,12 @@ class GameSaveStore(context: Context) {
         return GameSettings(
             lookSensitivity = settingsPrefs.getFloat("look_sensitivity", 1.0f).coerceIn(0.45f, 2.0f),
             masterVolume = settingsPrefs.getFloat("master_volume", 0.85f).coerceIn(0f, 1f),
+            musicVolume = settingsPrefs.getFloat("music_volume", 0.80f).coerceIn(0f, 1f),
+            sfxVolume = settingsPrefs.getFloat("sfx_volume", 0.92f).coerceIn(0f, 1f),
             brightness = settingsPrefs.getFloat("brightness", 0.45f).coerceIn(0.1f, 1.0f),
             isMuted = settingsPrefs.getBoolean("is_muted", false),
             musicEnabled = settingsPrefs.getBoolean("music_enabled", true),
+            cuteSpiderMode = settingsPrefs.getBoolean("cute_spider_mode", false),
             graphicsQuality = qual,
             shaderQuality = settingsPrefs.getInt("shader_quality", 2).coerceIn(0, 2),
             targetFps = fps,
@@ -140,6 +149,18 @@ class GameSaveStore(context: Context) {
             .putBoolean("p_charge", data.puzzle.blastChargePlaced)
             .putBoolean("p_breached", data.puzzle.mineWallBreached)
             .putBoolean("p_defense_safe", data.puzzle.defenseSafeOpened)
+            .putBoolean("p_disc_1", data.puzzle.disc1Placed)
+            .putBoolean("p_disc_2", data.puzzle.disc2Placed)
+            .putBoolean("p_disc_3", data.puzzle.disc3Placed)
+            .putBoolean("p_disc_4", data.puzzle.disc4Placed)
+            .putBoolean("p_record_solved", data.puzzle.recordPlayerSolved)
+            .putBoolean("p_lab_safe", data.puzzle.labSafeOpened)
+            .putBoolean("p_lower_corridor", data.puzzle.lowerCorridorUnlocked)
+            .putBoolean("p_lantern_placed", data.puzzle.lanternPlaced)
+            .putBoolean("p_genie_summoned", data.puzzle.genieSummoned)
+            .putInt("p_lamps_collected", data.puzzle.lampsCollected)
+            .putBoolean("p_genie_reward", data.puzzle.genieRewardClaimed)
+            .putBoolean("p_genie_door", data.puzzle.genieDoorUnlocked)
             .putFloat("battery", data.batteryLevel)
             .putBoolean("has_flashlight", data.hasFlashlight)
             .putBoolean("flashlight_on", data.flashlightOn)
@@ -149,6 +170,9 @@ class GameSaveStore(context: Context) {
             .putInt("reserve_wooden_darts", data.reserveWoodenDarts.coerceAtLeast(0))
             .putFloat("elapsed_sec", data.elapsedTimeSec)
             .putInt("item_preset_index", data.itemPresetIndex)
+            .putBoolean("part2_forest", data.inPart2Forest)
+            .putFloat("player_health", data.health.coerceIn(0f, 100f))
+            .putBoolean("has_knife", data.hasKnife)
             .apply()
     }
 
@@ -192,7 +216,19 @@ class GameSaveStore(context: Context) {
                 minecartMoved = prefs.getBoolean("p_minecart", false),
                 blastChargePlaced = prefs.getBoolean("p_charge", false),
                 mineWallBreached = prefs.getBoolean("p_breached", false),
-                defenseSafeOpened = prefs.getBoolean("p_defense_safe", false)
+                defenseSafeOpened = prefs.getBoolean("p_defense_safe", false),
+                disc1Placed = prefs.getBoolean("p_disc_1", false),
+                disc2Placed = prefs.getBoolean("p_disc_2", false),
+                disc3Placed = prefs.getBoolean("p_disc_3", false),
+                disc4Placed = prefs.getBoolean("p_disc_4", false),
+                recordPlayerSolved = prefs.getBoolean("p_record_solved", false),
+                labSafeOpened = prefs.getBoolean("p_lab_safe", false),
+                lowerCorridorUnlocked = prefs.getBoolean("p_lower_corridor", false),
+                lanternPlaced = prefs.getBoolean("p_lantern_placed", false),
+                genieSummoned = prefs.getBoolean("p_genie_summoned", false),
+                lampsCollected = prefs.getInt("p_lamps_collected", 0).coerceIn(0, 8),
+                genieRewardClaimed = prefs.getBoolean("p_genie_reward", false),
+                genieDoorUnlocked = prefs.getBoolean("p_genie_door", false)
             ),
             batteryLevel = prefs.getFloat("battery", 100f),
             hasFlashlight = prefs.getBoolean("has_flashlight", false),
@@ -203,7 +239,10 @@ class GameSaveStore(context: Context) {
             reserveWoodenDarts = prefs.getInt("reserve_wooden_darts", 0).coerceAtLeast(0),
             elapsedTimeSec = prefs.getFloat("elapsed_sec", 0f),
             completedEndings = loadCompletedEndings(),
-            itemPresetIndex = prefs.getInt("item_preset_index", 0).coerceAtLeast(0)
+            itemPresetIndex = prefs.getInt("item_preset_index", 0).coerceAtLeast(0),
+            inPart2Forest = prefs.getBoolean("part2_forest", false),
+            health = prefs.getFloat("player_health", 100f).coerceIn(1f, 100f),
+            hasKnife = prefs.getBoolean("has_knife", false)
         )
     }
 

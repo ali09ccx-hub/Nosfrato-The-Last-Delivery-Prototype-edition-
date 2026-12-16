@@ -58,7 +58,24 @@ enum class ToastKey {
     NEED_DETONATOR,
     MINE_WALL_BREACHED,
     BAT_AMBUSH,
-    NOISE_TRAP_TRIGGERED
+    NOISE_TRAP_TRIGGERED,
+    BETA_DOOR_SEALED,
+    DISC_PLACED,
+    DISC_WRONG_ORDER,
+    RECORD_PLAYER_SOLVED,
+    PAINTING_MOVED,
+    LAB_SAFE_OPENED,
+    LANTERN_PLACED,
+    GENIE_SUMMONED,
+    LAMP_COLLECTED,
+    GENIE_KEY_GIVEN,
+    GENIE_DOOR_OPENED,
+    MAZE_ENTERED,
+    MAZE_RETURNED,
+    KNIFE_PICKED,
+    GHOST_BANISHED,
+    STAIR_DROP_LANDED,
+    WARDROBE_FOUND
 }
 
 /**
@@ -181,6 +198,9 @@ object GameWorldLocalization {
         FloorLevel.BASEMENT -> pick(lang, "الطابق السفلي", "Basement", "Sous-sol", "Bodrum Kat", "زیرزمین", "Sótano", "地下室", "Подвал", "지하실", "地下室", "Seminterrato", "तहखाना", "تہہ خانہ", "Keller", "Porão", "Ruang Bawah Tanah")
         FloorLevel.MAIN_FLOOR -> pick(lang, "الطابق الرئيسي", "Main Floor", "Rez-de-chaussée", "Ana Kat", "طبقه اصلی", "Planta Principal", "一楼大厅", "Главный этаж", "1층 메인홀", "1階メインフロア", "Piano Principale", "मुख्य मंजिल", "مرکزی منزل", "Erdgeschoss", "Andar Principal", "Lantai Utama")
         FloorLevel.KINGS_FLOOR -> pick(lang, "طابق الملوك", "Kings' Floor", "Étage des Rois", "Krallar Katı", "طبقه شاهان", "Piso de Reyes", "王者之层", "Этаж Королей", "왕의 층", "王の階", "Piano dei Re", "राजाओं की मंजिल", "شاہی منزل", "Königsetage", "Andar dos Reis", "Lantai Raja")
+        FloorLevel.THIRD_FLOOR -> pick(lang, "الطابق الثالث — صالة الأسطوانات", "Third Floor — Music Hall", "3e Étage — Salle Musique", "3. Kat — Müzik Salonu", "طبقه سوم — تالار موسیقی", "Tercer Piso — Sala Música", "三楼 — 唱片大厅", "3-й этаж — Зал пластинок", "3층 — 음반 홀", "3階 — レコード広間", "Terzo Piano — Sala Musica", "तीसरी मंजिल — संगीत कक्ष", "تیسری منزل — موسیقی ہال", "3. Stock — Musiksaal", "3º Andar — Salão Musical", "Lantai 3 — Aula Musik")
+        FloorLevel.YELLOW_MAZE -> pick(lang, "متاهة المصابيح الصفراء", "Yellow Lamp Maze", "Labyrinthe Jaune", "Sarı Lamba Labirenti", "هزارتوی زرد چراغ‌ها", "Laberinto Amarillo", "黄色明灯迷宫", "Жёлтый лабиринт", "노란 램프 미로", "黄色いランプ迷路", "Labirinto Giallo", "पीली लैम्प भूलभुलैया", "پیلی لیمپ بھول بھلیاں", "Gelbes Lampenlabyrinth", "Labirinto Amarelo", "Labirin Lampu Kuning")
+        FloorLevel.DARK_FOREST -> pick(lang, "الجزء الثاني — الغابة المظلمة", "Part 2 — The Dark Forest", "Partie 2 — La Forêt Sombre", "Bölüm 2 — Karanlık Orman", "بخش ۲ — جنگل تاریک", "Parte 2 — El Bosque Oscuro", "第二部 — 黑暗森林", "Часть 2 — Тёмный лес", "파트 2 — 어두운 숲", "パート2 — 暗黒の森", "Parte 2 — La Foresta Oscura", "भाग 2 — अंधेरा जंगल", "حصہ 2 — تاریک جنگل", "Teil 2 — Der Dunkle Wald", "Parte 2 — A Floresta Sombria", "Bagian 2 — Hutan Gelap")
     }
 
     fun graphicsName(lang: GameLanguage, q: GraphicsQuality): String = when (q) {
@@ -198,6 +218,8 @@ object GameWorldLocalization {
         EnemyType.FAT_COOK -> pick(lang, "الطباخ السمين", "Fat Cook", "Gros Cuisinier", "Şişman Aşçı", "آشپز چاق", "Cocinero Gordo", "胖厨师", "Толстый повар", "뚱뚱한 요리사", "太った料理人", "Cuoco Grasso", "मोटा रसोइया", "موٹا باورچی", "Dicker Koch", "Cozinheiro Gordo", "Koki Gemuk")
         EnemyType.MAD_SCIENTIST -> pick(lang, "العالم المجنون", "Mad Scientist", "Savant Fou", "Çılgın Bilim İnsanı", "دانشمند دیوانه", "Científico Loco", "疯狂科学家", "Безумный учёный", "미친 과학자", "狂気の科学者", "Scienziato Pazzo", "पागल वैज्ञानिक", "پاگل سائنسدان", "Verrückter Forscher", "Cientista Louco", "Ilmuwan Gila")
         EnemyType.MINE_GIANT -> pick(lang, "مارد المنجم", "Mine Giant", "Géant de la Mine", "Maden Devi", "غول معدن", "Gigante de la Mina", "矿洞巨人", "Шахтный гигант", "광산 거인", "鉱山の巨人", "Gigante della Miniera", "खान का दैत्य", "کان کا دیو", "Minenriese", "Gigante da Mina", "Raksasa Tambang")
+        EnemyType.MAZE_SPIDER -> pick(lang, "العنكبوت الضخم", "Giant Spider", "Araignée Géante", "Dev Örümcek", "عنکبوت غول‌پیکر", "Araña Gigante", "巨型蜘蛛", "Гигантский паук", "거대 거미", "巨大グモ", "Ragno Gigante", "विशाल मकड़ी", "دیوہیکل مکڑی", "Riesenspinne", "Aranha Gigante", "Laba-laba Raksasa")
+        EnemyType.NOSFERATU_GHOST -> pick(lang, "شبح نوسفراتو", "Nosferatu Ghost", "Fantôme Nosferatu", "Nosferatu Hayaleti", "شبح نوسفراتو", "Fantasma Nosferatu", "诺斯费拉图幽灵", "Призрак Носферату", "노스페라투 유령", "ノスフェラトゥの亡霊", "Fantasma Nosferatu", "नोस्फेरातु प्रेत", "نوسفراتو کا بھوت", "Nosferatu-Geist", "Fantasma Nosferatu", "Hantu Nosferatu")
     }
 
     fun itemName(lang: GameLanguage, id: ItemId): String = when (id) {
@@ -219,6 +241,16 @@ object GameWorldLocalization {
         ItemId.DEFENSE_KEY -> pick(lang, "مفتاح الدفاع", "Defense Key", "Clé de Défense", "Savunma Anahtarı", "کلید دفاع", "Llave de Defensa", "防御钥匙", "Ключ защиты", "방어실 열쇠", "防衛室の鍵", "Chiave Difesa", "रक्षा चाबी", "دفاعی چابی", "Verteidigungsschlüssel", "Chave de Defesa", "Kunci Pertahanan")
         ItemId.WOODEN_TRANQ_GUN -> pick(lang, "مسدس التخدير الخشبي", "Wooden Tranq Gun", "Pistolet Tranquillisant", "Ahşap Bayıltıcı Silah", "تفنگ بیهوشی چوبی", "Pistola Sedante", "木刺麻醉枪", "Транквилизатор", "나무 마취총", "木製麻酔銃", "Pistola Sedativa", "लकड़ी की बेहोशी गन", "لکڑی کی بے ہوشی گن", "Betäubungspistole", "Pistola Tranquilizante", "Pistol Bius Kayu")
         ItemId.WOODEN_DART -> pick(lang, "إبرة تخدير خشبية", "Wooden Dart", "Fléchette en Bois", "Ahşap İğne", "سوزن چوبی", "Dardo de Madera", "木制麻醉针", "Деревянный дротик", "나무 마취침", "木製麻酔針", "Dardo di Legno", "लकड़ी की सुई", "لکڑی کی سوئی", "Holzpfeil", "Dardo de Madeira", "Jarum Kayu")
+        ItemId.MUSIC_DISC_1 -> pick(lang, "الأسطوانة الحمراء #1", "Red Music Disc #1", "Disque Rouge #1", "Kırmızı Plak #1", "صفحه قرمز #1", "Disco Rojo #1", "红色唱片 #1", "Красная пластинка #1", "빨간 음반 #1", "赤いレコード #1", "Disco Rosso #1", "लाल डिस्क #1", "سرخ ڈسک #1", "Rote Schallplatte #1", "Disco Vermelho #1", "Piringan Merah #1")
+        ItemId.MUSIC_DISC_2 -> pick(lang, "الأسطوانة الزرقاء #2", "Blue Music Disc #2", "Disque Bleu #2", "Mavi Plak #2", "صفحه آبی #2", "Disco Azul #2", "蓝色唱片 #2", "Синяя пластинка #2", "파란 음반 #2", "青いレコード #2", "Disco Blu #2", "नीली डिस्क #2", "نیلی ڈسک #2", "Blaue Schallplatte #2", "Disco Azul #2", "Piringan Biru #2")
+        ItemId.MUSIC_DISC_3 -> pick(lang, "الأسطوانة الخضراء #3", "Green Music Disc #3", "Disque Vert #3", "Yeşil Plak #3", "صفحه سبز #3", "Disco Verde #3", "绿色唱片 #3", "Зелёная пластинка #3", "초록 음반 #3", "緑のレコード #3", "Disco Verde #3", "हरी डिस्क #3", "سبز ڈسک #3", "Grüne Schallplatte #3", "Disco Verde #3", "Piringan Hijau #3")
+        ItemId.MUSIC_DISC_4 -> pick(lang, "الأسطوانة الذهبية #4", "Gold Music Disc #4", "Disque Or #4", "Altın Plak #4", "صفحه طلایی #4", "Disco Dorado #4", "金色唱片 #4", "Золотая пластинка #4", "황금 음반 #4", "金のレコード #4", "Disco Oro #4", "सुनहरी डिस्क #4", "سنہری ڈسک #4", "Goldene Schallplatte #4", "Disco Dourado #4", "Piringan Emas #4")
+        ItemId.LAB_SAFE_KEY -> pick(lang, "مفتاح خزنة المعمل", "Lab Safe Key", "Clé Coffre Labo", "Lab Kasa Anahtarı", "کلید گاوصندوق آزمایشگاه", "Llave Caja Lab", "实验室保险箱钥匙", "Ключ от сейфа лаб.", "실험실 금고 열쇠", "実験室金庫の鍵", "Chiave Cassaforte Lab", "लैब तिजोरी चाबी", "لیب تجوری چابی", "Labortresor-Schlüssel", "Chave Cofre Lab", "Kunci Brankas Lab")
+        ItemId.ANCIENT_LANTERN -> pick(lang, "الفانوس القديم", "Ancient Lantern", "Lanterne Ancienne", "Antik Fener", "فانوس کهن", "Linterna Antigua", "古老神灯", "Древний фонарь", "고대 랜턴", "古のランタン", "Lanterna Antica", "प्राचीन लालटेन", "قدیم فانوس", "Antike Laterne", "Lanterna Antiga", "Lentera Kuno")
+        ItemId.LOWER_CORRIDOR_KEY -> pick(lang, "مفتاح الممر السفلي", "Lower Corridor Key", "Clé Couloir Bas", "Alt Koridor Anahtarı", "کلید راهروی زیرین", "Llave Pasillo Bajo", "下层走廊钥匙", "Ключ нижнего коридора", "하층 복도 열쇠", "下層廊下の鍵", "Chiave Corridoio Basso", "निचले गलियारे की चाबी", "نچلی راہداری کی چابی", "Untergang-Schlüssel", "Chave Corredor Baixo", "Kunci Lorong Bawah")
+        ItemId.SMALL_LAMP -> pick(lang, "مصباح صغير", "Small Lamp", "Petite Lampe", "Küçük Lamba", "چراغ کوچک", "Lámpara Pequeña", "小灯", "Маленькая лампа", "작은 램프", "小さなランプ", "Piccola Lampada", "छोटा लैम्प", "چھوٹا لیمپ", "Kleine Lampe", "Pequena Lâmpada", "Lampu Kecil")
+        ItemId.GENIE_ESCAPE_KEY -> pick(lang, "مفتاح هروب المارد", "Genie Escape Key", "Clé d'Évasion du Génie", "Cin Kaçış Anahtarı", "کلید فرار غول", "Llave Escape Genio", "灯神逃生钥匙", "Ключ побега Джинна", "지니 탈출 열쇠", "魔人の脱出鍵", "Chiave Fuga Genio", "जिन्न निकास चाबी", "جن فرار چابی", "Flaschengeist-Schlüssel", "Chave Fuga do Gênio", "Kunci Kabur Jin")
+        ItemId.FOREST_KNIFE -> pick(lang, "السكين", "Forest Knife", "Couteau", "Bıçak", "چاقو", "Cuchillo", "猎刀", "Нож", "나이프", "ナイフ", "Coltello", "चाकू", "چاقو", "Messer", "Faca", "Pisau")
     }
 
     fun itemShortLabel(lang: GameLanguage, id: ItemId): String = when (lang) {
@@ -242,6 +274,16 @@ object GameWorldLocalization {
             ItemId.DEFENSE_KEY -> "DefKey"
             ItemId.WOODEN_TRANQ_GUN -> "Gun"
             ItemId.WOODEN_DART -> "Dart"
+            ItemId.MUSIC_DISC_1 -> "Disc1"
+            ItemId.MUSIC_DISC_2 -> "Disc2"
+            ItemId.MUSIC_DISC_3 -> "Disc3"
+            ItemId.MUSIC_DISC_4 -> "Disc4"
+            ItemId.LAB_SAFE_KEY -> "LabKey"
+            ItemId.ANCIENT_LANTERN -> "Lantern"
+            ItemId.LOWER_CORRIDOR_KEY -> "CorKey"
+            ItemId.SMALL_LAMP -> "Lamp"
+            ItemId.GENIE_ESCAPE_KEY -> "Genie"
+            ItemId.FOREST_KNIFE -> "Knife"
         }
         else -> itemName(lang, id).take(7)
     }
@@ -271,6 +313,12 @@ object GameWorldLocalization {
         DoorId.NOSFERATU_CHAMBER_DOOR -> pick(lang, "باب غرفة نوسفراتو", "Nosferatu's Chamber", "Chambre Nosferatu", "Nosferatu Odası", "اتاق نوسفراتو", "Cámara Nosferatu", "诺斯费拉图寝室", "Покои Носферату", "노스페라투 침실", "ノスフェラトゥの部屋", "Camera Nosferatu", "नोस्फेरातु कक्ष", "نوسفراتو کا کمرہ", "Nosferatus Kammer", "Quarto Nosferatu", "Kamar Nosferatu")
         DoorId.ASSISTANT_CHAMBER_DOOR -> pick(lang, "باب غرفة مساعد نوسفراتو", "Assistant's Chamber", "Chambre Assistant", "Yardımcı Odası", "اتاق دستیار", "Cámara Asistente", "助手房间", "Комната помощника", "조수의 방", "助手の部屋", "Camera Assistente", "सहायक कक्ष", "معاون کا کمرہ", "Gehilfenkammer", "Quarto Assistente", "Kamar Asisten")
         DoorId.DEFENSE_ROOM_DOOR -> pick(lang, "باب غرفة الدفاع", "Defense Room Door", "Salle de Défense", "Savunma Odası", "اتاق دفاع", "Sala de Defensa", "防御室门", "Комната защиты", "방어실 문", "防衛室の扉", "Sala Difesa", "रक्षा कक्ष", "دفاعی کمرہ", "Verteidigungsraum", "Sala de Defesa", "Ruang Pertahanan")
+        DoorId.LOWER_CORRIDOR_DOOR -> pick(lang, "باب الممر السفلي السري", "Lower Corridor Door", "Porte Couloir Bas", "Alt Koridor Kapısı", "در راهروی زیرین", "Puerta Pasillo Bajo", "秘密下层走廊门", "Дверь нижнего коридора", "비밀 하층 복도 문", "秘密の下層扉", "Porta Corridoio Basso", "गुप्त निचला गलियारा", "خفیہ نچلی راہداری", "Geheimer Untergang", "Porta Corredor Baixo", "Pintu Lorong Bawah")
+        DoorId.GENIE_MAZE_PORTAL_DOOR -> pick(lang, "بوابة المتاهة الصفراء", "Yellow Maze Portal", "Portail Labyrinthe Jaune", "Sarı Labirent Kapısı", "دروازه هزارتوی زرد", "Portal Laberinto Amarillo", "黄色迷宫传送门", "Портал Жёлтого лабиринта", "노란 미로 포털", "黄色い迷路の扉", "Portale Labirinto Giallo", "पीली भूलभुलैया द्वार", "پیلی بھول بھلیاں دروازہ", "Gelbes Labyrinth-Tor", "Portal Labirinto Amarelo", "Gerbang Labirin Kuning")
+        DoorId.GENIE_ESCAPE_DOOR -> pick(lang, "باب الهروب الثالث (المارد)", "Third Escape Door (Genie)", "3e Porte d'Évasion", "3. Kaçış Kapısı (Cin)", "در فرار سوم (غول)", "3.ª Puerta de Escape", "第三逃生门（灯神）", "Третья дверь побега", "제3 탈출문 (지니)", "第3の脱出扉（魔人）", "Terza Porta di Fuga", "तीसरा निकास द्वार", "تیسرا فرار دروازہ", "Drittes Fluchttor", "3ª Porta de Fuga", "Pintu Kabur Ketiga")
+        DoorId.BETA_DOOR_1 -> pick(lang, "بوابة الجناح العلوي الغربي", "West Beta Wing Door", "Porte Aile Bêta Ouest", "Batı Beta Kanadı", "در بخش بتای غربی", "Puerta Ala Beta Oeste", "西侧测试翼门", "Дверь Бета-крыла (Запад)", "서쪽 베타 구역 문", "西ベータ翼の扉", "Porta Ala Beta Ovest", "पश्चिमी बीटा द्वार", "مغربی بیٹا دروازہ", "West-Beta-Flügel", "Porta Ala Beta Oeste", "Pintu Sayap Beta Barat")
+        DoorId.BETA_DOOR_2 -> pick(lang, "بوابة الجناح العلوي الشرقي", "East Beta Wing Door", "Porte Aile Bêta Est", "Doğu Beta Kanadı", "در بخش بتای شرقی", "Puerta Ala Beta Este", "东侧测试翼门", "Дверь Бета-крыла (Восток)", "동쪽 베타 구역 문", "東ベータ翼の扉", "Porta Ala Beta Est", "पूर्वी बीटा द्वार", "مشرقی بیٹا دروازہ", "Ost-Beta-Flügel", "Porta Ala Beta Leste", "Pintu Sayap Beta Timur")
+        DoorId.FOREST_EXIT_GATE -> pick(lang, "بوابة الخروج من الغابة", "Forest Sanctuary Exit", "Sortie de la Forêt", "Orman Çıkış Kapısı", "خروجی جنگل", "Salida del Bosque", "森林出口大门", "Выход из леса", "숲 탈출구", "森の脱出ゲート", "Uscita della Foresta", "जंगल निकास द्वार", "جنگل سے نکلنے کا گیٹ", "Waldausgang", "Saída da Floresta", "Gerbang Keluar Hutan")
     }
 
     fun furnitureKindName(lang: GameLanguage, kind: FurnitureKind): String = when (kind) {
@@ -282,7 +330,13 @@ object GameWorldLocalization {
         FurnitureKind.BOOKSHELF_SECRET -> pick(lang, "رف كتب سري", "Secret Bookshelf", "Bibliothèque Secrète", "Gizli Kitaplık", "قفسه کتاب مخفی", "Estantería Secreta", "秘密书架", "Тайный шкаф", "비밀 책장", "秘密の本棚", "Libreria Segreta", "गुप्त किताबों की अलमारी", "خفیہ کتابوں کی الماری", "Geheimregal", "Estante Secreta", "Rak Buku Rahasia")
         FurnitureKind.LAB_APPARATUS -> pick(lang, "أجهزة المعمل", "Lab Apparatus", "Appareil Labo", "Lab Cihazları", "تجهیزات آزمایشگاه", "Aparatos de Lab", "实验装置", "Приборы лаб.", "실험 장치", "実験器具", "Strumenti Lab", "प्रयोगशाला उपकरण", "لیب کے آلات", "Laborgeräte", "Aparelhos Lab", "Alat Lab")
         FurnitureKind.NOTE_STAND -> pick(lang, "مخطوطة القصر", "Palace Note", "Manuscrit", "Not", "یادداشت قصر", "Nota", "宫殿笔记", "Записка", "저택 기록", "屋敷の手記", "Nota", "नोट", "تحریر", "Notiz", "Nota", "Catatan")
-        FurnitureKind.ALPHA2_SIGN -> pick(lang, "لافتة Alpha 2", "Alpha 2 Sign", "Panneau Alpha 2", "Alpha 2 Tabelası", "تابلوی Alpha 2", "Letrero Alpha 2", "Alpha 2 告示", "Табличка Alpha 2", "Alpha 2 표지판", "Alpha 2 看板", "Cartello Alpha 2", "Alpha 2 बोर्ड", "Alpha 2 تختی", "Alpha 2 Schild", "Placa Alpha 2", "Papan Alpha 2")
+        FurnitureKind.ALPHA2_SIGN -> pick(lang, "لافتة الطابق الثالث", "Third Floor Plaque", "Plaque 3e Étage", "3. Kat Tabelası", "تابلوی طبقه سوم", "Placa 3er Piso", "三楼告示牌", "Табличка 3-го этажа", "3층 안내판", "3階プレート", "Targa 3° Piano", "तीसरी मंजिल पट्टिका", "تیسری منزل تختی", "3.-Stock-Schild", "Placa 3º Andar", "Papan Lantai 3")
+        FurnitureKind.RECORD_PLAYER -> pick(lang, "جهاز تشغيل الأغاني", "Record Player", "Tourne-disque", "Pikap / Müzik Çalar", "گرامافون پخش آهنگ", "Tocadiscos", "留声机唱片播放器", "Проигрыватель пластинок", "레코드 플레이어", "レコードプレーヤー", "Giradischi", "रिकॉर्ड प्लेयर", "ریکارڈ پلیئر", "Plattenspieler", "Toca-discos", "Pemutar Piringan")
+        FurnitureKind.CLUE_PAINTING -> pick(lang, "لوحة جدارية معلّقة", "Wall Painting", "Tableau Mural", "Duvar Tablosu", "تابلوی دیواری", "Cuadro de Pared", "壁画", "Картина на стене", "벽화 액자", "壁の絵画", "Dipinto Murale", "दीवार की पेंटिंग", "دیوار کی تصویر", "Wandgemälde", "Quadro na Parede", "Lukisan Dinding")
+        FurnitureKind.LAB_SAFE -> pick(lang, "خزنة معمل العالم", "Lab Iron Safe", "Coffre du Labo", "Lab Kasası", "گاوصندوق آزمایشگاه", "Caja Fuerte Lab", "实验室铁保险箱", "Сейф лаборатории", "실험실 철제 금고", "実験室の金庫", "Cassaforte del Lab", "प्रयोगशाला तिजोरी", "لیب کی تجوری", "Labortresor", "Cofre do Laboratório", "Brankas Lab")
+        FurnitureKind.LANTERN_TABLE -> pick(lang, "طاولة استدعاء الفانوس", "Lantern Altar Table", "Table de la Lanterne", "Fener Masası", "میز فانوس", "Mesa de la Linterna", "神灯召唤桌", "Стол фонаря", "랜턴 제단 테이블", "ランタンの台座", "Tavolo della Lanterna", "लालटेन मेज़", "فانوس کی میز", "Laternentisch", "Mesa da Lanterna", "Meja Lentera")
+        FurnitureKind.GENIE_NPC -> pick(lang, "مارد الفانوس", "Genie of the Lantern", "Génie de la Lanterne", "Fener Cini", "غول فانوس", "Genio de la Linterna", "神灯精灵", "Джинн Фонаря", "랜턴의 지니", "ランタンの魔人", "Genio della Lanterna", "लालटेन का जिन्न", "فانوس کا جن", "Flaschengeist", "Gênio da Lanterna", "Jin Lentera")
+        FurnitureKind.BETA_DOOR_SIGN -> pick(lang, "بوابة إصدار البيتا", "Beta Release Gate", "Porte Version Bêta", "Beta Sürüm Kapısı", "دروازه نسخه بتا", "Puerta Versión Beta", "测试版大门", "Дверь Бета-версии", "베타 버전 문", "ベータ版の扉", "Porta Versione Beta", "बीटा संस्करण द्वार", "بیٹا ورژن دروازہ", "Beta-Version-Tor", "Porta Versão Beta", "Gerbang Versi Beta")
     }
 
     fun wardrobeName(lang: GameLanguage): String =
@@ -319,7 +373,12 @@ object GameWorldLocalization {
         "assistant_room" -> pick(lang, "غرفة مساعد نوسفراتو", "Assistant's Chamber", "Chambre de l'Assistant", "Yardımcının Odası", "اتاق دستیار", "Cámara del Asistente", "老助手房间", "Комната помощника", "조수의 방", "助手の部屋", "Camera Assistente", "सहायक का कक्ष", "معاون کا کمرہ", "Gehilfenkammer", "Quarto do Assistente", "Kamar Asisten")
         "defense_room" -> pick(lang, "غرفة الدفاع (الخزنة الحمراء)", "Defense Room (Red Safe)", "Salle Défense (Coffre Rouge)", "Savunma Odası (Kırmızı Kasa)", "اتاق دفاع (گاوصندوق قرمز)", "Sala Defensa (Caja Roja)", "防御室（红保险箱）", "Комната защиты (Сейф)", "방어실 (붉은 금고)", "防衛室（赤い金庫）", "Sala Difesa (Rossa)", "रक्षा कक्ष (लाल तिजोरी)", "دفاعی کمرہ (سرخ تجوری)", "Verteidigungsraum (Roter Tresor)", "Sala Defesa (Cofre)", "Ruang Pertahanan")
         "kings_gallery" -> pick(lang, "رواق الملوك الجنوبي", "South Royal Gallery", "Galerie Royale Sud", "Güney Kraliyet Galerisi", "رواق جنوبی شاهان", "Galería Real Sur", "南王者画廊", "Южная галерея", "남쪽 왕실 갤러리", "南王室ギャラリー", "Galleria Reale Sud", "दक्षिणी शाही गैलरी", "جنوبی شاہی گیلری", "Südliche Königsgalerie", "Galeria Real Sul", "Galeri Raja Selatan")
-        "alpha2_stairs" -> pick(lang, "الدرج العلوي (Alpha 2)", "Upper Stairs (Alpha 2)", "Escalier (Alpha 2)", "Üst Merdiven (Alpha 2)", "پله بالایی (Alpha 2)", "Escaleras (Alpha 2)", "顶层楼梯 (Alpha 2)", "Верхняя лестница (Alpha 2)", "위층 계단 (Alpha 2)", "上階階段 (Alpha 2)", "Scale Superiori (Alpha 2)", "ऊपरी सीढ़ी (Alpha 2)", "اوپری سیڑھی (Alpha 2)", "Obere Treppe (Alpha 2)", "Escada Superior (Alpha 2)", "Tangga Atas (Alpha 2)")
+        "alpha2_stairs" -> pick(lang, "درج الطابق الثالث", "Third Floor Stairs", "Escalier 3e Étage", "3. Kat Merdiveni", "پله طبقه سوم", "Escaleras 3er Piso", "三楼楼梯", "Лестница на 3 этаж", "3층 계단", "3階への階段", "Scale 3° Piano", "तीसरी मंजिल सीढ़ियाँ", "تیسری منزل سیڑھیاں", "Treppe 3. Stock", "Escada 3º Andar", "Tangga Lantai 3")
+        "third_floor_hall" -> pick(lang, "قاعة الأسطوانات (الطابق الثالث)", "Third Floor Music Hall", "Salle Musique (3e)", "Müzik Salonu (3. Kat)", "تالار موسیقی (طبقه ۳)", "Sala Música (3er Piso)", "三楼音乐厅", "Музыкальный зал (3 эт.)", "3층 음악 홀", "3階レコード広間", "Sala Musica (3°)", "संगीत हॉल (3 मंजिल)", "موسیقی ہال (تیسری منزل)", "Musiksaal (3. Stock)", "Salão Musical (3º)", "Aula Musik (Lantai 3)")
+        "lower_genie_corridor" -> pick(lang, "الممر السفلي — قاعة المارد", "Lower Corridor — Genie Chamber", "Couloir Bas — Salle du Génie", "Alt Koridor — Cin Odası", "راهروی زیرین — تالار غول", "Pasillo Bajo — Cámara Genio", "下层密道 — 神灯殿", "Нижний коридор — Зал Джинна", "하층 복도 — 지니의 방", "下層廊下 — 魔人の間", "Corridoio Basso — Genio", "निचला गलियारा — जिन्न कक्ष", "نچلی راہداری — جن کا کمرہ", "Untergang — Geistkammer", "Corredor Baixo — Gênio", "Lorong Bawah — Ruang Jin")
+        "yellow_maze" -> pick(lang, "متاهة المصابيح الصفراء", "Yellow Lamp Maze", "Labyrinthe Jaune", "Sarı Lamba Labirenti", "هزارتوی زرد", "Laberinto Amarillo", "黄色明灯迷宫", "Жёлтый лабиринт", "노란 램프 미로", "黄色いランプ迷路", "Labirinto Giallo", "पीली भूलभुलैया", "پیلی بھول بھلیاں", "Gelbes Labyrinth", "Labirinto Amarelo", "Labirin Kuning")
+        "dark_forest" -> pick(lang, "الغابة المظلمة (الجزء الثاني)", "The Dark Forest (Part 2)", "La Forêt Sombre (Partie 2)", "Karanlık Orman (Bölüm 2)", "جنگل تاریک (بخش ۲)", "El Bosque Oscuro (Parte 2)", "黑暗森林（第二部）", "Тёмный лес (Часть 2)", "어두운 숲 (파트 2)", "暗黒の森（パート2）", "Foresta Oscura (Parte 2)", "अंधेरा जंगल (भाग 2)", "تاریک جنگل (حصہ 2)", "Dunkler Wald (Teil 2)", "Floresta Sombria (Parte 2)", "Hutan Gelap (Bagian 2)")
+        "garden_statues" -> pick(lang, "ساحة تماثيل نوسفراتو (الحديقة)", "Nosferatu Statue Courtyard", "Cour des Statues", "Nosferatu Heykel Bahçesi", "حیاط مجسمه‌های نوسفراتو", "Patio de Estatuas", "诺斯费拉图雕像花园", "Двор статуй Носферату", "노스페라투 석상 정원", "ノスフェラトゥ石像の庭", "Cortile delle Statue", "नोस्फेरातु प्रतिमा उद्यान", "نوسفراتو مجسمہ باغ", "Statuenhof", "Pátio das Estátuas", "Taman Patung Nosferatu")
         else -> pick(lang, "ممرات طابق الملوك", "Kings' Promenade", "Promenade des Rois", "Krallar Koridoru", "راهروی شاهان", "Pasillo de Reyes", "王者长廊", "Коридор Королей", "왕의 복도", "王の回廊", "Corridoio dei Re", "शाही गलियारा", "شاہی راہداری", "Königsgang", "Corredor dos Reis", "Lorong Raja")
     }
 
@@ -561,6 +620,7 @@ object GameWorldLocalization {
     fun escapeEndingTitle(lang: GameLanguage, kind: EscapeEndingKind): String = when (kind) {
         EscapeEndingKind.MOUNTAIN -> pick(lang, "نهاية الجبل", "Mountain Ending", "Fin Montagne", "Dağ Sonu", "پایان کوه", "Final Montaña", "山路结局", "Горная концовка", "산길 엔딩", "山道エンド", "Finale Montagna", "पहाड़ी अंत", "پہاڑی اختتام", "Berg-Ende", "Final Montanha", "Akhir Gunung")
         EscapeEndingKind.MINE -> pick(lang, "نهاية المنجم", "Mine Ending", "Fin Mine", "Maden Sonu", "پایان معدن", "Final Mina", "矿洞结局", "Шахтная концовка", "광산 엔딩", "鉱山エンド", "Finale Miniera", "खान अंत", "کان کا اختتام", "Minen-Ende", "Final Mina", "Akhir Tambang")
+        EscapeEndingKind.GENIE -> pick(lang, "نهاية مارد الفانوس", "Genie of the Lantern Ending", "Fin du Génie", "Fener Cini Sonu", "پایان غول فانوس", "Final del Genio", "神灯精灵结局", "Концовка Джинна", "랜턴 지니 엔딩", "魔人エンド", "Finale del Genio", "जिन्न का अंत", "فانوس کے جن کا اختتام", "Flaschengeist-Ende", "Final do Gênio", "Akhir Jin Lentera")
     }
 
     fun escapeRouteMilestones(lang: GameLanguage, kind: EscapeEndingKind, p: PuzzleProgress): List<Pair<String, Boolean>> = when (kind) {
@@ -579,6 +639,14 @@ object GameWorldLocalization {
             pick(lang, "فتح غرفة تحكم المنجم", "Unlock Mine Control Room", "Ouvrir salle contrôle", "Kontrol odasını aç", "باز کردن اتاق کنترل", "Abrir sala control", "打开矿洞控制室", "Открыть диспетчерскую", "광산 제어실 열기", "鉱山制御室を開ける", "Apri sala controllo", "नियंत्रण कक्ष खोलें", "کنٹرول روم کھولیں", "Kontrollraum öffnen", "Abrir sala controle", "Buka ruang kontrol") to p.mineControlUnlocked,
             pick(lang, "وضع عبوة التفجير على الجدار", "Place Blast Charge on Wall", "Poser la charge explosive", "Patlayıcıyı duvara yerleştir", "قرار دادن بسته انفجاری", "Colocar carga en muro", "在石墙放置爆破包", "Установить заряд на стену", "돌벽에 폭파 장치 설치", "石壁に爆薬を設置", "Piazza carica sul muro", "दीवार पर विस्फोटक लगाएं", "دیوار پر چارج لگائیں", "Sprengladung anbringen", "Colocar carga na parede", "Pasang peledak di dinding") to p.blastChargePlaced,
             pick(lang, "تفعيل العبوة والهروب", "Detonate Wall & Escape", "Détoner et fuir", "Duvarı patlat ve kaç", "انفجار دیوار و فرار", "Detonar y escapar", "引爆石墙逃脱", "Подорвать стену и уйти", "벽 폭파 후 탈출", "壁を爆破して脱出", "Detona e fuggi", "विस्फोट करें और भागें", "دھماکہ کریں اور فرار ہوں", "Sprengen & entkommen", "Detonar e fugir", "Ledakkan & kabur") to p.mineWallBreached
+        )
+        EscapeEndingKind.GENIE -> listOf(
+            pick(lang, "تشغيل الأسطوانات الـ4 بالترتيب (الطابق الثالث)", "Play 4 Discs in order (3rd Floor)", "Jouer les 4 disques (3e étage)", "4 Plağı sırayla çal (3. Kat)", "پخش ۴ صفحه به ترتیب (طبقه ۳)", "Tocar 4 discos en orden", "按顺序播放4张唱片（三楼）", "Включить 4 пластинки по порядку", "4개 음반 순서대로 재생 (3층)", "4枚のレコードを順に再生 (3階)", "Suona i 4 dischi in ordine", "4 डिस्क क्रम से चलाएं", "4 ڈسک ترتیب سے چلائیں", "4 Platten der Reihe nach abspielen", "Tocar os 4 discos em ordem", "Putar 4 piringan berurutan") to p.recordPlayerSolved,
+            pick(lang, "فتح خزنة المعمل وأخذ الفانوس القديم", "Open Lab Safe for Ancient Lantern", "Ouvrir coffre labo (Lanterne)", "Lab kasasından Feneri al", "گرفتن فانوس از گاوصندوق آزمایشگاه", "Abrir caja lab por la Linterna", "打开实验室保险箱获得神灯", "Открыть сейф лаб. ради фонаря", "실험실 금고에서 고대 랜턴 획득", "実験室金庫からランタン入手", "Apri cassaforte lab per Lanterna", "लैब तिजोरी से लालटेन लें", "لیب تجوری سے فانوس لیں", "Labortresor für Laterne öffnen", "Abrir cofre lab pela Lanterna", "Buka brankas lab untuk Lentera") to p.labSafeOpened,
+            pick(lang, "فتح الممر السفلي السري بالقبو", "Unlock Basement Lower Corridor", "Ouvrir le couloir bas du sous-sol", "Bodrum alt koridorunu aç", "باز کردن راهروی زیرین زیرزمین", "Abrir pasillo bajo del sótano", "打开地下室秘密下层走廊", "Открыть нижний коридор", "지하실 비밀 하층 복도 열기", "地下の秘密下層廊下を開錠", "Apri corridoio basso", "तहखाने का निचला गलियारा खोलें", "تہہ خانے کی نچلی راہداری کھولیں", "Keller-Untergang öffnen", "Abrir corredor baixo", "Buka lorong bawah") to p.lowerCorridorUnlocked,
+            pick(lang, "وضع الفانوس على الطاولة واستدعاء المارد", "Place & rub Lantern to summon Genie", "Poser la lanterne et invoquer le Génie", "Feneri masaya koy ve Cini çağır", "قرار دادن فانوس و احضار غول", "Invocar al Genio de la Linterna", "放置并擦拭神灯召唤灯神", "Поставить фонарь и призвать Джинна", "랜턴을 올려 지니 소환", "ランタンを置いて魔人を召喚", "Evoca il Genio della Lanterna", "लालटेन रखकर जिन्न बुलाएं", "فانوس رکھ کر جن کو بلائیں", "Laterne reiben & Geist rufen", "Invocar o Gênio da Lanterna", "Panggil Jin Lentera") to p.genieSummoned,
+            pick(lang, "جمع 8 مصابيح في المتاهة الصفراء (${p.lampsCollected}/8)", "Collect 8 Lamps in Yellow Maze (${p.lampsCollected}/8)", "Collecter 8 lampes (${p.lampsCollected}/8)", "Sarı labirentte 8 lamba topla (${p.lampsCollected}/8)", "جمع‌آوری ۸ چراغ در هزارتوی زرد (${p.lampsCollected}/8)", "Reunir 8 lámparas (${p.lampsCollected}/8)", "在黄色迷宫收集8盏小灯 (${p.lampsCollected}/8)", "Собрать 8 ламп в лабиринте (${p.lampsCollected}/8)", "노란 미로에서 램프 8개 수집 (${p.lampsCollected}/8)", "黄色い迷路でランプ8個回収 (${p.lampsCollected}/8)", "Raccogli 8 lampade (${p.lampsCollected}/8)", "पीली भूलभुलैया में 8 लैम्प चुनें (${p.lampsCollected}/8)", "پیلی بھول بھلیاں میں 8 لیمپ جمع کریں (${p.lampsCollected}/8)", "8 Lampen im Labyrinth sammeln (${p.lampsCollected}/8)", "Coletar 8 lâmpadas (${p.lampsCollected}/8)", "Kumpulkan 8 lampu (${p.lampsCollected}/8)") to (p.lampsCollected >= 8),
+            pick(lang, "فتح باب الهروب الثالث بمفتاح المارد", "Unlock Third Escape Door with Genie Key", "Ouvrir la 3e porte avec la clé", "Cin anahtarıyla 3. kapıyı aç", "باز کردن در فرار سوم با کلید غول", "Abrir 3.ª puerta con llave del Genio", "用灯神钥匙打开第三逃生门", "Открыть третью дверь ключом Джинна", "지니 열쇠로 제3 탈출문 열기", "魔人の鍵で第3の扉を開ける", "Apri la 3ª porta col Genio", "जिन्न चाबी से तीसरा द्वार खोलें", "جن چابی سے تیسرا دروازہ کھولیں", "Drittes Tor mit Geist-Schlüssel öffnen", "Abrir 3ª porta com chave do Gênio", "Buka pintu ketiga dengan Kunci Jin") to p.genieDoorUnlocked
         )
     }
 
@@ -677,6 +745,23 @@ object GameWorldLocalization {
         ToastKey.MINE_WALL_BREACHED -> pick(lang, "تحطم الجدار الحجري! اهرب خارج المنجم الآن!", "Stone wall breached! Escape the mine now!", "Mur détruit ! Fuyez la mine !", "Taş duvar yıkıldı! Madenden kaç!", "دیوار سنگی فرو ریخت! فرار کنید!", "¡Muro destruido! ¡Escapa ahora!", "石墙已炸开！快逃出矿洞！", "Стена пробита! Бегите из шахты!", "돌벽이 무너졌습니다! 지금 탈출하세요!", "石壁を破壊した！今すぐ脱出せよ！", "Muro sfondato! Fuggi subito!", "पत्थर की दीवार टूट गई! बाहर भागो!", "پتھریلی دیوار ٹوٹ گئی! باہر بھاگو!", "Steinwand gesprengt! Fliehe jetzt!", "Parede destruída! Fuja agora!", "Dinding batu hancur! Kabur sekarang!")
         ToastKey.BAT_AMBUSH -> pick(lang, "سرب خفافيش! صراخها يجذب الأعداء!", "Bat swarm! Their screech alerts enemies!", "Nuée de chauves-souris !", "Yarasa sürüsü! Çığlıkları düşmanları çeker!", "دسته خفاش‌ها! صدایشان دشمنان را جذب می‌کند!", "¡Bandada de murciélagos!", "蝙蝠群！它们的尖叫会引来敌人！", "Стая летучих мышей! Их крик приманит врагов!", "박쥐 떼! 울음소리가 적을 부릅니다!", "コウモリの群れ！鳴き声が敵を呼ぶ！", "Sciame di pipistrelli!", "चमगादड़ों का झुंड! उनकी चीख दुश्मनों को बुलाती है!", "چمگادڑوں کا غول! ان کی چیخ دشمنوں کو بلاتی ہے!", "Fledermäuse! Ihr Kreischen lockt Gegner an!", "Enxame de morcegos!", "Kawanan kelelawar! Teriakan mereka memanggil musuh!")
         ToastKey.NOISE_TRAP_TRIGGERED -> pick(lang, "أصدرت صوتاً على الأرضية! انتبه ممن يسمع!", "Loud floor noise! Hearing enemies alerted!", "Bruit au sol ! Les ennemis à l'écoute arrivent !", "Yerden ses çıktı! Duyan düşmanlar geliyor!", "صدای بلند روی زمین! دشمنان شنیدند!", "¡Ruido en el suelo! ¡Te oyeron!", "踩到声响陷阱！附近敌人听见了！", "Шум на полу! Слышащие враги идут сюда!", "바닥 소음 발생! 소리를 들은 적이 옵니다!", "床から大きな音！敵が聞きつけた！", "Rumore sul pavimento! Ti hanno sentito!", "फर्श पर तेज आवाज! सुनने वाले दुश्मन आ रहे हैं!", "فرش پر تیز آواز! سننے والے دشمن آ رہے ہیں!", "Lauter Boden! Hörende Gegner kommen!", "Barulho no chão! Inimigos ouviram!", "Suara lantai keras! Musuh mendengarmu!")
+        ToastKey.BETA_DOOR_SEALED -> betaComingMessage(lang)
+        ToastKey.DISC_PLACED -> pick(lang, "تم تشغيل الأسطوانة #$arg1 في الجهاز! ($arg2/4)", "Music Disc #$arg1 playing! ($arg2/4)", "Disque #$arg1 en lecture ! ($arg2/4)", "Plak #$arg1 çalıyor! ($arg2/4)", "صفحه #$arg1 در حال پخش است! ($arg2/4)", "¡Disco #$arg1 reproduciendo! ($arg2/4)", "正在播放第 #$arg1 张唱片！（$arg2/4）", "Пластинка #$arg1 играет! ($arg2/4)", "음반 #$arg1 재생 중! ($arg2/4)", "レコード #$arg1 再生中！($arg2/4)", "Disco #$arg1 in riproduzione! ($arg2/4)", "डिस्क #$arg1 चल रही है! ($arg2/4)", "ڈسک #$arg1 چل رہی ہے! ($arg2/4)", "Schallplatte #$arg1 läuft! ($arg2/4)", "Disco #$arg1 tocando! ($arg2/4)", "Piringan #$arg1 diputar! ($arg2/4)")
+        ToastKey.DISC_WRONG_ORDER -> pick(lang, "ترتيب خاطئ! تحتاج الأسطوانة #$arg1 أولاً (انظر لوحات الدليل)", "Wrong order! Insert Disc #$arg1 next (check clue signs)", "Mauvais ordre ! Insérez le disque #$arg1 d'abord", "Yanlış sıra! Önce #$arg1 numaralı plağı tak", "ترتیب اشتباه! ابتدا صفحه #$arg1 را بگذارید", "¡Orden incorrecto! Inserta el disco #$arg1 primero", "顺序错误！请先放入第 #$arg1 张唱片", "Неверный порядок! Сначала нужна пластинка #$arg1", "잘못된 순서! #${arg1}번 음반이 먼저입니다", "順番が違います！先に #$arg1 のレコードを入れて", "Ordine errato! Inserisci prima il disco #$arg1", "गलत क्रम! पहले डिस्क #$arg1 डालें", "غلط ترتیب! پہلے ڈسک #$arg1 ڈالیں", "Falsche Reihenfolge! Erst Platte #$arg1 einlegen", "Ordem errada! Insira o disco #$arg1 primeiro", "Urutan salah! Masukkan piringan #$arg1 dulu")
+        ToastKey.RECORD_PLAYER_SOLVED -> pick(lang, "اكتملت الأسطوانات الأربع! حصلت على مفتاح خزنة المعمل!", "All 4 discs played in order! Lab Safe Key revealed!", "Les 4 disques sont complets ! Clé du coffre labo révélée !", "4 plak tamamlandı! Lab Kasa Anahtarı açığa çıktı!", "هر ۴ صفحه کامل شد! کلید گاوصندوق آزمایشگاه ظاهر شد!", "¡4 discos completos! ¡Llave de la caja del lab revelada!", "4张唱片顺序全部正确！实验室保险箱钥匙出现！", "Все 4 пластинки сыграны! Ключ от сейфа лаборатории появился!", "4개 음반 완료! 실험실 금고 열쇠가 나타났습니다!", "4枚すべて再生完了！実験室金庫の鍵が出現！", "Tutti e 4 i dischi suonati! Chiave del lab rivelata!", "सभी 4 डिस्क पूरी! लैब तिजोरी की चाबी मिल गई!", "تمام 4 ڈسک مکمل! لیب تجوری کی چابی مل گئی!", "Alle 4 Platten komplett! Labortresor-Schlüssel erschienen!", "Todos os 4 discos tocados! Chave do cofre lab revelada!", "Semua 4 piringan selesai! Kunci Brankas Lab muncul!")
+        ToastKey.PAINTING_MOVED -> pick(lang, "أزحت اللوحة وكشفت: $arg1", "Moved painting and uncovered: $arg1", "Tableau déplacé : $arg1 trouvé !", "Tablo kaydırıldı: $arg1 bulundu!", "تابلو کنار رفت: $arg1 پیدا شد!", "¡Cuadro movido: encontraste $arg1!", "移开壁画，发现了：$arg1", "Картина сдвинута: найдено $arg1", "그림을 치워 $arg1 발견!", "絵画を動かして $arg1 を発見！", "Dipinto spostato: trovato $arg1!", "पेंटिंग हटाई और मिला: $arg1", "تصویر ہٹائی اور ملا: $arg1", "Gemälde bewegt: $arg1 entdeckt!", "Quadro movido: $arg1 encontrado!", "Lukisan digeser: menemukan $arg1!")
+        ToastKey.LAB_SAFE_OPENED -> pick(lang, "فُتحت خزنة المعمل! بالداخل الفانوس القديم!", "Lab Safe opened! Ancient Lantern inside!", "Coffre du labo ouvert ! Lanterne Ancienne à l'intérieur !", "Lab Kasası açıldı! İçinde Antik Fener var!", "گاوصندوق آزمایشگاه باز شد! فانوس کهن داخلش است!", "¡Caja del lab abierta! ¡Linterna Antigua dentro!", "实验室保险箱已打开！里面是古老神灯！", "Сейф лаборатории открыт! Внутри Древний фонарь!", "실험실 금고 개방! 안에 고대 랜턴이 있습니다!", "実験室の金庫が開いた！中に古のランタンがある！", "Cassaforte lab aperta! Lanterna Antica all'interno!", "लैब तिजोरी खुल गई! अंदर प्राचीन लालटेन है!", "لیب تجوری کھل گئی! اندر قدیم فانوس ہے!", "Labortresor offen! Antike Laterne darin!", "Cofre lab aberto! Lanterna Antiga lá dentro!", "Brankas Lab terbuka! Lentera Kuno di dalam!")
+        ToastKey.LANTERN_PLACED -> pick(lang, "وضعت الفانوس القديم على الطاولة — افركه لاستدعاء المارد!", "Placed Ancient Lantern on table — rub it to summon the Genie!", "Lanterne posée — frottez-la pour invoquer le Génie !", "Antik Fener masaya kondu — Cini çağırmak için ov!", "فانوس روی میز قرار گرفت — آن را بمالید تا غول ظاهر شود!", "¡Linterna colocada! Frótala para invocar al Genio.", "古老神灯已放上桌子——擦拭它来召唤灯神！", "Фонарь на столе — потрите его, чтобы призвать Джинна!", "고대 랜턴을 테이블에 놓았습니다 — 문질러 지니를 소환하세요!", "ランタンを台座に置いた——こすって魔人を呼び出せ！", "Lanterna sul tavolo — strofinala per evocare il Genio!", "लालटेन मेज़ पर रखी — जिन्न बुलाने के लिए रगड़ें!", "فانوس میز پر رکھا — جن کو بلانے کے لیے رگڑیں!", "Laterne platziert — reibe sie, um den Geist zu rufen!", "Lanterna na mesa — esfregue para invocar o Gênio!", "Lentera ditaruh — gosok untuk memanggil Jin!")
+        ToastKey.GENIE_SUMMONED -> pick(lang, "ظهر مارد الفانوس! تحدث معه وادخل المتاهة الصفراء!", "The Genie of the Lantern appeared! Speak to him & enter the Yellow Maze!", "Le Génie est apparu ! Parlez-lui et entrez dans le Labyrinthe Jaune !", "Fener Cini belirdi! Onunla konuş ve Sarı Labirente gir!", "غول فانوس ظاهر شد! با او صحبت کن و وارد هزارتوی زرد شو!", "¡El Genio apareció! Habla con él y entra al Laberinto Amarillo.", "灯神现身了！与他交谈并进入黄色迷宫！", "Джинн Фонаря явился! Поговорите с ним и войдите в лабиринт!", "랜턴의 지니가 나타났습니다! 말을 걸고 노란 미로로 들어가세요!", "ランタンの魔人が現れた！話しかけて黄色い迷路へ！", "È apparso il Genio! Parlagli ed entra nel Labirinto Giallo!", "जिन्न प्रकट हुआ! उससे बात करें और पीली भूलभुलैया में जाएं!", "فانوس کا جن ظاہر ہوا! اس سے بات کریں اور پیلی بھول بھلیاں میں جائیں!", "Der Flaschengeist erschien! Sprich mit ihm & betritt das Labyrinth!", "O Gênio apareceu! Fale com ele e entre no Labirinto Amarelo!", "Jin Lentera muncul! Bicara padanya & masuki Labirin Kuning!")
+        ToastKey.LAMP_COLLECTED -> pick(lang, "جمعت مصباحاً صغيراً! ($arg1 / 8)", "Collected Small Lamp! ($arg1 / 8)", "Petite lampe collectée ! ($arg1 / 8)", "Küçük Lamba toplandı! ($arg1 / 8)", "چراغ کوچک جمع شد! ($arg1 / 8)", "¡Lámpara pequeña recogida! ($arg1 / 8)", "已收集小灯！（$arg1 / 8）", "Маленькая лампа собрана! ($arg1 / 8)", "작은 램프 획득! ($arg1 / 8)", "小さなランプを入手！($arg1 / 8)", "Piccola lampada raccolta! ($arg1 / 8)", "छोटा लैम्प मिला! ($arg1 / 8)", "چھوٹا لیمپ ملا! ($arg1 / 8)", "Kleine Lampe gesammelt! ($arg1 / 8)", "Pequena lâmpada coletada! ($arg1 / 8)", "Lampu Kecil terkumpul! ($arg1 / 8)")
+        ToastKey.GENIE_KEY_GIVEN -> pick(lang, "منحك مارد الفانوس مفتاح الهروب الثالث!", "The Genie granted you the Genie Escape Key!", "Le Génie vous a donné la clé d'évasion !", "Cin sana 3. Kaçış Anahtarını verdi!", "غول کلید فرار سوم را به تو داد!", "¡El Genio te entregó la Llave de Escape!", "灯神赠予了你第三逃生门钥匙！", "Джинн вручил вам ключ от третьей двери!", "지니가 제3 탈출 열쇠를 건넸습니다!", "魔人から第3の脱出鍵を受け取った！", "Il Genio ti ha donato la Chiave di Fuga!", "जिन्न ने आपको तीसरा निकास चाबी दी!", "جن نے آپ کو تیسرے فرار کی چابی دی!", "Der Geist gab dir den Fluchtschlüssel!", "O Gênio lhe deu a Chave de Fuga!", "Jin memberimu Kunci Kabur Ketiga!")
+        ToastKey.GENIE_DOOR_OPENED -> pick(lang, "فُتح باب الهروب الثالث! اعبره نحو الغابة!", "Third Escape Door opened! Step through to escape!", "3e Porte ouverte ! Fuyez maintenant !", "3. Kaçış Kapısı açıldı! Hemen kaç!", "در فرار سوم باز شد! عبور کن!", "¡3.ª Puerta abierta! ¡Escapa ahora!", "第三逃生门已打开！快冲出去！", "Третья дверь открыта! Бегите!", "제3 탈출문 개방! 지금 탈출하세요!", "第3の脱出扉が開いた！駆け抜けろ！", "Terza porta aperta! Fuggi ora!", "तीसरा द्वार खुल गया! बाहर भागो!", "تیسرا دروازہ کھل گیا! باہر نکلو!", "Drittes Tor offen! Fliehe jetzt!", "3ª porta aberta! Fuja agora!", "Pintu Ketiga terbuka! Kabur sekarang!")
+        ToastKey.MAZE_ENTERED -> pick(lang, "دخلت المتاهة الصفراء — احذر العنكبوت واجمع 8 مصابيح!", "Entered the Yellow Maze — avoid the Spider & find 8 lamps!", "Entré dans le Labyrinthe Jaune — évitez l'araignée !", "Sarı Labirente girdin — örümcekten kaç ve 8 lamba bul!", "وارد هزارتوی زرد شدی — از عنکبوت فرار کن!", "¡Entraste al Laberinto Amarillo! Evita a la araña.", "进入黄色迷宫——避开巨型蜘蛛，收集8盏小灯！", "Вы в Жёлтом лабиринте — берегитесь паука!", "노란 미로 진입 — 거미를 피해 램프 8개를 찾으세요!", "黄色い迷路に入った — 巨大グモを避け8個のランプを探せ！", "Nel Labirinto Giallo — evita il ragno!", "पीली भूलभुलैया में प्रवेश — मकड़ी से बचें!", "پیلی بھول بھلیاں میں داخل — مکڑی سے بچیں!", "Im Gelben Labyrinth — meide die Spinne!", "No Labirinto Amarelo — evite a aranha!", "Masuk Labirin Kuning — hindari laba-laba!")
+        ToastKey.MAZE_RETURNED -> pick(lang, "عدت إلى قاعة مارد الفانوس!", "Returned to the Genie's Chamber!", "De retour dans la salle du Génie !", "Cin odasına geri döndün!", "به تالار غول برگشتی!", "¡Regresaste a la cámara del Genio!", "返回了神灯精灵大厅！", "Вы вернулись в зал Джинна!", "지니의 방으로 돌아왔습니다!", "魔人の間へ戻った！", "Tornato nella sala del Genio!", "जिन्न के कक्ष में लौट आए!", "جن کے کمرے میں واپس آ گئے!", "Zurück in der Geistkammer!", "Voltou à câmara do Gênio!", "Kembali ke ruang Jin!")
+        ToastKey.KNIFE_PICKED -> pick(lang, "التقطت السكين! استخدمها لصد أشباح نوسفراتو الخضراء!", "Picked up the Forest Knife! Slash flying Nosferatu ghosts!", "Couteau récupéré ! Frappez les fantômes verts !", "Bıçak alındı! Uçan Nosferatu hayaletlerine saldır!", "چاقو را برداشتی! ارواح سبز نوسفراتو را بزن!", "¡Cuchillo recogido! Defiéndete de los fantasmas verdes.", "拾取了猎刀！挥刀击退飞行的绿色幽灵！", "Нож подобран! Отбивайтесь от зелёных призраков!", "나이프 획득! 날아오는 초록 유령을 베어내세요!", "ナイフを拾った！飛来する緑の亡霊を斬り払え！", "Coltello raccolto! Colpisci gli spettri verdi!", "चाकू मिल गया! उड़ते हरे प्रेतों पर वार करें!", "چاقو مل گیا! اڑتے سبز بھوتوں پر وار کریں!", "Messer aufgehoben! Wehre die grünen Geister ab!", "Faca coletada! Golpeie os fantasmas verdes!", "Pisau diambil! Tebas hantu hijau yang terbang!")
+        ToastKey.GHOST_BANISHED -> pick(lang, "أصبت شبح نوسفراتو وتبدد مؤقتاً! واصل الركض!", "Ghost slashed & banished back into the mist!", "Fantôme repoussé dans la brume !", "Hayalet kesilip sise dağıldı! Koşmaya devam!", "شبح پراکنده شد! به دویدن ادامه بده!", "¡Fantasma disipado en la niebla!", "击中绿色幽灵并将其驱散！继续奔跑！", "Призрак рассеян в тумане! Бегите дальше!", "유령을 베어 안개 속으로 쫓아냈습니다!", "亡霊を斬り霧の中へ追い払った！", "Spettro respinto nella nebbia!", "प्रेत को मारकर धुंध में भगाया! भागते रहें!", "بھوت کو دھند میں بھگا دیا! دوڑتے رہیں!", "Geist vertrieben! Lauf weiter!", "Fantasma banido na névoa! Continue correndo!", "Hantu ditebas ke kabut! Terus berlari!")
+        ToastKey.STAIR_DROP_LANDED -> pick(lang, "قفزت بنجاح عبر نقطة النزول إلى درج الطابق الرئيسي!", "Dropped safely down onto the Main Staircase!", "Saut réussi sur l'escalier principal !", "Ana merdivene güvenle atladın!", "با موفقیت روی پله اصلی پریدی!", "¡Descendiste con éxito a la escalera principal!", "成功从下落点跳至主楼梯！", "Удачный прыжок на главную лестницу!", "주 계단으로 안전하게 뛰어내렸습니다!", "落下ポイントから主階段へ着地！", "Disceso sulle scale principali!", "मुख्य सीढ़ी पर सुरक्षित उतर गए!", "مرکزی سیڑھی پر محفوظ اتر گئے!", "Sicher auf der Haupttreppe gelandet!", "Caiu com segurança na escada principal!", "Berhasil turun ke tangga utama!")
+        ToastKey.WARDROBE_FOUND -> pick(lang, "لقد رآك تختبئ في الخزانة!", "They saw you hide inside the wardrobe!", "Il vous a vu entrer dans l'armoire !", "Dolaba saklandığını gördü!", "دید که در کمد قایم شدی!", "¡Te vio esconderte en el armario!", "它看见你躲进衣柜了！", "Он видел, как вы спрятались в шкафу!", "옷장에 숨는 것을 들켰습니다!", "クローゼットに隠れるのを見られた！", "Ti ha visto nasconderti nell'armadio!", "उसने तुम्हें अलमारी में छिपते देख लिया!", "اس نے آپ کو الماری میں چھپتے دیکھ لیا!", "Er hat gesehen, wie du dich versteckt hast!", "Ele viu você se esconder no armário!", "Dia melihatmu bersembunyi di lemari!")
     }
 
     fun dayShortBadge(lang: GameLanguage, day: Int): String {
@@ -1098,4 +1183,266 @@ object GameWorldLocalization {
             )
         }
     }
+
+    // ==================== ALPHA 2 LOCALIZATION HELPERS ====================
+
+    fun betaComingMessage(lang: GameLanguage): String = pick(
+        lang,
+        "قادمة في إصدارات البيتا",
+        "Coming in Beta versions",
+        "À venir dans les versions Bêta",
+        "Beta sürümlerinde gelecek",
+        "در نسخه‌های بتا خواهد آمد",
+        "Próximamente en versiones Beta",
+        "将在 Beta 测试版中开放",
+        "Будет доступно в бета-версиях",
+        "베타 버전에서 공개 예정",
+        "ベータ版で登場予定",
+        "In arrivo nelle versioni Beta",
+        "बीटा संस्करणों में आ रहा है",
+        "بیٹا ورژنز میں آ رہا ہے",
+        "Kommt in Beta-Versionen",
+        "Em breve nas versões Beta",
+        "Hadir di versi Beta"
+    )
+
+    fun musicVolumeLabel(lang: GameLanguage): String = pick(
+        lang,
+        "صوت الموسيقى", "Music Volume", "Volume Musique", "Müzik Sesi",
+        "صدای موسیقی", "Volumen Música", "音乐音量", "Громкость музыки",
+        "음악 볼륨", "音楽音量", "Volume Musica", "संगीत वॉल्यूम",
+        "موسیقی کی آواز", "Musiklautstärke", "Volume da Música", "Volume Musik"
+    )
+
+    fun sfxVolumeLabel(lang: GameLanguage): String = pick(
+        lang,
+        "صوت المؤثرات", "SFX Volume", "Volume Effets", "Efekt Sesi",
+        "صدای افکت‌ها", "Volumen Efectos", "音效音量", "Громкость эффектов",
+        "효과음 볼륨", "効果音音量", "Volume Effetti", "ध्वनि प्रभाव",
+        "اثرات کی آواز", "Effektlautstärke", "Volume de Efeitos", "Volume Efek"
+    )
+
+    fun cuteSpiderLabel(lang: GameLanguage): String = pick(
+        lang,
+        "وضع العنكبوت اللطيف", "Cute Spider Mode", "Mode Araignée Mignonne", "Sevimli Örümcek Modu",
+        "حالت عنکبوت بامزه", "Modo Araña Tierna", "可爱蜘蛛模式", "Милый паук",
+        "귀여운 거미 모드", "かわいいクモモード", "Modalità Ragno Carino", "क्यूट मकड़ी मोड",
+        "پیاری مکڑی موڈ", "Niedliche Spinne", "Modo Aranha Fofa", "Mode Laba-laba Lucu"
+    )
+
+    fun cuteSpiderHint(lang: GameLanguage): String = pick(
+        lang,
+        "يغيّر مظهر عنكبوت المتاهة فقط دون تقليل الصعوبة.",
+        "Changes the Maze Spider's look only — difficulty stays identical.",
+        "Change seulement l'apparence de l'araignée — difficulté inchangée.",
+        "Yalnızca örümceğin görünümünü değiştirir — zorluk aynı kalır.",
+        "فقط ظاهر عنکبوت را تغییر می‌دهد — سختی ثابت می‌ماند.",
+        "Solo cambia el aspecto de la araña — la dificultad no cambia.",
+        "仅改变迷宫蜘蛛外观，难度保持不变。",
+        "Меняет только внешний вид паука — сложность прежняя.",
+        "미로 거미의 외형만 변경하며 난이도는 동일합니다.",
+        "迷路のクモの見た目だけ変更（難易度は同じ）。",
+        "Cambia solo l'aspetto del ragno — difficoltà invariata.",
+        "केवल मकड़ी का रूप बदलता है — कठिनाई वही रहती है।",
+        "صرف مکڑی کی شکل بدلتا ہے — مشکل وہی رہتی ہے۔",
+        "Ändert nur das Aussehen der Spinne — Schwierigkeit bleibt gleich.",
+        "Muda apenas o visual da aranha — dificuldade inalterada.",
+        "Hanya mengubah tampilan laba-laba — kesulitan tetap sama."
+    )
+
+    fun part2Title(lang: GameLanguage): String = pick(
+        lang,
+        "الجزء الثاني: الغابة المظلمة",
+        "PART 2: THE DARK FOREST",
+        "PARTIE 2 : LA FORÊT SOMBRE",
+        "BÖLÜM 2: KARANLIK ORMAN",
+        "بخش ۲: جنگل تاریک",
+        "PARTE 2: EL BOSQUE OSCURO",
+        "第二部：黑暗森林",
+        "ЧАСТЬ 2: ТЁМНЫЙ ЛЕС",
+        "파트 2: 어두운 숲",
+        "パート2：暗黒の森",
+        "PARTE 2: LA FORESTA OSCURA",
+        "भाग 2: अंधेरा जंगल",
+        "حصہ 2: تاریک جنگل",
+        "TEIL 2: DER DUNKLE WALD",
+        "PARTE 2: A FLORESTA SOMBRIA",
+        "BAGIAN 2: HUTAN GELAP"
+    )
+
+    fun part2IntroSubtitle(lang: GameLanguage): String = pick(
+        lang,
+        "هربت من القصر... لكن أشباح نوسفراتو الخضراء تحلق بين أشجار الغابة! التقط السكين من الأرض وابقَ حياً حتى البوابة!",
+        "You escaped the manor... yet glowing green ghosts of Nosferatu soar among the trees! Grab the knife on the ground and reach the sanctuary gate!",
+        "Vous avez fui le manoir... mais les fantômes verts de Nosferatu rôdent ! Prenez le couteau au sol et survivez jusqu'à la sortie !",
+        "Malikaneden kaçtın... ama Nosferatu'nun yeşil hayaletleri ormanda uçuyor! Yerden bıçağı al ve çıkışa ulaş!",
+        "از عمارت فرار کردی... اما ارواح سبز نوسفراتو میان درختان پرواز می‌کنند! چاقو را از زمین بردار و به دروازه برس!",
+        "Escapaste de la mansión... ¡pero fantasmas verdes de Nosferatu vuelan entre los árboles! Toma el cuchillo del suelo y llega a la salida.",
+        "你逃出了庄园……但泛着绿光的诺斯费拉图幽灵正在林间飞舞！捡起地上的猎刀，杀出重围到达出口！",
+        "Вы сбежали из особняка... но зелёные призраки Носферату кружат в лесу! Подберите нож с земли и доберитесь до выхода!",
+        "저택에서 탈출했지만... 숲속에 초록빛 노스페라투 유령들이 날아다닙니다! 땅의 나이프를 주워 출구까지 살아남으세요!",
+        "館から脱出したが……緑に光るノスフェラトゥの亡霊が森を舞う！地面のナイフを拾い脱出ゲートを目指せ！",
+        "Sei fuggito dal maniero... ma gli spettri verdi di Nosferatu volano nel bosco! Prendi il coltello da terra e raggiungi l'uscita!",
+        "आप हवेली से भाग निकले... पर हरे प्रेत जंगल में उड़ रहे हैं! ज़मीन से चाकू उठाएं और निकास द्वार तक पहुँचें!",
+        "آپ حویلی سے نکل آئے... مگر سبز بھوت جنگل میں اڑ رہے ہیں! زمین سے چاقو اٹھائیں اور باہر نکلنے کے گیٹ تک پہنچیں!",
+        "Du bist entkommen... doch grün leuchtende Nosferatu-Geister schweben im Wald! Nimm das Messer vom Boden und erreiche das Tor!",
+        "Você escapou da mansão... mas fantasmas verdes de Nosferatu voam pela floresta! Pegue a faca no chão e chegue à saída!",
+        "Kamu lolos dari puri... namun hantu hijau Nosferatu melayang di hutan! Ambil pisau di tanah dan capai gerbang keluar!"
+    )
+
+    fun healthLabel(lang: GameLanguage): String = pick(
+        lang,
+        "الصحة", "HEALTH", "SANTÉ", "SAĞLIK",
+        "سلامتی", "SALUD", "生命值", "ЗДОРОВЬЕ",
+        "체력", "体力", "SALUTE", "स्वास्थ्य",
+        "صحت", "LEBEN", "SAÚDE", "DARAH"
+    )
+
+    fun slashLabel(lang: GameLanguage): String = pick(
+        lang,
+        "طعن بالسكين", "SLASH", "FRAPPER", "SALDIR",
+        "ضربه چاقو", "ATACAR", "挥刀", "УДАР",
+        "베기", "斬る", "COLPISCI", "वार करें",
+        "وار کریں", "SCHLAG", "GOLPEAR", "TEBAS"
+    )
+
+    fun lampsCounterLabel(lang: GameLanguage, collected: Int): String = pick(
+        lang,
+        "المصابيح: $collected / 8",
+        "Lamps: $collected / 8",
+        "Lampes : $collected / 8",
+        "Lambalar: $collected / 8",
+        "چراغ‌ها: $collected / 8",
+        "Lámparas: $collected / 8",
+        "小灯：$collected / 8",
+        "Лампы: $collected / 8",
+        "램프: $collected / 8",
+        "ランプ: $collected / 8",
+        "Lampade: $collected / 8",
+        "लैम्प: $collected / 8",
+        "لیمپ: $collected / 8",
+        "Lampen: $collected / 8",
+        "Lâmpadas: $collected / 8",
+        "Lampu: $collected / 8"
+    )
+
+    fun genieDialogue(lang: GameLanguage, lampsCollected: Int, rewardClaimed: Boolean): String = when {
+        rewardClaimed -> pick(
+            lang,
+            "مارد الفانوس: «مفتاح الهروب الثالث معك الآن يا صديقي! افتح الباب بجواري وانطلق نحو الحرية!»",
+            "Genie: \"You have my Escape Key, friend! Unlock the Third Escape Door beside me and flee!\"",
+            "Génie : « Vous avez la clé ! Ouvrez la troisième porte à côté de moi et fuyez ! »",
+            "Cin: \"Kaçış anahtarı sende dostum! Yanımdaki 3. kapıyı aç ve özgürlüğe koş!\"",
+            "غول فانوس: «کلید فرار دست توست دوست من! درِ کنار مرا باز کن و بگریز!»",
+            "Genio: «¡Ya tienes mi llave! ¡Abre la tercera puerta a mi lado y escapa!»",
+            "灯神：「朋友，你已经拿到了逃生钥匙！快打开我身旁的第三扇逃生门吧！」",
+            "Джинн: «Ключ у тебя, друг! Открой третью дверь рядом со мной и беги!»",
+            "지니: \"탈출 열쇠를 가졌군! 내 옆의 제3 탈출문을 열고 자유를 향해 달려가게!\"",
+            "魔人：「鍵は渡したぞ、友よ！私の隣の第3の扉を開けて脱出するのだ！」",
+            "Genio: «Hai la chiave, amico! Apri la terza porta accanto a me e fuggi!»",
+            "जिन्न: \"तुम्हारे पास मेरी चाबी है मित्र! मेरे पास वाला तीसरा द्वार खोलो और भाग जाओ!\"",
+            "جن: \"تمہارے پاس میری چابی ہے دوست! میرے ساتھ والا تیسرا دروازہ کھولو اور بھاگ جاؤ!\"",
+            "Geist: „Du hast den Schlüssel, Freund! Öffne das dritte Tor neben mir und fliehe!“",
+            "Gênio: \"Você já tem minha chave, amigo! Abra a terceira porta ao meu lado e fuja!\"",
+            "Jin: \"Kau sudah punya kunciku, kawan! Buka pintu ketiga di sebelahku dan larilah!\""
+        )
+        lampsCollected >= 8 -> pick(
+            lang,
+            "مارد الفانوس: «أحسنت يا شجاع! جمعت المصابيح الـ8 كلها — خذ مفتاح الهروب الثالث مني الآن!»",
+            "Genie: \"Well done, brave soul! You brought all 8 lamps — take my Genie Escape Key!\"",
+            "Génie : « Bravo ! Vous avez les 8 lampes — prenez ma clé d'évasion ! »",
+            "Cin: \"Aferin cesur yolcu! 8 lambanın hepsini getirdin — işte kaçış anahtarın!\"",
+            "غول فانوس: «آفرین! هر ۸ چراغ را آوردی — کلید فرار سوم را بگیر!»",
+            "Genio: «¡Excelente! Trajiste las 8 lámparas — ¡toma mi llave de escape!»",
+            "灯神：「干得好，勇士！8盏小灯已集齐——收下我的逃生钥匙吧！」",
+            "Джинн: «Молодец! Все 8 ламп собраны — держи ключ от третьей двери!»",
+            "지니: \"훌륭하군! 8개의 램프를 모두 모았으니 내 탈출 열쇠를 받게!\"",
+            "魔人：「見事だ！8つのランプを集めたな——さあ、脱出の鍵を受け取れ！」",
+            "Genio: «Ben fatto! Hai tutte le 8 lampade — prendi la chiave di fuga!»",
+            "जिन्न: \"शाबाश! तुमने सभी 8 लैम्प इकट्ठा कर लिए — लो मेरी निकास चाबी!\"",
+            "جن: \"شاباش! تم نے تمام 8 لیمپ جمع کر لیے — یہ لو میری فرار کی چابی!\"",
+            "Geist: „Hervorragend! Alle 8 Lampen sind da — nimm meinen Fluchtschlüssel!“",
+            "Gênio: \"Muito bem! Você trouxe todas as 8 lâmpadas — pegue a chave de fuga!\"",
+            "Jin: \"Bagus sekali! Semua 8 lampu terkumpul — ambil kunci kabur dariku!\""
+        )
+        else -> pick(
+            lang,
+            "مارد الفانوس: «مرحباً أيها الزائر! لست عدواً لك. فتحت لك بوابة المتاهة الصفراء — أحضر لي 8 مصابيح صغيرة واحذر العنكبوت الضخم!» ($lampsCollected/8)",
+            "Genie: \"Greetings, traveler! I am your friend. I opened the Yellow Maze portal — bring me 8 small lamps and beware the Giant Spider!\" ($lampsCollected/8)",
+            "Génie : « Salut voyageur ! Je suis ton allié. Entre dans le Labyrinthe Jaune et rapporte 8 petites lampes ! » ($lampsCollected/8)",
+            "Cin: \"Selam yolcu! Ben dostunum. Sarı Labirenti açtım — dev örümcekten kaçarak 8 küçük lamba getir!\" ($lampsCollected/8)",
+            "غول فانوس: «سلام مسافر! من دوست تو هستم. دروازه هزارتوی زرد باز شد — ۸ چراغ کوچک بیاور و مراقب عنکبوت باش!» ($lampsCollected/8)",
+            "Genio: «¡Saludos! Soy tu aliado. Abrí el Laberinto Amarillo: tráeme 8 lámparas pequeñas y evita a la araña gigante.» ($lampsCollected/8)",
+            "灯神：「你好旅人！我是你的朋友。我已开启黄色迷宫之门——带回8盏小灯，小心巨型蜘蛛！」($lampsCollected/8)",
+            "Джинн: «Приветствую, путник! Я друг. Я открыл Жёлтый лабиринт — принеси 8 ламп и остерегайся паука!» ($lampsCollected/8)",
+            "지니: \"반갑네! 난 자네 편이야. 노란 미로를 열었으니 거대 거미를 피해 작은 램프 8개를 가져오게!\" ($lampsCollected/8)",
+            "魔人：「ようこそ旅人よ！私は味方だ。黄色い迷路を開いたぞ。巨大グモを避け8つの小さなランプを集めてくれ！」($lampsCollected/8)",
+            "Genio: «Salute viaggiatore! Sono tuo amico. Ho aperto il Labirinto Giallo: portami 8 lampade e evita il ragno!» ($lampsCollected/8)",
+            "जिन्न: \"नमस्ते यात्री! मैं तुम्हारा मित्र हूँ। पीली भूलभुलैया खुल गई है — 8 छोटे लैम्प लाओ और मकड़ी से बचो!\" ($lampsCollected/8)",
+            "جن: \"خوش آمدید! میں تمہارا دوست ہوں۔ پیلی بھول بھلیاں کھل گئی ہے — 8 چھوٹے لیمپ لاؤ اور مکڑی سے بچو!\" ($lampsCollected/8)",
+            "Geist: „Willkommen! Ich bin dein Freund. Hol mir 8 kleine Lampen aus dem Gelben Labyrinth und meide die Spinne!“ ($lampsCollected/8)",
+            "Gênio: \"Olá viajante! Sou seu amigo. Abri o Labirinto Amarelo — traga 8 lâmpadas pequenas e fuja da aranha!\" ($lampsCollected/8)",
+            "Jin: \"Salam pengelana! Aku temanmu. Masuki Labirin Kuning dan bawa 8 lampu kecil, waspadai laba-laba raksasa!\" ($lampsCollected/8)"
+        )
+    }
+
+    fun part2GameOverTitle(lang: GameLanguage): String = pick(
+        lang,
+        "سقطت في الغابة المظلمة!",
+        "Fallen in the Dark Forest!",
+        "Tombé dans la Forêt Sombre !",
+        "Karanlık Ormanda Yenildin!",
+        "در جنگل تاریک از پا درآمدی!",
+        "¡Caíste en el Bosque Oscuro!",
+        "倒在了黑暗森林中！",
+        "Вы пали в Тёмном лесу!",
+        "어두운 숲에서 쓰러졌습니다!",
+        "暗黒の森で力尽きた！",
+        "Caduto nella Foresta Oscura!",
+        "अंधेरे जंगल में हार गए!",
+        "تاریک جنگل میں گر گئے!",
+        "Im Dunklen Wald gefallen!",
+        "Caiu na Floresta Sombria!",
+        "Tumbang di Hutan Gelap!"
+    )
+
+    fun genieEscapeDesc(lang: GameLanguage): String = pick(
+        lang,
+        "حرّرت مارد الفانوس وجمعت المصابيح الـ8 وفتحت باب الهروب الثالث!",
+        "You solved the musical discs, aided the Genie of the Lantern, and unlocked the Third Escape Door!",
+        "Vous avez aidé le Génie de la Lanterne et ouvert la troisième porte d'évasion !",
+        "Fener Cinine yardım edip 3. kaçış kapısını açtın!",
+        "به غول فانوس کمک کردی و در فرار سوم را گشودی!",
+        "¡Ayudaste al Genio de la Linterna y abriste la tercera puerta de escape!",
+        "你解开了唱片谜题，帮助神灯精灵打开了第三扇逃生门！",
+        "Вы помогли Джинну Фонаря и открыли третью дверь побега!",
+        "음반 퍼즐을 풀고 랜턴의 지니를 도와 제3 탈출문을 열었습니다!",
+        "レコードの謎を解き、魔人の助けで第3の扉を開いた！",
+        "Hai aiutato il Genio della Lanterna e aperto la terza porta di fuga!",
+        "आपने जिन्न की मदद की और तीसरा निकास द्वार खोल दिया!",
+        "آپ نے فانوس کے جن کی مدد کی اور تیسرا فرار دروازہ کھول دیا!",
+        "Du hast dem Flaschengeist geholfen und das dritte Fluchttor geöffnet!",
+        "Você ajudou o Gênio da Lanterna e abriu a terceira porta de fuga!",
+        "Kamu membantu Jin Lentera dan membuka pintu kabur ketiga!"
+    )
+
+    fun part2VictoryDesc(lang: GameLanguage): String = pick(
+        lang,
+        "نجوت من قصر نوسفراتو وهزمت أشباح الغابة الخضراء لتصل إلى طريق النجاة الكامل!",
+        "You survived Nosferatu's Manor AND outlasted the flying green ghosts of the Dark Forest!",
+        "Vous avez survécu au manoir de Nosferatu ET aux fantômes verts de la Forêt Sombre !",
+        "Nosferatu Malikanesinden kurtuldun VE Karanlık Ormanın yeşil hayaletlerini atlattın!",
+        "هم از قصر نوسفراتو گریختی و هم از ارواح سبز جنگل تاریک جان سالم به در بردی!",
+        "¡Sobreviviste a la Mansión de Nosferatu y venciste a los fantasmas verdes del Bosque Oscuro!",
+        "你不仅逃出了诺斯费拉图庄园，还从黑暗森林的绿色幽灵手中成功生还！",
+        "Вы сбежали из особняка Носферату и одолели зелёных призраков Тёмного леса!",
+        "노스페라투 저택에서 탈출하고 어두운 숲의 초록 유령들까지 이겨냈습니다!",
+        "ノスフェラトゥの館を脱出し、暗黒の森の緑の亡霊たちも生き延びた！",
+        "Sei sopravvissuto al maniero di Nosferatu e agli spettri verdi della Foresta Oscura!",
+        "आप नोस्फेरातु की हवेली और अंधेरे जंगल के हरे प्रेतों दोनों से बच निकले!",
+        "آپ نوسفراتو کی حویلی اور تاریک جنگل کے سبز بھوتوں دونوں سے بچ نکلے!",
+        "Du hast Nosferatus Anwesen UND die grünen Geister des Dunklen Waldes überlebt!",
+        "Você sobreviveu à Mansão de Nosferatu e aos fantasmas verdes da Floresta Sombria!",
+        "Kamu selamat dari Puri Nosferatu DAN lolos dari hantu hijau Hutan Gelap!"
+    )
 }
