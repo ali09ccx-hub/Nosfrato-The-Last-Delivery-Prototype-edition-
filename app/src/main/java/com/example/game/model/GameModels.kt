@@ -75,7 +75,7 @@ data class GameSettings(
     val musicEnabled: Boolean = true,
     val cuteSpiderMode: Boolean = false,
     val graphicsQuality: GraphicsQuality = GraphicsQuality.STANDARD,
-    val shaderQuality: Int = 1, // 0 = Low, 1 = Medium, 2 = High
+    val shaderQuality: Int = 2, // 0 = Low, 1 = Medium, 2 = Ultra
     val targetFps: Int = 60,    // 30, 45, 60
     val language: GameLanguage = GameLanguage.AR,
     val showObjectiveHint: Boolean = true
@@ -571,7 +571,8 @@ data class EnemyEntity(
     val hoverY: Float = 0f,
     val witnessedHidingSpotId: String? = null,
     val checkWardrobeTimer: Float = 0f,
-    val ghostBanishTimer: Float = 0f
+    val ghostBanishTimer: Float = 0f,
+    val hasSpottedScreamPlayed: Boolean = false
 )
 
 data class BatSwarm(

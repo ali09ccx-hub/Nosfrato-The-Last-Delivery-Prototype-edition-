@@ -1,0 +1,31 @@
+name: Build iOS Export (.ipa & .xcarchive)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project & Archive Unsigned IPA
+        run: |
+          chmod +x iosApp/scripts/build-ios.sh
+          ./iosApp/scripts/build-ios.sh
+
+      - name: Upload iOS Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nosferato-last-delivery-ios
+          path: |
+            iosApp/build/Nosferato-Last-Delivery-iOS-unsigned.ipa
+            iosApp/build/Nosferato.xcarchive

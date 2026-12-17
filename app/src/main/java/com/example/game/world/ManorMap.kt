@@ -460,6 +460,43 @@ object ManorMap {
         }
     }
 
+    /** True if two floor indices and positions lie in/near the same connecting staircase corridor (A, B, or C). */
+    fun isInSharedStairZone(f1: Int, x1: Float, z1: Float, f2: Int, x2: Float, z2: Float): Boolean {
+        val lo = min(f1, f2)
+        val hi = max(f1, f2)
+        if (hi - lo != 1) return false
+        val minX = 9.0f * TILE_SIZE
+        val maxX = 13.0f * TILE_SIZE
+        if (x1 !in minX..maxX || x2 !in minX..maxX) return false
+        return when (lo) {
+            0 -> z1 in (8.5f * TILE_SIZE)..(13.8f * TILE_SIZE) && z2 in (8.5f * TILE_SIZE)..(13.8f * TILE_SIZE)
+            1 -> z1 in (12.6f * TILE_SIZE)..(18.0f * TILE_SIZE) && z2 in (12.6f * TILE_SIZE)..(18.0f * TILE_SIZE)
+            2 -> z1 in (8.5f * TILE_SIZE)..(13.8f * TILE_SIZE) && z2 in (8.5f * TILE_SIZE)..(13.8f * TILE_SIZE)
+            else -> false
+        }
+    }
+
+    /** Exact half-extents (hx, hz) for solid decorative props taking rotation yaw into account. */
+    fun decorHalfExtents(kind: DecorKind, yaw: Float, fallbackRadius: Float): Pair<Float, Float> {
+        val (baseHx, baseHz) = when (kind) {
+            DecorKind.ROYAL_BED -> 0.72f to 0.94f
+            DecorKind.VELVET_SOFA -> 0.76f to 0.36f
+            DecorKind.STUDY_DESK -> 0.68f to 0.36f
+            DecorKind.KITCHEN_STOVE -> 0.64f to 0.36f
+            DecorKind.PRISON_COT -> 0.44f to 0.78f
+            DecorKind.ARMCHAIR -> 0.38f to 0.38f
+            DecorKind.GRANDFATHER_CLOCK -> 0.36f to 0.28f
+            DecorKind.SIDE_TABLE -> 0.34f to 0.34f
+            DecorKind.WOOD_CRATE -> 0.42f to 0.42f
+            DecorKind.WINE_BARREL -> 0.34f to 0.34f
+            DecorKind.FLOOR_CANDELABRA -> 0.28f to 0.28f
+            DecorKind.GOTHIC_PILLAR -> 0.34f to 0.34f
+            else -> fallbackRadius to fallbackRadius
+        }
+        val swap = kotlin.math.abs(sin(yaw)) > 0.7f
+        return if (swap) (baseHz to baseHx) else (baseHx to baseHz)
+    }
+
     /** Automatically resolves floor handoff when walking across Staircase A, B, or C. */
     fun resolveFloorTransition(currentFloor: Int, wx: Float, wz: Float): Int {
         val (tx, tz) = worldToTile(wx, wz)
@@ -620,13 +657,13 @@ object ManorMap {
         addProp("pillar_main_nw", 1, DecorKind.GOTHIC_PILLAR, 8, 6, offX = -0.45f, offZ = -0.45f, radius = 0.34f)
         addProp("pillar_main_ne", 1, DecorKind.GOTHIC_PILLAR, 14, 6, offX = 0.45f, offZ = -0.45f, radius = 0.34f)
         addProp("clock_main_hall", 1, DecorKind.GRANDFATHER_CLOCK, 8, 7, offX = -0.68f, offZ = 0f, yaw = halfPi, radius = 0.36f)
-        addProp("candelabra_main_w", 1, DecorKind.FLOOR_CANDELABRA, 10, 6, offX = -0.15f, offZ = -0.65f, radius = 0.28f)
-        addProp("candelabra_main_e", 1, DecorKind.FLOOR_CANDELABRA, 12, 6, offX = 0.15f, offZ = -0.65f, radius = 0.28f)
-        addProp("painting_main_n1", 1, DecorKind.WALL_PAINTING, 9, 6, offZ = -1.14f, yaw = 0f)
-        addProp("painting_main_n2", 1, DecorKind.WALL_PAINTING, 13, 6, offZ = -1.14f, yaw = 0f)
+        addProp("candelabra_main_w", 1, DecorKind.FLOOR_CANDELABRA, 8, 13, offX = -0.45f, offZ = 0.45f, radius = 0.28f)
+        addProp("candelabra_main_e", 1, DecorKind.FLOOR_CANDELABRA, 14, 9, offX = 0.45f, offZ = -0.45f, radius = 0.28f)
+        addProp("painting_main_n1", 1, DecorKind.WALL_PAINTING, 8, 8, offX = -1.14f, yaw = halfPi)
+        addProp("painting_main_n2", 1, DecorKind.WALL_PAINTING, 14, 12, offX = 1.14f, yaw = -halfPi)
         addProp("sofa_south_foyer", 1, DecorKind.VELVET_SOFA, 11, 18, offX = 0f, offZ = 0.48f, yaw = pi, radius = 0.50f)
         addProp("candelabra_south_foyer", 1, DecorKind.FLOOR_CANDELABRA, 9, 18, offX = -0.35f, offZ = 0.45f, radius = 0.28f)
-        addProp("painting_south_foyer", 1, DecorKind.WALL_PAINTING, 11, 18, offZ = 1.14f, yaw = pi)
+        addProp("painting_south_foyer", 1, DecorKind.WALL_PAINTING, 13, 18, offZ = 1.14f, yaw = pi)
 
         // Grand Library (1..6, 6..12) — plush reading room + study corner
         addProp("rug_library", 1, DecorKind.CRIMSON_RUG, 5, 9, yaw = 0f)
@@ -635,7 +672,7 @@ object ManorMap {
         addProp("side_library_1", 1, DecorKind.SIDE_TABLE, 5, 11, offX = 0.25f, offZ = 0.10f, radius = 0.32f)
         addProp("candelabra_library", 1, DecorKind.FLOOR_CANDELABRA, 1, 6, offX = -0.45f, offZ = -0.45f, radius = 0.28f)
         addProp("clock_library", 1, DecorKind.GRANDFATHER_CLOCK, 1, 12, offX = -0.55f, offZ = 0.35f, yaw = halfPi, radius = 0.36f)
-        addProp("painting_library_1", 1, DecorKind.WALL_PAINTING, 3, 6, offZ = -1.14f, yaw = 0f)
+        addProp("painting_library_1", 1, DecorKind.WALL_PAINTING, 5, 6, offZ = -1.14f, yaw = 0f)
         addProp("painting_library_2", 1, DecorKind.WALL_PAINTING, 4, 12, offZ = 1.14f, yaw = pi)
 
         // Sitting Lounge / Parlor (16..22, 6..11) — cozy aristocratic parlor!
@@ -647,7 +684,7 @@ object ManorMap {
         addProp("side_lounge_center", 1, DecorKind.SIDE_TABLE, 19, 8, offX = 0f, offZ = 0f, radius = 0.34f)
         addProp("clock_lounge", 1, DecorKind.GRANDFATHER_CLOCK, 22, 6, offX = 0.52f, offZ = -0.35f, yaw = -halfPi, radius = 0.36f)
         addProp("candelabra_lounge", 1, DecorKind.FLOOR_CANDELABRA, 16, 6, offX = -0.45f, offZ = -0.45f, radius = 0.28f)
-        addProp("painting_lounge_1", 1, DecorKind.WALL_PAINTING, 19, 6, offZ = -1.14f, yaw = 0f)
+        addProp("painting_lounge_1", 1, DecorKind.WALL_PAINTING, 16, 10, offX = -1.14f, yaw = halfPi)
         addProp("painting_lounge_2", 1, DecorKind.WALL_PAINTING, 22, 9, offX = 1.14f, yaw = -halfPi)
         addProp("painting_lounge_3", 1, DecorKind.WALL_PAINTING, 19, 11, offZ = 1.14f, yaw = pi)
 
@@ -676,7 +713,7 @@ object ManorMap {
         addProp("candelabra_dw_2", 2, DecorKind.FLOOR_CANDELABRA, 6, 2, offX = 0.45f, offZ = -0.45f, radius = 0.28f)
         addProp("side_dw_1", 2, DecorKind.SIDE_TABLE, 2, 5, offX = -0.45f, offZ = 0.45f, radius = 0.34f)
         addProp("clock_dw", 2, DecorKind.GRANDFATHER_CLOCK, 6, 5, offX = 0.50f, offZ = 0.35f, yaw = -halfPi, radius = 0.36f)
-        addProp("painting_dw_1", 2, DecorKind.WALL_PAINTING, 4, 2, offZ = -1.14f, yaw = 0f)
+        addProp("painting_dw_1", 2, DecorKind.WALL_PAINTING, 6, 4, offX = 1.14f, yaw = -halfPi)
         addProp("painting_dw_2", 2, DecorKind.WALL_PAINTING, 2, 4, offX = -1.14f, yaw = halfPi)
 
         // LARGE Royal Central Banquet Hall (8..14, 2..5)
@@ -684,7 +721,7 @@ object ManorMap {
         addProp("candelabra_dc_2", 2, DecorKind.FLOOR_CANDELABRA, 14, 2, offX = 0.45f, offZ = -0.45f, radius = 0.28f)
         addProp("pillar_dc_w", 2, DecorKind.GOTHIC_PILLAR, 8, 5, offX = -0.42f, offZ = 0.42f, radius = 0.34f)
         addProp("pillar_dc_e", 2, DecorKind.GOTHIC_PILLAR, 14, 5, offX = 0.42f, offZ = 0.42f, radius = 0.34f)
-        addProp("painting_dc_1", 2, DecorKind.WALL_PAINTING, 11, 2, offZ = -1.14f, yaw = 0f)
+        addProp("painting_dc_1", 2, DecorKind.WALL_PAINTING, 12, 5, offZ = 1.14f, yaw = pi)
         addProp("painting_dc_2", 2, DecorKind.WALL_PAINTING, 8, 3, offX = -1.14f, yaw = halfPi)
         addProp("painting_dc_3", 2, DecorKind.WALL_PAINTING, 14, 3, offX = 1.14f, yaw = -halfPi)
 
@@ -699,7 +736,7 @@ object ManorMap {
         // Royal Kitchen (2..6, 9..12) — stove, pantry barrels, crates, prep table (3,11)
         addProp("stove_kitchen", 2, DecorKind.KITCHEN_STOVE, 2, 9, offX = -0.35f, offZ = -0.45f, yaw = 0f, radius = 0.50f)
         addProp("barrel_kitchen_1", 2, DecorKind.WINE_BARREL, 6, 9, offX = 0.42f, offZ = -0.40f, radius = 0.35f)
-        addProp("barrel_kitchen_2", 2, DecorKind.WINE_BARREL, 6, 10, offX = 0.42f, offZ = 0f, radius = 0.35f)
+        addProp("barrel_kitchen_2", 2, DecorKind.WINE_BARREL, 2, 11, offX = -0.42f, offZ = 0f, radius = 0.35f)
         addProp("crate_kitchen_1", 2, DecorKind.WOOD_CRATE, 2, 12, offX = -0.35f, offZ = 0.40f, radius = 0.42f)
 
         // LARGE Nosferatu's Chamber (15..21, 9..14) — opulent master bedroom suite!
@@ -713,8 +750,8 @@ object ManorMap {
         addProp("candelabra_nosf_1", 2, DecorKind.FLOOR_CANDELABRA, 15, 9, offX = -0.45f, offZ = -0.45f, radius = 0.28f)
         addProp("candelabra_nosf_2", 2, DecorKind.FLOOR_CANDELABRA, 21, 14, offX = 0.45f, offZ = 0.45f, radius = 0.28f)
         addProp("painting_nosf_1", 2, DecorKind.WALL_PAINTING, 20, 9, offZ = -1.14f, yaw = 0f)
-        addProp("painting_nosf_2", 2, DecorKind.WALL_PAINTING, 21, 12, offX = 1.14f, yaw = -halfPi)
-        addProp("painting_nosf_3", 2, DecorKind.WALL_PAINTING, 18, 14, offZ = 1.14f, yaw = pi)
+        addProp("painting_nosf_2", 2, DecorKind.WALL_PAINTING, 15, 10, offX = -1.14f, yaw = halfPi)
+        addProp("painting_nosf_3", 2, DecorKind.WALL_PAINTING, 17, 14, offZ = 1.14f, yaw = pi)
 
         // Small Defense Room (3..6, 14..16) — weapon armory feel
         addProp("crate_defense_1", 2, DecorKind.WOOD_CRATE, 3, 16, offX = -0.35f, offZ = 0.35f, radius = 0.40f)
@@ -777,7 +814,7 @@ object ManorMap {
         addProp("pillar_f3_2", 3, DecorKind.GOTHIC_PILLAR, 15, 14, offX = 0.35f, offZ = -0.35f, radius = 0.34f)
         addProp("candelabra_f3_1", 3, DecorKind.FLOOR_CANDELABRA, 7, 17, offX = -0.40f, offZ = 0.40f, radius = 0.28f)
         addProp("candelabra_f3_2", 3, DecorKind.FLOOR_CANDELABRA, 16, 17, offX = 0.40f, offZ = 0.40f, radius = 0.28f)
-        addProp("sofa_f3_1", 3, DecorKind.VELVET_SOFA, 15, 6, offX = 0.42f, offZ = 0f, yaw = -halfPi, radius = 0.50f)
+        addProp("sofa_f3_1", 3, DecorKind.VELVET_SOFA, 15, 8, offX = 0.42f, offZ = 0f, yaw = -halfPi, radius = 0.50f)
         addProp("clock_f3_1", 3, DecorKind.GRANDFATHER_CLOCK, 8, 2, offX = -0.45f, offZ = -0.40f, yaw = halfPi, radius = 0.36f)
 
         // ==================== ALPHA 2: FLOOR 0 LOWER GENIE CORRIDOR DECOR ====================
@@ -809,7 +846,10 @@ object ManorMap {
     val STATIC_COLLIDERS: List<StaticCollider> by lazy {
         val list = mutableListOf<StaticCollider>()
         for (dt in DINING_TABLES) {
-            list += StaticCollider(dt.floor, dt.cx - dt.width * 0.52f, dt.cx + dt.width * 0.52f, dt.cz - dt.length * 0.52f, dt.cz + dt.length * 0.52f)
+            // Includes dining chair rows along the east & west sides so characters route around chairs smoothly!
+            val hx = dt.width * 0.5f + 0.44f
+            val hz = dt.length * 0.5f + 0.14f
+            list += StaticCollider(dt.floor, dt.cx - hx, dt.cx + hx, dt.cz - hz, dt.cz + hz)
         }
         for (sh in LIBRARY_SHELVES) {
             list += StaticCollider(sh.floor, sh.x - sh.sx * 0.5f, sh.x + sh.sx * 0.5f, sh.z - sh.sz * 0.5f, sh.z + sh.sz * 0.5f)
@@ -866,11 +906,11 @@ object ManorMap {
             list += StaticCollider(h.floor, h.worldX - rx, h.worldX + rx, h.worldZ - rz, h.worldZ + rz)
         }
 
-        // Solid Decorative Props
+        // Solid Decorative Props (using accurate rotated rectangular footprints so corners/edges never clip!)
         for (dp in DECOR_PROPS) {
             if (dp.colliderRadius > 0.05f) {
-                val r = dp.colliderRadius
-                list += StaticCollider(dp.floor, dp.x - r, dp.x + r, dp.z - r, dp.z + r)
+                val (hx, hz) = decorHalfExtents(dp.kind, dp.yaw, dp.colliderRadius)
+                list += StaticCollider(dp.floor, dp.x - hx, dp.x + hx, dp.z - hz, dp.z + hz)
             }
         }
         list
@@ -886,7 +926,9 @@ object ManorMap {
             ChandelierSpec(2, tileCenter(4, 3).first, tileCenter(4, 3).second, 0.88f),
             ChandelierSpec(2, tileCenter(11, 3).first, tileCenter(11, 3).second, 1.15f),
             ChandelierSpec(2, tileCenter(18, 3).first, tileCenter(18, 3).second, 0.88f),
-            ChandelierSpec(2, tileCenter(18, 12).first, tileCenter(18, 12).second, 0.96f)
+            ChandelierSpec(2, tileCenter(18, 12).first, tileCenter(18, 12).second, 0.96f),
+            ChandelierSpec(3, tileCenter(11, 15).first, tileCenter(11, 15).second, 1.12f),
+            ChandelierSpec(3, tileCenter(11, 6).first, tileCenter(11, 6).second, 0.96f)
         )
     }
 
@@ -1087,9 +1129,10 @@ object ManorMap {
             f("drawer_third_floor", 3, FurnitureKind.DRAWER, "درج الطابق الثالث", 8, 16, offX = -0.55f, offZ = 0f, yaw = halfPi),
 
             // 4 Interactive Wall Paintings concealing the 4 Musical Discs (Red #1, Blue #2, Green #3, Gold #4)!
-            f("painting_disc_1", 1, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الحمراء", 11, 6, offX = 0f, offZ = -1.06f, yaw = 0f),
-            f("painting_disc_2", 1, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الزرقاء", 22, 7, offX = 1.06f, offZ = 0f, yaw = -halfPi),
-            f("painting_disc_3", 2, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الخضراء", 9, 2, offX = 0f, offZ = -1.06f, yaw = 0f),
+            // Placed on wide unobstructed interior wall bays — ZERO doors, ZERO cabinets behind!
+            f("painting_disc_1", 1, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الحمراء", 14, 10, offX = 1.06f, offZ = 0f, yaw = -halfPi),
+            f("painting_disc_2", 1, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الزرقاء", 21, 6, offX = 0f, offZ = -1.06f, yaw = 0f),
+            f("painting_disc_3", 2, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الخضراء", 13, 2, offX = 0f, offZ = -1.06f, yaw = 0f),
             f("painting_disc_4", 3, FurnitureKind.CLUE_PAINTING, "لوحة الجدار الذهبية", 11, 2, offX = 0f, offZ = -1.06f, yaw = 0f)
         )
     }
@@ -1373,19 +1416,21 @@ object ManorMap {
         }
 
         return listOf(
-            // 1. NOSFERATU — Roams ALL 3 floors smoothly via Staircase A & Staircase B!
+            // 1. NOSFERATU — Roams ALL 4 manor floors (0, 1, 2, AND Floor 3!) smoothly via Staircases A, B, and C!
             enemy(
                 id = "nosferatu", type = EnemyType.NOSFERATU, floor = 2, tx = 18, tz = 11,
                 patrolSpd = 2.20f, chaseSpd = 3.38f, sight = 16.5f, hear = 20.0f, minNoise = 0.22f,
                 catchR = 1.05f, canChangeFloors = true,
                 waypoints = listOf(
-                    FloorWaypoint(2, 18, 11), FloorWaypoint(2, 15, 7), FloorWaypoint(2, 8, 7),
-                    FloorWaypoint(2, 11, 17), FloorWaypoint(1, 11, 13), FloorWaypoint(1, 11, 8),
-                    FloorWaypoint(1, 18, 9), FloorWaypoint(1, 5, 9), FloorWaypoint(0, 10, 13),
-                    FloorWaypoint(0, 8, 7), FloorWaypoint(0, 10, 5), FloorWaypoint(1, 13, 13)
+                    FloorWaypoint(2, 18, 11), FloorWaypoint(2, 15, 7), FloorWaypoint(2, 11, 9),
+                    FloorWaypoint(3, 11, 13), FloorWaypoint(3, 11, 15), FloorWaypoint(3, 10, 6),
+                    FloorWaypoint(3, 13, 6), FloorWaypoint(2, 8, 7), FloorWaypoint(2, 11, 17),
+                    FloorWaypoint(1, 11, 13), FloorWaypoint(1, 11, 8), FloorWaypoint(1, 18, 9),
+                    FloorWaypoint(1, 5, 9), FloorWaypoint(0, 10, 13), FloorWaypoint(0, 8, 7),
+                    FloorWaypoint(0, 10, 5), FloorWaypoint(1, 13, 13)
                 )
             ),
-            // 2. OLD ASSISTANT — Patrols Main Floor & Kings' Floor hallways
+            // 2. OLD ASSISTANT — Patrols Main Floor, Kings' Floor, AND Floor 3 Balcony/Music Hall!
             enemy(
                 id = "old_assistant", type = EnemyType.OLD_ASSISTANT, floor = 1, tx = 13, tz = 13,
                 patrolSpd = 1.85f, chaseSpd = 2.70f, sight = 13.5f, hear = 16.5f, minNoise = 0.25f,
@@ -1393,6 +1438,7 @@ object ManorMap {
                 waypoints = listOf(
                     FloorWaypoint(1, 13, 13), FloorWaypoint(1, 11, 7), FloorWaypoint(1, 18, 9),
                     FloorWaypoint(1, 5, 16), FloorWaypoint(2, 11, 17), FloorWaypoint(2, 13, 8),
+                    FloorWaypoint(3, 11, 14), FloorWaypoint(3, 13, 15), FloorWaypoint(3, 11, 5),
                     FloorWaypoint(2, 18, 7), FloorWaypoint(1, 8, 13)
                 )
             ),
@@ -1607,6 +1653,123 @@ object ManorMap {
             if (dx * dx + dz * dz < rSq) return false
         }
         return true
+    }
+
+    /**
+     * Smooth iterative Circle-vs-Tile+AABB collision push-out solver.
+     * Sub-steps large displacements and slides effortlessly along wall edges, door jambs, stair railings,
+     * and rounded furniture corners without snagging or clipping.
+     */
+    fun moveWithSlide(
+        floor: Int,
+        startX: Float,
+        startZ: Float,
+        targetX: Float,
+        targetZ: Float,
+        radius: Float,
+        doors: List<DoorState>,
+        puzzle: PuzzleProgress = PuzzleProgress(),
+        ignoreUnlockedDoors: Boolean = false,
+        isCrouching: Boolean = false,
+        isEnemy: Boolean = false
+    ): Pair<Float, Float> {
+        if (floor !in 0 until FLOOR_COUNT) return startX to startZ
+        val totalDx = targetX - startX
+        val totalDz = targetZ - startZ
+        val totalDist = hypot(totalDx, totalDz)
+        if (totalDist < 1e-5f) return startX to startZ
+
+        val steps = ((totalDist / 0.14f).toInt() + 1).coerceIn(1, 4)
+        var x = startX
+        var z = startZ
+        val cols = STATIC_COLLIDERS_BY_FLOOR[floor]
+        val stepX = totalDx / steps
+        val stepZ = totalDz / steps
+
+        fun isTileBlocking(tx: Int, tz: Int): Boolean {
+            val ch = tileAt(floor, tx, tz)
+            if (isSolidStaticTile(ch)) return true
+            if (isCrouchOnlyTile(ch) && (isEnemy || !isCrouching)) return true
+            if (ch == 'W' && !puzzle.mineWallBreached) return true
+            if (floor == 0 && !puzzle.minecartMoved && tx == MINECART_TILE.first && tz == MINECART_TILE.second) return true
+            if (ch == 'D' || ch == 'G') {
+                val door = doors.firstOrNull { it.floor == floor && it.gridX == tx && it.gridZ == tz }
+                if (door != null) {
+                    if (door.isBetaLocked) return true
+                    val passable = door.isOpen || door.openProgress > 0.55f ||
+                        (ignoreUnlockedDoors && !door.isLocked && !door.isMetalBarred && !door.isMountainGate && !door.isMazePortal && !door.isGenieEscapeDoor)
+                    if (!passable) return true
+                }
+            }
+            return false
+        }
+
+        fun pushOutFromAabb(minX: Float, maxX: Float, minZ: Float, maxZ: Float) {
+            val closestX = max(minX, min(x, maxX))
+            val closestZ = max(minZ, min(z, maxZ))
+            val dx = x - closestX
+            val dz = z - closestZ
+            val distSq = dx * dx + dz * dz
+            if (distSq >= radius * radius) return
+            if (distSq > 1e-7f) {
+                val d = kotlin.math.sqrt(distSq)
+                val push = radius - d + 0.001f
+                x += (dx / d) * push
+                z += (dz / d) * push
+            } else {
+                val leftPen = x - minX
+                val rightPen = maxX - x
+                val topPen = z - minZ
+                val botPen = maxZ - z
+                val minPen = minOf(leftPen, rightPen, topPen, botPen)
+                when (minPen) {
+                    leftPen -> x = minX - radius - 0.001f
+                    rightPen -> x = maxX + radius + 0.001f
+                    topPen -> z = minZ - radius - 0.001f
+                    else -> z = maxZ + radius + 0.001f
+                }
+            }
+        }
+
+        for (step in 0 until steps) {
+            val prevX = x
+            val prevZ = z
+            x += stepX
+            z += stepZ
+
+            // Two relaxation passes against nearby blocking tiles + furniture AABBs
+            repeat(2) {
+                val minTx = ((x - radius - 0.05f) / TILE_SIZE).toInt()
+                val maxTx = ((x + radius + 0.05f) / TILE_SIZE).toInt()
+                val minTz = ((z - radius - 0.05f) / TILE_SIZE).toInt()
+                val maxTz = ((z + radius + 0.05f) / TILE_SIZE).toInt()
+                for (tz in minTz..maxTz) {
+                    for (tx in minTx..maxTx) {
+                        if (isTileBlocking(tx, tz)) {
+                            pushOutFromAabb(tx * TILE_SIZE, (tx + 1) * TILE_SIZE, tz * TILE_SIZE, (tz + 1) * TILE_SIZE)
+                        }
+                    }
+                }
+                for (i in cols.indices) {
+                    val c = cols[i]
+                    if (x + radius < c.minX || x - radius > c.maxX || z + radius < c.minZ || z - radius > c.maxZ) continue
+                    pushOutFromAabb(c.minX, c.maxX, c.minZ, c.maxZ)
+                }
+            }
+
+            if (!isWalkable(floor, x, z, radius - 0.004f, doors, puzzle, ignoreUnlockedDoors, isCrouching, isEnemy)) {
+                x = prevX
+                z = prevZ
+                // Crisp fallback axis slide
+                if (isWalkable(floor, prevX + stepX, prevZ, radius, doors, puzzle, ignoreUnlockedDoors, isCrouching, isEnemy)) {
+                    x = prevX + stepX
+                } else if (isWalkable(floor, prevX, prevZ + stepZ, radius, doors, puzzle, ignoreUnlockedDoors, isCrouching, isEnemy)) {
+                    z = prevZ + stepZ
+                }
+                break
+            }
+        }
+        return x to z
     }
 
     /** Counts wall tiles intersecting segment (x1,z1)->(x2,z2) for realistic sound attenuation through walls! */

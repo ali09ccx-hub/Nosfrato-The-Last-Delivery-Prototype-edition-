@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -378,7 +379,7 @@ fun GameHudOverlay(
                     exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.85f)
                 ) {
                     ChalkHandInteractButton(
-                        contentDesc = state.aimTarget?.labelAr ?: ui.exitWardrobe,
+                        contentDesc = state.aimTarget?.displayName?.ifEmpty { state.aimTarget?.labelAr ?: "" } ?: ui.exitWardrobe,
                         onClick = onInteract,
                         modifier = Modifier.testTag("interact_button")
                     )
@@ -423,9 +424,11 @@ fun GameHudOverlay(
                 )
             }
 
-            // --- BOTTOM-CENTER: CHALK-SKETCHED "Drop" BUTTON (ONLY VISIBLE WHEN CARRYING AN ITEM) ---
+            // --- BOTTOM-CENTER: CHALK-SKETCHED LOCALIZED DROP/THROW BUTTON (ONLY VISIBLE WHEN CARRYING AN ITEM) ---
             if (state.activeHeldItem != null && !state.player.isHiding) {
                 ChalkDropButton(
+                    label = ui.throwPrefix,
+                    isRtl = lang.isRtl,
                     onClick = onThrowItem,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1150,15 +1153,17 @@ private fun ChalkVirtualJoystick(
 }
 
 /**
- * Monochrome chalk-sketched "Drop" button matching the sketched horror HUD controls.
+ * Monochrome chalk-sketched Drop/Throw button matching the sketched horror HUD controls.
  */
 @Composable
 private fun ChalkDropButton(
+    label: String,
+    isRtl: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
-    val wPx = with(density) { 104.dp.roundToPx() }
+    val wPx = with(density) { 112.dp.roundToPx() }
     val hPx = with(density) { 50.dp.roundToPx() }
     val cachedBitmap = rememberCachedChalkBitmap("chalk_drop", widthPx = wPx, heightPx = hPx) {
         val inset = 3.5f
@@ -1190,7 +1195,7 @@ private fun ChalkDropButton(
 
     Box(
         modifier = modifier
-            .size(width = 104.dp, height = 50.dp)
+            .size(width = 112.dp, height = 50.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -1198,14 +1203,19 @@ private fun ChalkDropButton(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawImage(cachedBitmap)
         }
-        Text(
-            text = "Drop",
-            color = Color(0xFFF3F3F3),
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Serif,
-            letterSpacing = 1.4.sp
-        )
+        CompositionLocalProvider(LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+            Text(
+                text = label,
+                color = Color(0xFFF3F3F3),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Serif,
+                letterSpacing = if (isRtl) 0.sp else 0.6.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+        }
     }
 }
 

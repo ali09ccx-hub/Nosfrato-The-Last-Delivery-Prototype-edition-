@@ -59,7 +59,7 @@ object GridPathfinder {
         canOpenUnlockedDoors: Boolean = true,
         mineZoneOnly: Boolean = false,
         cookZoneOnly: Boolean = false,
-        maxVisited: Int = 520
+        maxVisited: Int = 1200
     ): List<FloorWaypoint> {
         if (!canChangeFloors && startFloor != goalFloor) return emptyList()
         if (startFloor == goalFloor && startX == goalX && startZ == goalZ) return emptyList()
@@ -203,7 +203,7 @@ object GridPathfinder {
         canOpenUnlockedDoors: Boolean = true,
         mineZoneOnly: Boolean = false,
         cookZoneOnly: Boolean = false,
-        maxVisited: Int = 960
+        maxVisited: Int = 2800
     ): List<FloorWaypoint> {
         if (!canChangeFloors && startFloor != goalFloor) return emptyList()
         if (startFloor !in 0 until ManorMap.FLOOR_COUNT || goalFloor !in 0 until ManorMap.FLOOR_COUNT) return emptyList()
@@ -232,7 +232,7 @@ object GridPathfinder {
         val closed = HashSet<Int>(256)
 
         fun heuristic(f: Int, x: Int, z: Int): Int {
-            val floorPenalty = abs(f - goalFloor) * 180
+            val floorPenalty = abs(f - goalFloor) * 140
             return (abs(x - gx) + abs(z - gz)) * 10 + floorPenalty
         }
 
@@ -359,7 +359,7 @@ object GridPathfinder {
         val result = ArrayList<FloorWaypoint>()
         var cur = goalCode
         var guard = 0
-        while (cur != startCode && guard < 260) {
+        while (cur != startCode && guard < 520) {
             result.add(unpack(cur))
             cur = cameFrom[cur] ?: break
             guard++

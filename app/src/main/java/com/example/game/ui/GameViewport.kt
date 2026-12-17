@@ -4,8 +4,10 @@ import android.opengl.GLSurfaceView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -21,9 +23,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.game.model.GraphicsQuality
 import com.example.game.render.ManorGlRenderer
 import com.example.game.render.RenderSceneSnapshot
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -41,11 +47,28 @@ fun GameViewport(
     modifier: Modifier = Modifier
 ) {
     val appContext = LocalContext.current.applicationContext
+    val lifecycleOwner = LocalLifecycleOwner.current
     val renderer = remember { ManorGlRenderer(appContext, snapshotProvider) }
     val latestSensitivity by rememberUpdatedState(lookSensitivity)
     val latestOnLookDrag by rememberUpdatedState(onLookDrag)
     var surfaceW by remember { mutableIntStateOf(0) }
     var surfaceH by remember { mutableIntStateOf(0) }
+    var glSurfaceViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
+
+    DisposableEffect(lifecycleOwner, glSurfaceViewRef, renderer) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> glSurfaceViewRef?.onResume()
+                Lifecycle.Event.ON_PAUSE -> glSurfaceViewRef?.onPause()
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            renderer.release()
+        }
+    }
 
     Box(
         modifier = modifier
@@ -64,12 +87,20 @@ fun GameViewport(
                     preserveEGLContextOnPause = true
                     setRenderer(renderer)
                     renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                    glSurfaceViewRef = this
                 }
             },
             update = { glView ->
-                // Hardware-accelerated resolution scaling via SurfaceHolder (zero extra GPU pass!)
+                // Hardware-accelerated resolution scaling with HD long-edge cap for locked 60 FPS!
                 if (surfaceW > 0 && surfaceH > 0) {
-                    val scale = graphicsQuality.renderScale
+                    val maxLongEdge = when (graphicsQuality) {
+                        GraphicsQuality.HIGH -> 1440
+                        GraphicsQuality.STANDARD -> 1240
+                        GraphicsQuality.PERFORMANCE -> 960
+                    }
+                    val longEdge = maxOf(surfaceW, surfaceH)
+                    val capScale = if (longEdge > maxLongEdge) maxLongEdge.toFloat() / longEdge.toFloat() else 1.0f
+                    val scale = minOf(graphicsQuality.renderScale, capScale)
                     if (scale >= 0.99f) {
                         if (glView.tag != -1) {
                             glView.tag = -1
@@ -107,11 +138,13 @@ fun GameViewport(
                                     val delta = active.position - lastPos
                                     lastPos = active.position
                                     active.consume()
-                                    val dx = delta.x.coerceIn(-85f, 85f)
-                                    val dy = delta.y.coerceIn(-85f, 85f)
-                                    if (dx != 0f || dy != 0f) {
-                                        val sens = latestSensitivity
-                                        latestOnLookDrag(dx * 0.0046f * sens, -dy * 0.0030f * sens)
+                                    if (abs(delta.x) <= 130f && abs(delta.y) <= 130f) {
+                                        val dx = delta.x.coerceIn(-85f, 85f)
+                                        val dy = delta.y.coerceIn(-85f, 85f)
+                                        if (dx != 0f || dy != 0f) {
+                                            val sens = latestSensitivity
+                                            latestOnLookDrag(dx * 0.0046f * sens, -dy * 0.0030f * sens)
+                                        }
                                     }
                                 } else {
                                     activeLookPointerId = null
@@ -120,7 +153,7 @@ fun GameViewport(
                                 activeLookPointerId = null
                                 val nextDown = event.changes.firstOrNull {
                                     it.pressed && !it.isConsumed && it.changedToDownIgnoreConsumed()
-                                } ?: event.changes.firstOrNull { it.pressed && !it.isConsumed }
+                                }
                                 if (nextDown != null) {
                                     activeLookPointerId = nextDown.id
                                     lastPos = nextDown.position

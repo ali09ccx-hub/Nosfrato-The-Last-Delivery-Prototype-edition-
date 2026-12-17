@@ -8,6 +8,7 @@ import com.example.game.i18n.GameStrings
 import com.example.game.i18n.GameWorldLocalization
 import com.example.game.i18n.ToastKey
 import com.example.game.model.DeathCutsceneKind
+import com.example.game.model.DecorKind
 import com.example.game.model.DifficultyLevel
 import com.example.game.model.DoorId
 import com.example.game.model.EnemyAiState
@@ -1101,6 +1102,428 @@ class NosferatuGameTest {
                     assertFalse("Arabic leaked into EN Alpha 2 string: $txt", arabicRegex.containsMatchIn(txt))
                 }
             }
+        }
+    }
+
+    @Test
+    fun allPaintingsAndSignsAreClearOfDoorsAndBlockingFurniture() {
+        data class WallArtEntry(val id: String, val floor: Int, val x: Float, val z: Float)
+
+        val wallArt = mutableListOf<WallArtEntry>()
+        for (f in ManorMap.initialFurniture()) {
+            if (f.kind == FurnitureKind.CLUE_PAINTING) {
+                wallArt += WallArtEntry(f.id, f.floor, f.worldX, f.worldZ)
+            }
+        }
+        for (dp in ManorMap.DECOR_PROPS) {
+            if (dp.kind == DecorKind.WALL_PAINTING || dp.kind == DecorKind.WALL_CLUE_SIGN) {
+                wallArt += WallArtEntry(dp.id, dp.floor, dp.x, dp.z)
+            }
+        }
+
+        val doors = ManorMap.initialDoors()
+        val tallFurnitureKinds = setOf(
+            FurnitureKind.CABINET,
+            FurnitureKind.SAFE,
+            FurnitureKind.RED_SAFE,
+            FurnitureKind.LAB_SAFE,
+            FurnitureKind.BOOKSHELF_SECRET,
+            FurnitureKind.ALPHA2_SIGN
+        )
+        val tallDecorKinds = setOf(
+            DecorKind.ROYAL_BED,
+            DecorKind.VELVET_SOFA,
+            DecorKind.GRANDFATHER_CLOCK,
+            DecorKind.GOTHIC_PILLAR,
+            DecorKind.FLOOR_CANDELABRA,
+            DecorKind.KITCHEN_STOVE
+        )
+        val furniture = ManorMap.initialFurniture()
+        val wardrobes = ManorMap.initialHidingSpots()
+
+        for (art in wallArt) {
+            val tile = ManorMap.worldToTile(art.x, art.z)
+            val tileCh = ManorMap.tileAt(art.floor, tile.first, tile.second)
+            assertFalse(
+                "Wall art ${art.id} sits on door/gate tile ($tileCh) at (${art.floor}, ${tile.first}, ${tile.second})",
+                tileCh == 'D' || tileCh == 'G'
+            )
+            for (door in doors) {
+                if (door.floor != art.floor) continue
+                val (dx, dz) = ManorMap.tileCenter(door.gridX, door.gridZ)
+                val dist = kotlin.math.hypot(art.x - dx, art.z - dz)
+                assertTrue(
+                    "Wall art ${art.id} is too close ($dist m) to door ${door.id}",
+                    dist > 1.25f
+                )
+            }
+            for (w in wardrobes) {
+                if (w.floor != art.floor) continue
+                val dist = kotlin.math.hypot(art.x - w.worldX, art.z - w.worldZ)
+                assertTrue(
+                    "Wall art ${art.id} overlaps wardrobe ${w.id} (dist=$dist)",
+                    dist > 1.15f
+                )
+            }
+            for (furn in furniture) {
+                if (furn.floor != art.floor || furn.kind !in tallFurnitureKinds) continue
+                val dist = kotlin.math.hypot(art.x - furn.worldX, art.z - furn.worldZ)
+                assertTrue(
+                    "Wall art ${art.id} overlaps tall furniture ${furn.id} (dist=$dist)",
+                    dist > 1.05f
+                )
+            }
+            for (dp in ManorMap.DECOR_PROPS) {
+                if (dp.floor != art.floor || dp.kind !in tallDecorKinds) continue
+                val dist = kotlin.math.hypot(art.x - dp.x, art.z - dp.z)
+                assertTrue(
+                    "Wall art ${art.id} overlaps decor ${dp.id} (dist=$dist)",
+                    dist > 1.00f
+                )
+            }
+            for (shelf in ManorMap.LIBRARY_SHELVES) {
+                if (shelf.floor != art.floor) continue
+                val dx = kotlin.math.max(0f, abs(art.x - shelf.x) - shelf.sx * 0.5f)
+                val dz = kotlin.math.max(0f, abs(art.z - shelf.z) - shelf.sz * 0.5f)
+                val dist = kotlin.math.hypot(dx, dz)
+                assertTrue(
+                    "Wall art ${art.id} is blocked behind library shelf (dist=$dist)",
+                    dist > 0.35f
+                )
+            }
+        }
+
+        // No two paintings / wall clue signs collide with each other
+        for (i in wallArt.indices) {
+            for (j in i + 1 until wallArt.size) {
+                val a = wallArt[i]
+                val b = wallArt[j]
+                if (a.floor != b.floor) continue
+                val dist = kotlin.math.hypot(a.x - b.x, a.z - b.z)
+                assertTrue(
+                    "Wall arts ${a.id} and ${b.id} overlap on floor ${a.floor} (dist=$dist)",
+                    dist > 1.35f
+                )
+            }
+        }
+    }
+
+    @Test
+    fun noUnwantedFurnitureOrPropColliderOverlaps() {
+        data class LabeledBox(
+            val label: String,
+            val floor: Int,
+            val minX: Float,
+            val maxX: Float,
+            val minZ: Float,
+            val maxZ: Float
+        )
+
+        val boxes = mutableListOf<LabeledBox>()
+        for (dt in ManorMap.DINING_TABLES) {
+            val hx = dt.width * 0.5f + 0.44f
+            val hz = dt.length * 0.5f + 0.14f
+            boxes += LabeledBox("dining_table_${dt.floor}", dt.floor, dt.cx - hx, dt.cx + hx, dt.cz - hz, dt.cz + hz)
+        }
+        for ((idx, sh) in ManorMap.LIBRARY_SHELVES.withIndex()) {
+            boxes += LabeledBox("library_shelf_$idx", sh.floor, sh.x - sh.sx * 0.5f, sh.x + sh.sx * 0.5f, sh.z - sh.sz * 0.5f, sh.z + sh.sz * 0.5f)
+        }
+        for (f in ManorMap.initialFurniture()) {
+            if (f.kind == FurnitureKind.CLUE_PAINTING || f.kind == FurnitureKind.GENIE_NPC || f.kind == FurnitureKind.BETA_DOOR_SIGN) continue
+            val (hx, hz) = when (f.kind) {
+                FurnitureKind.DRAWER -> 0.40f to 0.25f
+                FurnitureKind.CABINET -> 0.44f to 0.27f
+                FurnitureKind.CHEST -> 0.44f to 0.26f
+                FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.LAB_SAFE -> 0.44f to 0.34f
+                FurnitureKind.BOOKSHELF_SECRET -> 0.58f to 0.28f
+                FurnitureKind.LAB_APPARATUS -> 0.62f to 0.38f
+                FurnitureKind.NOTE_STAND -> 0.26f to 0.24f
+                FurnitureKind.ALPHA2_SIGN -> 0.60f to 0.16f
+                FurnitureKind.RECORD_PLAYER -> 0.48f to 0.48f
+                FurnitureKind.LANTERN_TABLE -> 0.52f to 0.42f
+                else -> 0.30f to 0.30f
+            }
+            val swap = abs(sin(f.facingYaw)) > 0.7f
+            val rx = if (swap) hz else hx
+            val rz = if (swap) hx else hz
+            boxes += LabeledBox("furn:${f.id}", f.floor, f.worldX - rx, f.worldX + rx, f.worldZ - rz, f.worldZ + rz)
+        }
+        for (h in ManorMap.initialHidingSpots()) {
+            val swap = abs(sin(h.lookYaw)) > 0.7f
+            val rx = if (swap) 0.34f else 0.54f
+            val rz = if (swap) 0.54f else 0.34f
+            boxes += LabeledBox("wardrobe:${h.id}", h.floor, h.worldX - rx, h.worldX + rx, h.worldZ - rz, h.worldZ + rz)
+        }
+        for (dp in ManorMap.DECOR_PROPS) {
+            if (dp.colliderRadius <= 0.05f) continue
+            val (hx, hz) = ManorMap.decorHalfExtents(dp.kind, dp.yaw, dp.colliderRadius)
+            boxes += LabeledBox("decor:${dp.id}", dp.floor, dp.x - hx, dp.x + hx, dp.z - hz, dp.z + hz)
+        }
+
+        for (i in boxes.indices) {
+            for (j in i + 1 until boxes.size) {
+                val a = boxes[i]
+                val b = boxes[j]
+                if (a.floor != b.floor) continue
+                val ox = kotlin.math.min(a.maxX, b.maxX) - kotlin.math.max(a.minX, b.minX)
+                val oz = kotlin.math.min(a.maxZ, b.maxZ) - kotlin.math.max(a.minZ, b.minZ)
+                assertFalse(
+                    "Collider overlap on floor ${a.floor}: ${a.label} overlaps ${b.label} (ox=$ox, oz=$oz)",
+                    ox > 0.05f && oz > 0.05f
+                )
+            }
+        }
+
+        // Critical crawlholes & Floor 3 Beta Door 2 must be unobstructed
+        val criticalClearPoints = listOf(
+            Triple(2, 7, 3),
+            Triple(2, 7, 10),
+            Triple(3, 16, 6)
+        )
+        for ((f, tx, tz) in criticalClearPoints) {
+            val (cx, cz) = ManorMap.tileCenter(tx, tz)
+            for (b in boxes) {
+                if (b.floor != f) continue
+                val dx = kotlin.math.max(0f, kotlin.math.max(b.minX - cx, cx - b.maxX))
+                val dz = kotlin.math.max(0f, kotlin.math.max(b.minZ - cz, cz - b.maxZ))
+                val dist = kotlin.math.hypot(dx, dz)
+                assertTrue(
+                    "Obstacle ${b.label} blocks critical passage ($f, $tx, $tz) (dist=$dist)",
+                    dist > 0.35f
+                )
+            }
+        }
+    }
+
+    @Test
+    fun enemiesSeeAcrossStaircasesAndPatrolThirdFloor() {
+        val doors = ManorMap.initialDoors()
+        val enemies = ManorMap.initialEnemies()
+        val nosferatu = enemies.first { it.id == "nosferatu" }
+        val assistant = enemies.first { it.id == "old_assistant" }
+
+        assertTrue(
+            "Nosferatu patrol must include Floor 3 waypoints",
+            nosferatu.waypoints.any { it.floor == ManorMap.FLOOR_THIRD }
+        )
+        assertTrue(
+            "Old Assistant patrol must include Floor 3 waypoints",
+            assistant.waypoints.any { it.floor == ManorMap.FLOOR_THIRD }
+        )
+
+        // Sub-grid A* routes cleanly from Floor 2 corridor across Stair C onto Floor 3
+        val (f2Sx, f2Sz) = ManorMap.tileCenter(11, 8)
+        val (f3Gx, f3Gz) = ManorMap.tileCenter(11, 15)
+        val f2ToF3 = GridPathfinder.findSubGridPath(
+            startFloor = 2, startWorldX = f2Sx, startWorldZ = f2Sz,
+            goalFloor = ManorMap.FLOOR_THIRD, goalWorldX = f3Gx, goalWorldZ = f3Gz,
+            doors = doors,
+            puzzle = PuzzleProgress(),
+            canChangeFloors = true,
+            canOpenUnlockedDoors = true
+        )
+        assertTrue("Pathfinder must route from Floor 2 to Floor 3 via Stair C", f2ToF3.size >= 4)
+        assertEquals(ManorMap.FLOOR_THIRD, f2ToF3.last().floor)
+
+        // Cross-floor vision on Staircase A: enemy at (1, 11, 13) looking north sees player on Stair A at (0, 10, 11)
+        val (ex1, ez1) = ManorMap.tileCenter(11, 13)
+        val (px1, pz1) = ManorMap.tileCenter(10, 11)
+        val stairAWatcher = nosferatu.copy(
+            floor = 1, x = ex1, z = ez1, yaw = 0f,
+            aiState = EnemyAiState.PATROL, alertLevel = 0f,
+            chaseMemoryTimer = 0f
+        )
+        val stairAPlayer = PlayerState(
+            floor = 0, x = px1, z = pz1, isHiding = false, spawnGraceTimer = 0f
+        )
+        val stairARes = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = listOf(stairAWatcher),
+            batSwarms = emptyList(),
+            player = stairAPlayer,
+            doors = doors,
+            puzzle = PuzzleProgress(),
+            noises = emptyList(),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
+        )
+        assertEquals(
+            "Enemy near Stair A on Floor 1 must spot player on Stair A (Floor 0)",
+            EnemyAiState.CHASE,
+            stairARes.enemies.first().aiState
+        )
+
+        // Cross-floor vision on Staircase C: Nosferatu on Floor 3 (3, 11, 13) looking north sees player ascending Stair C at (2, 11, 12)
+        val (ex3, ez3) = ManorMap.tileCenter(11, 13)
+        val (px3, pz3) = ManorMap.tileCenter(11, 12)
+        val stairCWatcher = nosferatu.copy(
+            floor = ManorMap.FLOOR_THIRD, x = ex3, z = ez3, yaw = 0f,
+            aiState = EnemyAiState.PATROL, alertLevel = 0f,
+            chaseMemoryTimer = 0f
+        )
+        val stairCPlayer = PlayerState(
+            floor = 2, x = px3, z = pz3, isHiding = false, spawnGraceTimer = 0f
+        )
+        val stairCRes = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = listOf(stairCWatcher),
+            batSwarms = emptyList(),
+            player = stairCPlayer,
+            doors = doors,
+            puzzle = PuzzleProgress(),
+            noises = emptyList(),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
+        )
+        assertEquals(
+            "Nosferatu on Floor 3 must spot player climbing Stair C (Floor 2)",
+            EnemyAiState.CHASE,
+            stairCRes.enemies.first().aiState
+        )
+    }
+
+    @Test
+    fun nosferatuAndAllCreaturesPlayOneShotSpotScreamAndRearmOnlyAfterLosingPlayer() {
+        val doors = ManorMap.initialDoors()
+        val puzzle = PuzzleProgress()
+
+        val (nx, nz) = ManorMap.tileCenter(11, 7)
+        val (px, pz) = ManorMap.tileCenter(13, 7)
+        var nosf = ManorMap.initialEnemies().first { it.type == EnemyType.NOSFERATU }.copy(
+            floor = 2,
+            x = nx,
+            z = nz,
+            yaw = (PI * 0.5).toFloat(),
+            headYaw = 0f,
+            aiState = EnemyAiState.PATROL,
+            hasSpottedScreamPlayed = false,
+            reactionTimer = 0f,
+            chaseMemoryTimer = 0f
+        )
+        val visiblePlayer = PlayerState(floor = 2, x = px, z = pz, isHiding = false, spawnGraceTimer = 0f)
+
+        // 1. First sight -> emits EnemyType.NOSFERATU ONCE and sets hasSpottedScreamPlayed = true
+        val firstSight = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = listOf(nosf),
+            batSwarms = emptyList(),
+            player = visiblePlayer,
+            doors = doors,
+            puzzle = puzzle,
+            noises = emptyList(),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
+        )
+        nosf = firstSight.enemies.first()
+        assertEquals(EnemyAiState.CHASE, nosf.aiState)
+        assertTrue("Nosferatu must emit spot scream ONCE on spotting player", EnemyType.NOSFERATU in firstSight.spotSfxEnemies)
+        assertTrue("hasSpottedScreamPlayed flag must latch true", nosf.hasSpottedScreamPlayed)
+
+        // 2. Subsequent ticks mid-chase -> spotSfxEnemies MUST remain empty
+        for (tick in 0 until 20) {
+            val followTick = EnemyAiEngine.update(
+                dt = 0.05f,
+                enemies = listOf(nosf),
+                batSwarms = emptyList(),
+                player = visiblePlayer,
+                doors = doors,
+                puzzle = puzzle,
+                noises = emptyList(),
+                difficulty = DifficultyLevel.NORMAL,
+                provokeScientistSignal = false
+            )
+            nosf = followTick.enemies.first()
+            assertTrue("Mid-chase tick $tick must NEVER repeat spot scream", followTick.spotSfxEnemies.isEmpty())
+            assertEquals(EnemyAiState.CHASE, nosf.aiState)
+        }
+
+        // 3. Player disappears to Floor 1 so Nosferatu loses the player -> exits CHASE & re-arms
+        val hiddenOnFloor1 = PlayerState(floor = 1, x = px, z = pz, isHiding = false, spawnGraceTimer = 0f)
+        for (step in 0 until 260) {
+            val lostRes = EnemyAiEngine.update(
+                dt = 0.05f,
+                enemies = listOf(nosf),
+                batSwarms = emptyList(),
+                player = hiddenOnFloor1,
+                doors = doors,
+                puzzle = puzzle,
+                noises = emptyList(),
+                difficulty = DifficultyLevel.NORMAL,
+                provokeScientistSignal = false
+            )
+            nosf = lostRes.enemies.first()
+            if (nosf.aiState != EnemyAiState.CHASE && !nosf.hasSpottedScreamPlayed) break
+        }
+        assertFalse("After losing player, hasSpottedScreamPlayed must reset to false", nosf.hasSpottedScreamPlayed)
+        assertNotEquals(EnemyAiState.CHASE, nosf.aiState)
+
+        // 4. Nosferatu spots player again -> screams ONCE again
+        nosf = nosf.copy(floor = 2, x = nx, z = nz, yaw = (PI * 0.5).toFloat(), headYaw = 0f)
+        val respot = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = listOf(nosf),
+            batSwarms = emptyList(),
+            player = visiblePlayer,
+            doors = doors,
+            puzzle = puzzle,
+            noises = emptyList(),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
+        )
+        assertTrue("Re-spotting player after losing him must emit spot scream ONCE again", EnemyType.NOSFERATU in respot.spotSfxEnemies)
+
+        // 5. Verify Mine Giant emits one-shot scream on initial sound alert without repeating
+        val giant = ManorMap.initialEnemies().first { it.type == EnemyType.MINE_GIANT }
+        val (gnx, gnz) = ManorMap.tileCenter(6, 3)
+        val giantAlert = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = listOf(giant),
+            batSwarms = emptyList(),
+            player = PlayerState(floor = 0, x = gnx, z = gnz, isCrouching = true),
+            doors = doors,
+            puzzle = puzzle,
+            noises = listOf(NoiseEvent(floor = 0, x = gnx, z = gnz, radius = 19f, loudness = 0.85f)),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
+        )
+        assertTrue("Mine Giant must emit one-shot roar when alerted from patrol", EnemyType.MINE_GIANT in giantAlert.spotSfxEnemies)
+        val giantFollow = EnemyAiEngine.update(
+            dt = 0.05f,
+            enemies = giantAlert.enemies,
+            batSwarms = emptyList(),
+            player = PlayerState(floor = 0, x = gnx, z = gnz, isCrouching = true),
+            doors = doors,
+            puzzle = puzzle,
+            noises = listOf(NoiseEvent(floor = 0, x = gnx, z = gnz, radius = 19f, loudness = 0.85f)),
+            difficulty = DifficultyLevel.NORMAL,
+            provokeScientistSignal = false
+        )
+        assertTrue("Mine Giant must NOT repeat scream on subsequent investigation ticks", giantFollow.spotSfxEnemies.isEmpty())
+    }
+
+    @Test
+    fun upgradedDoorDrawerThrowAndVampireScreamSfxSynthesizeCleanly() {
+        val engine = SoundEngine()
+        try {
+            val prioritySfx = listOf(
+                SoundEffect.NOSFERATU_VAMPIRE_SCREAM,
+                SoundEffect.DOOR_CREAK,
+                SoundEffect.DOOR_SLAM,
+                SoundEffect.DRAWER_OPEN,
+                SoundEffect.CHEST_OPEN,
+                SoundEffect.PEBBLE_TOSS,
+                SoundEffect.GRAMOPHONE_PLAY
+            )
+            for (sfx in prioritySfx) {
+                val pcm = engine.synthesize(sfx)
+                assertTrue("$sfx must synthesize substantial waveform", pcm.size >= 4000)
+                val peak = pcm.maxOf { abs(it.toInt()) }
+                assertTrue("$sfx peak ($peak) must be crisp and audible", peak >= 3000)
+                assertTrue("$sfx must fade in without click", abs(pcm.first().toInt()) < 450)
+                assertTrue("$sfx must fade out without click", abs(pcm.last().toInt()) < 450)
+            }
+        } finally {
+            engine.release()
         }
     }
 }

@@ -27,6 +27,14 @@ import com.example.game.model.PuzzleProgress
 import com.example.game.model.ThrownProjectile
 import com.example.game.model.WorldItem
 import com.example.game.world.ManorMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+import java.util.concurrent.ConcurrentLinkedQueue
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
@@ -83,6 +91,13 @@ class ManorGlRenderer(
     private var uSpecPower = 0
     private var uMoonDir = 0
     private var uFogColor = 0
+    private var uTime = 0
+    private var uShaderQuality = 0
+    private var uFogDensity = 0
+    private var uRimColor = 0
+    private var uMistColor = 0
+    private var uMistStrength = 0
+    private var uExposure = 0
     private val uPointLightPos = IntArray(4)
     private val uPointLightCol = IntArray(4)
 
@@ -93,18 +108,34 @@ class ManorGlRenderer(
     private var uAlphaTexture = 0
     private var uAlphaTint = 0
     private var uAlphaVal = 0
+    private var uAlphaExposure = 0
+
+    // Dedicated real-time Procedural Horror Skybox shader program (1 draw call @ 60 FPS!)
+    private var skyProgram = 0
+    private var aSkyPos = 0
+    private var uSkyMvp = 0
+    private var uSkyTime = 0
+    private var uSkyMoonDir = 0
+    private var uSkyForestMix = 0
+    private var uSkyQuality = 0
+    private var uSkyExposure = 0
 
     private val projectionMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
     private val identityMatrix = FloatArray(16)
+    private val skyModelMatrix = FloatArray(16)
 
-    // Pre-allocated light selection buffers (zero per-frame allocations)
+    // Pre-allocated buffers (strictly zero per-frame heap allocations for locked 60 FPS!)
     private val bestLights = arrayOfNulls<ManorMap.TorchLight>(4)
     private val bestLightDists = FloatArray(4)
+    private val visibleFloors = IntArray(3)
 
     private var textures: Map<TextureKind, Int> = emptyMap()
+    private val pendingTextureUpgrades = ConcurrentLinkedQueue<Pair<TextureKind, android.graphics.Bitmap>>()
+    private val textureScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var textureUpgradeJob: Job? = null
     private lateinit var propRenderer: WorldPropRenderer
     private lateinit var characterRenderer: CharacterModelRenderer
 
@@ -116,6 +147,9 @@ class ManorGlRenderer(
     private var boundVboId = -1
     private var cachedUnlit = false
     private var cachedSpec = -1f
+    private var cachedTintR = -1f
+    private var cachedTintG = -1f
+    private var cachedTintB = -1f
 
     // Horizontal frustum culling state
     private var cullCamX = 0f
@@ -123,14 +157,19 @@ class ManorGlRenderer(
     private var cullFwdX = 0f
     private var cullFwdZ = -1f
 
-    // Shader quality specular multiplier, FPS pacer & smooth FPS hand camera-sway state
+    // Shader quality, silky GL-thread 60 FPS clock, exposure fade & smooth FPS hand camera-sway state
     private var currentSpecScale = 1.0f
-    private var lastFrameNs = 0L
+    private var currentExposure = 1.0f
+    private var lastPacingNs = 0L
+    private var lastGlFrameNs = 0L
+    private var glClockStartNs = 0L
     private var swayInitialized = false
     private var prevPlayerYaw = 0f
     private var prevPlayerPitch = 0f
     private var handSwayYaw = 0f
     private var handSwayPitch = 0f
+    private var smoothedEyeYInitialized = false
+    private var smoothedPlayerEyeY = 0f
 
     // Dedicated Lobby character showcase entities (zero per-frame allocation)
     private val lobbyShowcaseBase: List<EnemyEntity> by lazy {
@@ -182,6 +221,13 @@ class ManorGlRenderer(
         uSpecPower = GLES20.glGetUniformLocation(opaqueProgram, "uSpecPower")
         uMoonDir = GLES20.glGetUniformLocation(opaqueProgram, "uMoonDir")
         uFogColor = GLES20.glGetUniformLocation(opaqueProgram, "uFogColor")
+        uTime = GLES20.glGetUniformLocation(opaqueProgram, "uTime")
+        uShaderQuality = GLES20.glGetUniformLocation(opaqueProgram, "uShaderQuality")
+        uFogDensity = GLES20.glGetUniformLocation(opaqueProgram, "uFogDensity")
+        uRimColor = GLES20.glGetUniformLocation(opaqueProgram, "uRimColor")
+        uMistColor = GLES20.glGetUniformLocation(opaqueProgram, "uMistColor")
+        uMistStrength = GLES20.glGetUniformLocation(opaqueProgram, "uMistStrength")
+        uExposure = GLES20.glGetUniformLocation(opaqueProgram, "uExposure")
         for (i in 0 until 4) {
             uPointLightPos[i] = GLES20.glGetUniformLocation(opaqueProgram, "uPointLightPos$i")
             uPointLightCol[i] = GLES20.glGetUniformLocation(opaqueProgram, "uPointLightCol$i")
@@ -194,8 +240,37 @@ class ManorGlRenderer(
         uAlphaTexture = GLES20.glGetUniformLocation(alphaProgram, "uTexture")
         uAlphaTint = GLES20.glGetUniformLocation(alphaProgram, "uTint")
         uAlphaVal = GLES20.glGetUniformLocation(alphaProgram, "uAlpha")
+        uAlphaExposure = GLES20.glGetUniformLocation(alphaProgram, "uExposure")
 
-        textures = Ps1Textures.loadAllTextures(context)
+        skyProgram = buildProgram(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER)
+        aSkyPos = GLES20.glGetAttribLocation(skyProgram, "aPosition")
+        uSkyMvp = GLES20.glGetUniformLocation(skyProgram, "uMvpMatrix")
+        uSkyTime = GLES20.glGetUniformLocation(skyProgram, "uTime")
+        uSkyMoonDir = GLES20.glGetUniformLocation(skyProgram, "uMoonDir")
+        uSkyForestMix = GLES20.glGetUniformLocation(skyProgram, "uForestMix")
+        uSkyQuality = GLES20.glGetUniformLocation(skyProgram, "uShaderQuality")
+        uSkyExposure = GLES20.glGetUniformLocation(skyProgram, "uExposure")
+
+        glClockStartNs = System.nanoTime()
+
+        textureUpgradeJob?.cancel()
+        while (true) {
+            val leftover = pendingTextureUpgrades.poll() ?: break
+            leftover.second.recycle()
+        }
+        textures = Ps1Textures.loadFastInitialTextures()
+        textureUpgradeJob = textureScope.launch {
+            for (kind in Ps1Textures.prioritizeUpgradeOrder()) {
+                if (!isActive) break
+                val bmp = Ps1Textures.generateFullResBitmap(context, kind)
+                if (!isActive) {
+                    bmp.recycle()
+                    break
+                }
+                pendingTextureUpgrades.offer(kind to bmp)
+                yield()
+            }
+        }
 
         propRenderer = WorldPropRenderer(
             drawCallback = { mesh, tex, modelMat, r, g, b -> drawMeshOpaque(mesh, tex, modelMat, r, g, b) },
@@ -214,6 +289,15 @@ class ManorGlRenderer(
         characterRenderer.buildMeshes()
     }
 
+    fun release() {
+        textureUpgradeJob?.cancel()
+        textureUpgradeJob = null
+        while (true) {
+            val leftover = pendingTextureUpgrades.poll() ?: break
+            leftover.second.recycle()
+        }
+    }
+
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width, height)
         cachedAspect = width.toFloat() / height.coerceAtLeast(1).toFloat()
@@ -222,13 +306,24 @@ class ManorGlRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        // Incrementally upgrade up to 2 full-resolution textures per frame without hitching 60 FPS
+        for (i in 0 until 2) {
+            val next = pendingTextureUpgrades.poll() ?: break
+            val texId = textures[next.first]
+            if (texId != null) {
+                Ps1Textures.upgradeTextureData(texId, next.first, next.second)
+            } else {
+                next.second.recycle()
+            }
+        }
+
         val snap = snapshotProvider()
 
         // Smooth FPS cap pacing when user chooses 30 or 45 FPS
         val targetFps = snap.settings.targetFps.coerceIn(30, 60)
-        if (targetFps < 60 && lastFrameNs != 0L) {
+        if (targetFps < 60 && lastPacingNs != 0L) {
             val minFrameNs = 1_000_000_000L / targetFps
-            val elapsedNs = System.nanoTime() - lastFrameNs
+            val elapsedNs = System.nanoTime() - lastPacingNs
             if (elapsedNs < minFrameNs) {
                 val sleepMs = (minFrameNs - elapsedNs) / 1_000_000L
                 if (sleepMs > 0L) {
@@ -236,7 +331,7 @@ class ManorGlRenderer(
                 }
             }
         }
-        lastFrameNs = System.nanoTime()
+        lastPacingNs = System.nanoTime()
 
         // Solid pure-black clear during Loading and Day Transition screens
         if (snap.mode == GameScreenMode.LOADING || snap.mode == GameScreenMode.DAY_TRANSITION) {
@@ -252,10 +347,14 @@ class ManorGlRenderer(
         boundVboId = -1
         cachedUnlit = false
         cachedSpec = -1f
+        cachedTintR = -1f
+        cachedTintG = -1f
+        cachedTintB = -1f
+        currentExposure = 1.0f
         currentSpecScale = when (snap.settings.shaderQuality) {
-            0 -> 0.35f
-            1 -> 0.70f
-            else -> 1.0f
+            0 -> 0.45f
+            1 -> 0.85f
+            else -> 1.18f
         }
         activateOpaqueProgram()
 
@@ -304,89 +403,168 @@ class ManorGlRenderer(
         val activeFloor: Int
 
         var showTitleSky = false
+        var showTitleGenieShowcase = false
+
+        // Silky native 60 FPS GL-thread clock for menu camera tour, clouds, stars & vertical eye damping
+        val nowNs = System.nanoTime()
+        val dtGl = if (lastGlFrameNs == 0L) 0.0166f else ((nowNs - lastGlFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+        lastGlFrameNs = nowNs
+        if (glClockStartNs == 0L) glClockStartNs = nowNs
+        val glTimeSec = (nowNs - glClockStartNs) / 1_000_000_000f
+        val menuTimeSec = if (
+            snap.mode == GameScreenMode.TITLE ||
+            snap.mode == GameScreenMode.LOBBY ||
+            snap.mode == GameScreenMode.FIRST_LAUNCH_SETUP
+        ) glTimeSec else snap.timeSec
+
+        if (snap.mode != GameScreenMode.PLAYING && snap.mode != GameScreenMode.CAPTURED) {
+            smoothedEyeYInitialized = false
+        }
 
         if (snap.mode == GameScreenMode.FIRST_LAUNCH_SETUP) {
-            // Subtle atmospheric dark gothic backdrop behind First-Launch Setup (zero spoilers, zero audio!)
+            // Dramatic moonlit garden + West Nosferatu Statue + procedural starry skybox (zero spoilers, zero audio!)
             activeFloor = 1
             showTitleSky = true
-            val (gx, gz) = ManorMap.tileCenter(11, 3)
+            val (gx, gz) = ManorMap.tileCenter(8, 4)
             val fy = ManorMap.floorBaseY(1)
-            camX = gx
-            camZ = gz + 0.5f
-            eyeY = fy + 1.80f
-            lookX = gx
-            lookY = fy + 3.20f
-            lookZ = gz - 8.0f
+            val sway = sin(menuTimeSec * 0.22f) * 1.15f
+            camX = gx + sway
+            camZ = gz + 0.35f
+            eyeY = fy + 1.72f + sin(menuTimeSec * 0.40f) * 0.06f
+            lookX = gx - 2.6f + sway * 0.25f
+            lookY = fy + 3.85f
+            lookZ = gz - 9.2f
         } else if (snap.mode == GameScreenMode.TITLE) {
-            // 5-Stop Cinematic Live Palace Camera Tour gliding slowly through REAL palace rooms!
-            val segmentDuration = 8.5f
-            val totalCycle = segmentDuration * 5f
-            val cycleTime = ((snap.timeSec % totalCycle) + totalCycle) % totalCycle
-            val seg = (cycleTime / segmentDuration).toInt().coerceIn(0, 4)
-            val u = ((cycleTime - seg * segmentDuration) / segmentDuration).coerceIn(0f, 1f)
+            // 9-Stop Cinematic Alpha 2 Live World Camera Tour covering ALL 6 Realms with smooth exposure fades!
+            val segmentCount = 9
+            val segmentDuration = 7.2f
+            val totalCycle = segmentDuration * segmentCount
+            val cycleTime = ((menuTimeSec % totalCycle) + totalCycle) % totalCycle
+            val seg = (cycleTime / segmentDuration).toInt().coerceIn(0, segmentCount - 1)
+            val localT = cycleTime - seg * segmentDuration
+            val u = (localT / segmentDuration).coerceIn(0f, 1f)
             val smoothU = u * u * (3f - 2f * u)
+            val breathY = sin(menuTimeSec * 0.85f) * 0.045f
+
+            // Silky fade-in / fade-out dip at segment boundaries so scene transitions feel AAA cinematic
+            val fadeDur = 0.62f
+            val fadeIn = (localT / fadeDur).coerceIn(0f, 1f)
+            val fadeOut = ((segmentDuration - localT) / fadeDur).coerceIn(0f, 1f)
+            val rawFade = minOf(fadeIn, fadeOut)
+            currentExposure = rawFade * rawFade * (3f - 2f * rawFade)
 
             when (seg) {
                 0 -> {
-                    // Stop 0: Floor 1 Grand Main Hall slow pan past crimson carpet & gothic pillars
+                    // Stop 0: Expanded Moonlit Backyard Garden, West Nosferatu Statue & New Procedural Skybox!
+                    activeFloor = 1
+                    showTitleSky = true
+                    val (gx, gz) = ManorMap.tileCenter(11, 4)
+                    val fy = ManorMap.floorBaseY(1)
+                    camX = gx + 3.4f - smoothU * 6.8f
+                    camZ = gz + 0.25f - sin(smoothU * 3.14159f) * 0.85f
+                    eyeY = fy + 1.66f + breathY
+                    lookX = gx - 2.4f + (0.5f - smoothU) * 2.8f
+                    lookY = fy + 4.05f // Sweeping upward into cratered Moon, storm clouds & twinkling stars!
+                    lookZ = gz - 9.5f
+                }
+                1 -> {
+                    // Stop 1: Part 2 — Moonlit Dark Forest Clearing, Emerald Aurora Sky & Floating Ghosts!
+                    activeFloor = ManorMap.FLOOR_DARK_FOREST
+                    showTitleSky = true
+                    val (fx0, fz0) = ManorMap.tileCenter(14, 15)
+                    val fy = ManorMap.floorBaseY(ManorMap.FLOOR_DARK_FOREST)
+                    camX = fx0 - 3.6f + smoothU * 7.2f
+                    camZ = fz0 + 1.6f - smoothU * 3.8f
+                    eyeY = fy + 1.98f + breathY
+                    lookX = fx0 + (smoothU - 0.5f) * 2.2f
+                    lookY = fy + 3.35f
+                    lookZ = fz0 - 11.5f
+                }
+                2 -> {
+                    // Stop 2: Floor 3 — Grand Third Floor Music Hall & Spinning Record Player (Alpha 2!)
+                    activeFloor = ManorMap.FLOOR_THIRD
+                    val (mx, mz) = ManorMap.tileCenter(11, 14)
+                    val fy = ManorMap.floorBaseY(ManorMap.FLOOR_THIRD)
+                    camX = mx - 4.2f + smoothU * 8.4f
+                    camZ = mz - 1.35f + sin(smoothU * 3.14159f) * 0.55f
+                    eyeY = fy + 1.96f + breathY
+                    lookX = mx + (smoothU - 0.5f) * 1.6f
+                    lookY = fy + 1.38f
+                    lookZ = mz + 5.2f // Framed directly onto the Record Player (11,16) & candelabras!
+                }
+                3 -> {
+                    // Stop 3: Floor 0 — Lower Genie Corridor, Golden Lantern Altar & Mystical Genie!
+                    activeFloor = 0
+                    showTitleGenieShowcase = true
+                    val (gx, gz) = ManorMap.tileCenter(11, 17)
+                    val fy = ManorMap.floorBaseY(0)
+                    camX = gx - 3.2f + smoothU * 3.6f
+                    camZ = gz + 0.95f - smoothU * 1.45f
+                    eyeY = fy + 1.70f + breathY
+                    lookX = gx + 6.4f // Looking east across Lantern Table (13,17), Genie (14,17) & Maze Portal (19,17)!
+                    lookY = fy + 1.52f
+                    lookZ = gz - 0.10f
+                }
+                4 -> {
+                    // Stop 4: Floor 4 — The Yellow Lamp Maze (Uncanny Golden Horror Corridors!)
+                    activeFloor = ManorMap.FLOOR_YELLOW_MAZE
+                    val (yx, yz) = ManorMap.tileCenter(7, 17)
+                    val fy = ManorMap.floorBaseY(ManorMap.FLOOR_YELLOW_MAZE)
+                    camX = yx - 2.4f + smoothU * 10.5f
+                    camZ = yz + sin(smoothU * 6.283f) * 0.28f
+                    eyeY = fy + 1.64f + breathY
+                    lookX = yx + 18.0f
+                    lookY = fy + 1.48f
+                    lookZ = yz + cos(smoothU * 3.14159f) * 0.35f
+                }
+                5 -> {
+                    // Stop 5: Floor 2 — Nosferatu's Royal Master Chamber & Crimson Tapestries!
+                    activeFloor = 2
+                    val (nx, nz) = ManorMap.tileCenter(18, 12)
+                    val fy = ManorMap.floorBaseY(2)
+                    camX = nx - 3.4f + smoothU * 6.4f
+                    camZ = nz + 2.1f - sin(smoothU * 3.14159f) * 0.65f
+                    eyeY = fy + 1.88f + breathY
+                    lookX = nx + (0.5f - smoothU) * 1.8f
+                    lookY = fy + 1.50f
+                    lookZ = nz - 4.6f
+                }
+                6 -> {
+                    // Stop 6: Floor 1 — East Nosferatu Statue Grove under the Full Moon & Storm Clouds!
+                    activeFloor = 1
+                    showTitleSky = true
+                    val (sx, sz) = ManorMap.tileCenter(26, 8)
+                    val fy = ManorMap.floorBaseY(1)
+                    camX = sx - 2.2f + smoothU * 4.4f
+                    camZ = sz + 1.1f - smoothU * 1.2f
+                    eyeY = fy + 1.62f + breathY
+                    lookX = sx - 0.8f
+                    lookY = fy + 3.55f // Silhouettes towering Gothic Statue (26,6) against moonlit sky!
+                    lookZ = sz - 7.4f
+                }
+                7 -> {
+                    // Stop 7: Floor 0 — Mad Scientist's Glowing Chemical Laboratory!
+                    activeFloor = 0
+                    val (dx, dz) = ManorMap.tileCenter(17, 7)
+                    val fy = ManorMap.floorBaseY(0)
+                    camX = dx - 2.6f + smoothU * 5.2f
+                    camZ = dz + 2.0f - smoothU * 1.4f
+                    eyeY = fy + 1.76f + breathY
+                    lookX = dx + (smoothU - 0.5f) * 2.4f
+                    lookY = fy + 1.48f
+                    lookZ = dz - 4.8f
+                }
+                else -> {
+                    // Stop 8: Floor 1 — Grand Main Hall, Crimson Carpet & Gothic Columns!
                     activeFloor = 1
                     val (hx, hz) = ManorMap.tileCenter(ManorMap.LOBBY_CENTER_TILE.first, ManorMap.LOBBY_CENTER_TILE.second)
                     val fy = ManorMap.floorBaseY(1)
-                    camX = hx - 2.4f + smoothU * 4.8f
-                    camZ = hz + 2.4f - sin(smoothU * 3.14f) * 0.6f
-                    eyeY = fy + 1.88f
-                    lookX = hx + (smoothU - 0.5f) * 1.4f
-                    lookY = fy + 1.55f
-                    lookZ = hz - 3.6f
-                }
-                1 -> {
-                    // Stop 1: Floor 1 Moonlit Backyard Garden showcasing ultra-realistic night skybox & mountains!
-                    activeFloor = 1
-                    showTitleSky = true
-                    val (gx, gz) = ManorMap.tileCenter(11, 3)
-                    val fy = ManorMap.floorBaseY(1)
-                    camX = gx - 2.8f + smoothU * 5.6f
-                    camZ = gz + 0.8f
-                    eyeY = fy + 1.72f
-                    lookX = gx + (smoothU - 0.5f) * 3.5f
-                    lookY = fy + 3.45f // Tilted gracefully toward the photorealistic moonlit sky & clouds
-                    lookZ = gz - 8.5f
-                }
-                2 -> {
-                    // Stop 2: Floor 2 Royal Banquet Hall & dining table
-                    activeFloor = 2
-                    val (bx, bz) = ManorMap.tileCenter(11, 4)
-                    val fy = ManorMap.floorBaseY(2)
-                    camX = bx - 2.6f + smoothU * 5.2f
-                    camZ = bz + 0.6f
-                    eyeY = fy + 1.92f
-                    lookX = bx + (smoothU - 0.5f) * 3.6f
-                    lookY = fy + 1.42f
-                    lookZ = bz - 4.4f
-                }
-                3 -> {
-                    // Stop 3: Floor 1 Grand Library gliding between towering mahogany bookshelves
-                    activeFloor = 1
-                    val (lx, lz) = ManorMap.tileCenter(4, 9)
-                    val fy = ManorMap.floorBaseY(1)
-                    camX = lx - 1.0f + smoothU * 2.0f
-                    camZ = lz + 1.8f - smoothU * 2.2f
-                    eyeY = fy + 1.78f
-                    lookX = lx + 1.2f
-                    lookY = fy + 1.62f
-                    lookZ = lz - 3.0f
-                }
-                else -> {
-                    // Stop 4: Floor 0 Large Mad Scientist's Laboratory
-                    activeFloor = 0
-                    val (dx, dz) = ManorMap.tileCenter(17, 6)
-                    val fy = ManorMap.floorBaseY(0)
-                    camX = dx - 1.8f + smoothU * 3.6f
-                    camZ = dz + 1.6f
-                    eyeY = fy + 1.72f
-                    lookX = dx + (smoothU - 0.5f) * 2.2f
-                    lookY = fy + 1.48f
-                    lookZ = dz - 3.2f
+                    camX = hx - 2.8f + smoothU * 5.6f
+                    camZ = hz + 2.6f - sin(smoothU * 3.14159f) * 0.8f
+                    eyeY = fy + 1.94f + breathY
+                    lookX = hx + (smoothU - 0.5f) * 1.6f
+                    lookY = fy + 1.58f
+                    lookZ = hz - 4.2f
                 }
             }
         } else if (snap.mode == GameScreenMode.LOBBY) {
@@ -552,9 +730,17 @@ class ManorGlRenderer(
             val bobY = if (player.isHiding) 0f else abs(sin(player.walkBobPhase)) * (if (player.isCrouching) 0.022f else 0.048f)
             val shake = if (snap.mode == GameScreenMode.CAPTURED) sin(snap.timeSec * 42f) * 0.06f else 0f
 
+            val targetEyeY = groundY + baseEye + bobY
+            if (!smoothedEyeYInitialized || abs(targetEyeY - smoothedPlayerEyeY) > 4.5f) {
+                smoothedPlayerEyeY = targetEyeY
+                smoothedEyeYInitialized = true
+            } else {
+                smoothedPlayerEyeY += (targetEyeY - smoothedPlayerEyeY) * (dtGl * 18f).coerceIn(0f, 1f)
+            }
+
             camX = player.x + shake
             camZ = player.z
-            eyeY = groundY + baseEye + bobY
+            eyeY = smoothedPlayerEyeY
 
             val fx = -sin(player.yaw) * cos(player.pitch)
             val fy = sin(player.pitch)
@@ -581,46 +767,115 @@ class ManorGlRenderer(
         Matrix.setLookAtM(viewMatrix, 0, camX, eyeY, camZ, lookX, lookY, lookZ, 0f, 1f, 0f)
         Matrix.multiplyMM(vpMatrix, 0, projectionMatrix, 0, viewMatrix, 0)
 
-        // Atmospheric lighting across all 6 realms (Basement, Main Hall/Garden, Upper, Third Floor, Yellow Maze, Dark Forest!)
+        // Atmospheric lighting, volumetric mist & per-realm Fresnel rim across all 6 realms!
         val inMine = ManorMap.isInMineZone(activeFloor, camX, camZ)
         val inGarden = ManorMap.isInGardenZone(activeFloor, camX, camZ)
         val inYellowMaze = activeFloor == ManorMap.FLOOR_YELLOW_MAZE
         val inDarkForest = activeFloor == ManorMap.FLOOR_DARK_FOREST
+        val shaderQualityInt = snap.settings.shaderQuality.coerceIn(0, 2)
         val ambientBoost = when {
-            inDarkForest -> 0.28f + snap.settings.brightness * 0.20f
-            inYellowMaze -> 0.42f + snap.settings.brightness * 0.18f
-            inMine -> 0.25f + snap.settings.brightness * 0.18f
-            inGarden -> 0.36f + snap.settings.brightness * 0.18f
-            activeFloor == 0 -> 0.30f + snap.settings.brightness * 0.18f
-            else -> 0.34f + snap.settings.brightness * 0.18f
+            inDarkForest -> 0.30f + snap.settings.brightness * 0.22f
+            inYellowMaze -> 0.44f + snap.settings.brightness * 0.18f
+            inMine -> 0.26f + snap.settings.brightness * 0.20f
+            inGarden -> 0.38f + snap.settings.brightness * 0.20f
+            activeFloor == 3 -> 0.36f + snap.settings.brightness * 0.18f
+            activeFloor == 0 -> 0.31f + snap.settings.brightness * 0.19f
+            else -> 0.35f + snap.settings.brightness * 0.19f
         }
         when {
-            inDarkForest -> GLES20.glUniform3f(uFogColor, 0.025f, 0.075f, 0.055f)
-            inYellowMaze -> GLES20.glUniform3f(uFogColor, 0.165f, 0.135f, 0.042f)
-            inMine -> GLES20.glUniform3f(uFogColor, 0.032f, 0.038f, 0.058f)
-            inGarden -> GLES20.glUniform3f(uFogColor, 0.056f, 0.072f, 0.125f)
-            activeFloor == 3 -> GLES20.glUniform3f(uFogColor, 0.062f, 0.046f, 0.088f)
-            activeFloor == 2 -> GLES20.glUniform3f(uFogColor, 0.058f, 0.044f, 0.074f)
-            activeFloor == 1 -> GLES20.glUniform3f(uFogColor, 0.052f, 0.052f, 0.086f)
-            else -> GLES20.glUniform3f(uFogColor, 0.040f, 0.048f, 0.074f)
+            inDarkForest -> {
+                GLES20.glUniform3f(uFogColor, 0.022f, 0.088f, 0.068f)
+                GLES20.glUniform1f(uFogDensity, 0.046f)
+                GLES20.glUniform3f(uRimColor, 0.28f, 0.96f, 0.68f)
+                GLES20.glUniform3f(uMistColor, 0.06f, 0.24f, 0.17f)
+                GLES20.glUniform1f(uMistStrength, 0.46f)
+            }
+            inYellowMaze -> {
+                GLES20.glUniform3f(uFogColor, 0.19f, 0.145f, 0.038f)
+                GLES20.glUniform1f(uFogDensity, 0.044f)
+                GLES20.glUniform3f(uRimColor, 1.0f, 0.84f, 0.34f)
+                GLES20.glUniform3f(uMistColor, 0.24f, 0.18f, 0.05f)
+                GLES20.glUniform1f(uMistStrength, 0.26f)
+            }
+            inMine -> {
+                GLES20.glUniform3f(uFogColor, 0.026f, 0.036f, 0.062f)
+                GLES20.glUniform1f(uFogDensity, 0.052f)
+                GLES20.glUniform3f(uRimColor, 0.42f, 0.64f, 0.94f)
+                GLES20.glUniform3f(uMistColor, 0.05f, 0.08f, 0.14f)
+                GLES20.glUniform1f(uMistStrength, 0.34f)
+            }
+            inGarden -> {
+                GLES20.glUniform3f(uFogColor, 0.048f, 0.068f, 0.132f)
+                GLES20.glUniform1f(uFogDensity, 0.032f)
+                GLES20.glUniform3f(uRimColor, 0.56f, 0.74f, 1.0f)
+                GLES20.glUniform3f(uMistColor, 0.09f, 0.13f, 0.24f)
+                GLES20.glUniform1f(uMistStrength, 0.42f)
+            }
+            activeFloor == 3 -> {
+                GLES20.glUniform3f(uFogColor, 0.058f, 0.040f, 0.088f)
+                GLES20.glUniform1f(uFogDensity, 0.036f)
+                GLES20.glUniform3f(uRimColor, 0.74f, 0.56f, 1.0f)
+                GLES20.glUniform3f(uMistColor, 0.11f, 0.08f, 0.17f)
+                GLES20.glUniform1f(uMistStrength, 0.20f)
+            }
+            activeFloor == 2 -> {
+                GLES20.glUniform3f(uFogColor, 0.056f, 0.038f, 0.068f)
+                GLES20.glUniform1f(uFogDensity, 0.036f)
+                GLES20.glUniform3f(uRimColor, 0.92f, 0.64f, 0.52f)
+                GLES20.glUniform3f(uMistColor, 0.10f, 0.07f, 0.12f)
+                GLES20.glUniform1f(uMistStrength, 0.18f)
+            }
+            activeFloor == 1 -> {
+                GLES20.glUniform3f(uFogColor, 0.046f, 0.048f, 0.084f)
+                GLES20.glUniform1f(uFogDensity, 0.034f)
+                GLES20.glUniform3f(uRimColor, 0.64f, 0.74f, 1.0f)
+                GLES20.glUniform3f(uMistColor, 0.08f, 0.09f, 0.16f)
+                GLES20.glUniform1f(uMistStrength, 0.20f)
+            }
+            else -> {
+                GLES20.glUniform3f(uFogColor, 0.034f, 0.044f, 0.074f)
+                GLES20.glUniform1f(uFogDensity, 0.042f)
+                GLES20.glUniform3f(uRimColor, 0.44f, 0.72f, 0.96f)
+                GLES20.glUniform3f(uMistColor, 0.06f, 0.10f, 0.16f)
+                GLES20.glUniform1f(uMistStrength, 0.30f)
+            }
         }
+
+        // Normalized high northern moon direction shared between Procedural Skybox & World Lighting!
+        val moonX = -0.2201f
+        val moonY = 0.4402f
+        val moonZ = -0.8705f
 
         GLES20.glUniform3f(uCameraPos, camX, eyeY, camZ)
         GLES20.glUniform1f(uAmbientBoost, ambientBoost)
-        GLES20.glUniform3f(uMoonDir, -0.18f, 0.72f, -0.66f)
+        GLES20.glUniform3f(uMoonDir, moonX, moonY, moonZ)
+        GLES20.glUniform1f(uTime, menuTimeSec)
+        GLES20.glUniform1f(uShaderQuality, shaderQualityInt.toFloat())
+        GLES20.glUniform1f(uExposure, currentExposure)
 
-        val maxLights = when (snap.settings.shaderQuality) {
+        val maxLights = when (shaderQualityInt) {
             0 -> 2
-            1 -> 2
+            1 -> 3
             else -> 4
         }
-        uploadNearestFloorLights(activeFloor, camX, camZ, snap.timeSec, maxLights)
+        uploadNearestFloorLights(activeFloor, camX, camZ, menuTimeSec, maxLights)
 
         if ((activeFloor == 1 && (inGarden || showTitleSky)) ||
             inDarkForest ||
             (activeFloor == 0 && snap.puzzle.mineWallBreached && inMine)
         ) {
-            propRenderer.drawSkyAndMoon(camX, eyeY, camZ, snap.timeSec, snap.settings.shaderQuality)
+            drawProceduralHorrorSky(
+                camX = camX,
+                camY = eyeY,
+                camZ = camZ,
+                timeSec = menuTimeSec,
+                moonX = moonX,
+                moonY = moonY,
+                moonZ = moonZ,
+                forestMix = if (inDarkForest) 1.0f else 0.0f,
+                shaderQuality = shaderQualityInt,
+                exposure = currentExposure
+            )
         }
 
         val (ptx, ptz) = ManorMap.worldToTile(camX, camZ)
@@ -628,7 +883,6 @@ class ManorGlRenderer(
         val nearStairB = ptx in 8..13 && ptz in 12..18
         val nearStairC = ptx in 8..13 && ptz in 8..14
 
-        val visibleFloors = IntArray(3)
         var visCount = 0
         visibleFloors[visCount++] = activeFloor
         if (activeFloor == 0 && nearStairA) visibleFloors[visCount++] = 1
@@ -675,10 +929,10 @@ class ManorGlRenderer(
             propRenderer.drawFurniture(f, snap.timeSec, snap.puzzle)
         }
         // Friendly Genie of the Lantern NPC floating gently above the Floor 0 Lantern Altar!
-        if (snap.puzzle.genieSummoned && containsFloor(visibleFloors, visCount, 0)) {
+        if ((snap.puzzle.genieSummoned || showTitleGenieShowcase) && containsFloor(visibleFloors, visCount, 0)) {
             val genieAnchor = snap.furniture.firstOrNull { it.kind == FurnitureKind.GENIE_NPC }
             if (genieAnchor != null && isVisibleHoriz(genieAnchor.worldX, genieAnchor.worldZ, maxPropDist, 2.4f)) {
-                characterRenderer.drawGenieNpc(genieAnchor.worldX, ManorMap.floorBaseY(0), genieAnchor.worldZ, genieAnchor.facingYaw, snap.timeSec)
+                characterRenderer.drawGenieNpc(genieAnchor.worldX, ManorMap.floorBaseY(0), genieAnchor.worldZ, genieAnchor.facingYaw, menuTimeSec)
             }
         }
 
@@ -846,7 +1100,7 @@ class ManorGlRenderer(
                 }
             }
         } else if (snap.mode == GameScreenMode.LOBBY) {
-            val t = snap.timeSec
+            val t = menuTimeSec
             for ((idx, baseEnemy) in lobbyShowcaseBase.withIndex()) {
                 val lookSweep = sin(t * 0.78f + idx * 1.15f) * 0.72f
                 val animated = baseEnemy.copy(
@@ -978,6 +1232,51 @@ class ManorGlRenderer(
         return forwardDot + pad > sqrt(d2) * 0.40f
     }
 
+    private fun drawProceduralHorrorSky(
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        timeSec: Float,
+        moonX: Float,
+        moonY: Float,
+        moonZ: Float,
+        forestMix: Float,
+        shaderQuality: Int,
+        exposure: Float
+    ) {
+        val dome = propRenderer.getSkyDomeMesh()
+        if (dome.vertexCount <= 0) return
+
+        GLES20.glDepthMask(false)
+        GLES20.glDisable(GLES20.GL_CULL_FACE)
+        GLES20.glUseProgram(skyProgram)
+
+        Matrix.setIdentityM(skyModelMatrix, 0)
+        Matrix.translateM(skyModelMatrix, 0, camX, camY - 6.0f, camZ)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, skyModelMatrix, 0)
+
+        GLES20.glUniformMatrix4fv(uSkyMvp, 1, false, mvpMatrix, 0)
+        GLES20.glUniform1f(uSkyTime, timeSec)
+        GLES20.glUniform3f(uSkyMoonDir, moonX, moonY, moonZ)
+        GLES20.glUniform1f(uSkyForestMix, forestMix)
+        GLES20.glUniform1f(uSkyQuality, shaderQuality.toFloat())
+        GLES20.glUniform1f(uSkyExposure, exposure)
+
+        val vbo = dome.ensureUploaded()
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo)
+        GLES20.glEnableVertexAttribArray(aSkyPos)
+        GLES20.glVertexAttribPointer(aSkyPos, 3, GLES20.GL_FLOAT, false, 32, 0)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, dome.vertexCount)
+
+        GLES20.glDisableVertexAttribArray(aSkyPos)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glDepthMask(true)
+
+        boundTexId = -1
+        boundVboId = -1
+        activateOpaqueProgram()
+    }
+
     private fun activateOpaqueProgram() {
         GLES20.glUseProgram(opaqueProgram)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -987,6 +1286,7 @@ class ManorGlRenderer(
         GLES20.glEnableVertexAttribArray(aNormal)
         GLES20.glUniform1f(uUnlit, if (cachedUnlit) 1f else 0f)
         if (cachedSpec >= 0f) GLES20.glUniform1f(uSpecPower, cachedSpec)
+        cachedTintR = -1f
         boundVboId = -1
     }
 
@@ -1023,7 +1323,12 @@ class ManorGlRenderer(
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
         GLES20.glUniformMatrix4fv(uMvpMatrix, 1, false, mvpMatrix, 0)
         GLES20.glUniformMatrix4fv(uModelMatrix, 1, false, modelMatrix, 0)
-        GLES20.glUniform3f(uTint, r, g, b)
+        if (cachedTintR != r || cachedTintG != g || cachedTintB != b) {
+            cachedTintR = r
+            cachedTintG = g
+            cachedTintB = b
+            GLES20.glUniform3f(uTint, r, g, b)
+        }
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
     }
 
@@ -1055,6 +1360,7 @@ class ManorGlRenderer(
         GLES20.glUniformMatrix4fv(uAlphaMvp, 1, false, mvpMatrix, 0)
         GLES20.glUniform3f(uAlphaTint, r, g, b)
         GLES20.glUniform1f(uAlphaVal, alpha)
+        GLES20.glUniform1f(uAlphaExposure, currentExposure)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, mesh.vertexCount)
 
         GLES20.glDisableVertexAttribArray(aAlphaPos)
@@ -1075,6 +1381,11 @@ class ManorGlRenderer(
         GLES20.glAttachShader(prog, vs)
         GLES20.glAttachShader(prog, fs)
         GLES20.glLinkProgram(prog)
+        val linkStatus = IntArray(1)
+        GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linkStatus, 0)
+        if (linkStatus[0] == 0) {
+            android.util.Log.e("ManorGlRenderer", "Program link failed: ${GLES20.glGetProgramInfoLog(prog)}")
+        }
         return prog
     }
 
@@ -1082,6 +1393,11 @@ class ManorGlRenderer(
         val shader = GLES20.glCreateShader(type)
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
+        val compileStatus = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, compileStatus, 0)
+        if (compileStatus[0] == 0) {
+            android.util.Log.e("ManorGlRenderer", "Shader compile failed: ${GLES20.glGetShaderInfoLog(shader)}")
+        }
         return shader
     }
 
@@ -1101,7 +1417,8 @@ class ManorGlRenderer(
             varying vec3 vViewDir;
             varying vec3 vBaseLight;
             varying float vAoScale;
-            varying float vFogFactor;
+            varying float vCamDist;
+            varying float vLocalY;
             void main() {
                 vec4 worldPos = uModelMatrix * vec4(aPosition, 1.0);
                 vec3 wp = worldPos.xyz;
@@ -1110,44 +1427,54 @@ class ManorGlRenderer(
                 float camDist = length(toCam);
                 vec3 V = toCam / max(camDist, 0.001);
 
-                // Floor & Ceiling Contact Ambient Occlusion computed at vertex rate (60 FPS)
+                // Floor & Ceiling Contact Ambient Occlusion (sculpted gothic depth @ 60 FPS)
                 float localY = mod(max(wp.y, 0.0), 4.0);
-                float baseAo = mix(0.62, 1.0, smoothstep(0.0, 0.36, localY));
-                float ceilAo = 1.0 - smoothstep(3.05, 3.42, localY) * 0.24;
-                float contactAo = mix(baseAo * ceilAo, 1.0, max(N.y, 0.0) * 0.52);
+                float baseAo = mix(0.54, 1.0, smoothstep(0.0, 0.42, localY));
+                float ceilAo = 1.0 - smoothstep(2.96, 3.40, localY) * 0.28;
+                float contactAo = mix(baseAo * ceilAo, 1.0, max(N.y, 0.0) * 0.48);
 
-                // Hemisphere + moonlight + twilight rim + soft player ambient bounce
+                // Rich hemisphere sky/ground bounce + directional moonlight + subtle near-eye fill
                 float hemi = N.y * 0.5 + 0.5;
-                vec3 skyFill = vec3(uAmbientBoost * 0.90, uAmbientBoost * 1.00, uAmbientBoost * 1.32);
-                vec3 groundFill = vec3(uAmbientBoost * 0.56, uAmbientBoost * 0.54, uAmbientBoost * 0.66);
+                vec3 skyFill = vec3(uAmbientBoost * 0.86, uAmbientBoost * 0.98, uAmbientBoost * 1.38);
+                vec3 groundFill = vec3(uAmbientBoost * 0.48, uAmbientBoost * 0.46, uAmbientBoost * 0.58);
                 float moonDiff = max(dot(N, uMoonDir), 0.0);
-                float fresnel = 1.0 - max(dot(N, V), 0.0);
-                float rim = fresnel * fresnel * fresnel * 0.19 * (0.4 + 0.6 * hemi);
-                float eyeBounce = 1.0 / (1.0 + 0.18 * camDist + 0.045 * camDist * camDist);
+                float eyeBounce = 1.0 / (1.0 + 0.16 * camDist + 0.042 * camDist * camDist);
                 float viewDiff = max(dot(N, V), 0.0);
 
-                vec3 baseL = (mix(groundFill, skyFill, hemi) + vec3(0.22, 0.26, 0.42) * moonDiff) * contactAo;
-                baseL += vec3(0.58, 0.68, 0.96) * rim;
-                baseL += vec3(0.24, 0.27, 0.38) * (0.58 + 0.42 * viewDiff) * eyeBounce * (0.65 + 0.35 * contactAo);
+                vec3 baseL = (mix(groundFill, skyFill, hemi) + vec3(0.24, 0.30, 0.48) * moonDiff) * contactAo;
+                baseL += vec3(0.24, 0.27, 0.38) * (0.52 + 0.48 * viewDiff) * eyeBounce * (0.60 + 0.40 * contactAo);
 
                 vWorldPos = wp;
                 vNormal = N;
                 vViewDir = V;
                 vTexCoord = aTexCoord;
                 vBaseLight = baseL;
-                vAoScale = 0.76 + 0.24 * contactAo;
-                vFogFactor = clamp((camDist - 10.5) / 31.0, 0.0, 0.84);
+                vAoScale = 0.72 + 0.28 * contactAo;
+                vCamDist = camDist;
+                vLocalY = localY;
                 gl_Position = uMvpMatrix * vec4(aPosition, 1.0);
             }
         """
 
         private const val OPAQUE_FRAGMENT_SHADER = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
             precision mediump float;
+            #endif
             uniform sampler2D uTexture;
             uniform vec3 uTint;
             uniform float uUnlit;
             uniform float uSpecPower;
+            uniform vec3 uMoonDir;
             uniform vec3 uFogColor;
+            uniform float uFogDensity;
+            uniform vec3 uRimColor;
+            uniform vec3 uMistColor;
+            uniform float uMistStrength;
+            uniform float uTime;
+            uniform float uShaderQuality;
+            uniform float uExposure;
             uniform vec3 uPointLightPos0;
             uniform vec3 uPointLightCol0;
             uniform vec3 uPointLightPos1;
@@ -1162,54 +1489,352 @@ class ManorGlRenderer(
             varying vec3 vViewDir;
             varying vec3 vBaseLight;
             varying float vAoScale;
-            varying float vFogFactor;
+            varying float vCamDist;
+            varying float vLocalY;
 
-            vec3 evalPointLight(vec3 lPos, vec3 lCol, vec3 N, vec3 V, float specP) {
+            vec3 evalPointLight(vec3 lPos, vec3 lCol, vec3 N, vec3 V, float specP, float floorGloss) {
                 vec3 d = lPos - vWorldPos;
                 float dist2 = dot(d, d);
-                if (dist2 > 225.0) return vec3(0.0);
+                if (dist2 > 289.0) return vec3(0.0);
                 float invDist = inversesqrt(max(dist2, 0.0001));
                 float dist = dist2 * invDist;
                 vec3 L = d * invDist;
-                float att = 1.0 / (1.0 + 0.11 * dist + 0.036 * dist2);
+                float att = 1.0 / (1.0 + 0.088 * dist + 0.028 * dist2);
                 float rawNdl = dot(N, L);
+                // Smooth warm candle wrap lighting for rich gothic architectural relief
+                float wrapDiff = max((rawNdl + 0.18) / 1.18, 0.0);
                 float ndl = max(rawNdl, 0.0);
-                float spec = 0.0;
-                if (specP > 0.05 && ndl > 0.0) {
+                vec3 specCol = vec3(0.0);
+                float effSpec = max(specP, floorGloss);
+                if (effSpec > 0.03 && ndl > 0.0) {
                     vec3 H = normalize(L + V);
-                    float s2 = max(dot(N, H), 0.0);
+                    float ndh = max(dot(N, H), 0.0);
+                    float s2 = ndh * ndh;
                     float s4 = s2 * s2;
-                    spec = s4 * s4 * specP * 0.48;
+                    float s16 = s4 * s4 * s4 * s4;
+                    float s32 = s16 * s16;
+                    // Dual-lobe specular: crisp brass/wax highlight + broad satin wood/stone sheen
+                    float specAmt = (s32 * 0.78 + s16 * 0.42 + s4 * 0.16) * effSpec;
+                    specCol = mix(lCol, vec3(1.0, 0.96, 0.88), 0.36) * specAmt;
                 }
-                return lCol * (ndl * 1.06 + spec + 0.04) * att;
+                return (lCol * (wrapDiff * 1.16 + 0.04) + specCol) * att;
+            }
+
+            vec3 acesFilmic(vec3 x) {
+                vec3 v = max(x, vec3(0.0));
+                return clamp((v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14), 0.0, 1.0);
             }
 
             void main() {
                 vec4 texel = texture2D(uTexture, vTexCoord);
                 vec3 baseColor = texel.rgb * uTint;
                 if (uUnlit > 0.5) {
-                    gl_FragColor = vec4(baseColor, 1.0);
+                    vec3 unlitCol = acesFilmic(baseColor * 1.20) * uExposure;
+                    gl_FragColor = vec4(unlitCol, 1.0);
                     return;
                 }
 
-                vec3 N = normalize(vNormal);
+                vec3 geomN = normalize(vNormal);
                 vec3 V = normalize(vViewDir);
-                vec3 ptLight = vec3(0.0);
-                if (uPointLightCol0.r + uPointLightCol0.g + uPointLightCol0.b > 0.002) {
-                    ptLight += evalPointLight(uPointLightPos0, uPointLightCol0, N, V, uSpecPower);
-                }
-                if (uPointLightCol1.r + uPointLightCol1.g + uPointLightCol1.b > 0.002) {
-                    ptLight += evalPointLight(uPointLightPos1, uPointLightCol1, N, V, uSpecPower);
-                }
-                if (uPointLightCol2.r + uPointLightCol2.g + uPointLightCol2.b > 0.002) {
-                    ptLight += evalPointLight(uPointLightPos2, uPointLightCol2, N, V, uSpecPower);
-                }
-                if (uPointLightCol3.r + uPointLightCol3.g + uPointLightCol3.b > 0.002) {
-                    ptLight += evalPointLight(uPointLightPos3, uPointLightCol3, N, V, uSpecPower);
+                vec3 N = geomN;
+
+                // 3-Tap Micro-Bump Relief Normal Perturbation + Crevice AO (100% GLES 2.0 compatible)
+                float detailFade = clamp(1.0 - vCamDist / 26.0, 0.0, 1.0);
+                float bumpAmt = (uShaderQuality > 1.5 ? 1.80 : (uShaderQuality > 0.5 ? 1.05 : 0.0)) * detailFade;
+                float microCrevice = 1.0;
+                float lumC = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
+                if (bumpAmt > 0.02) {
+                    vec3 texR = texture2D(uTexture, vTexCoord + vec2(0.0038, 0.0)).rgb;
+                    vec3 texU = texture2D(uTexture, vTexCoord + vec2(0.0, 0.0038)).rgb;
+                    float lumR = dot(texR, vec3(0.299, 0.587, 0.114));
+                    float lumU = dot(texU, vec3(0.299, 0.587, 0.114));
+                    float dX = (lumR - lumC) * bumpAmt;
+                    float dY = (lumU - lumC) * bumpAmt;
+                    vec3 upRef = abs(geomN.y) < 0.90 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+                    vec3 T = normalize(cross(upRef, geomN));
+                    vec3 B = cross(geomN, T);
+                    N = normalize(geomN - T * dX - B * dY);
+                    microCrevice = clamp(0.82 + lumC * 0.30, 0.76, 1.10);
                 }
 
-                vec3 litColor = baseColor * (vBaseLight + ptLight * vAoScale);
-                gl_FragColor = vec4(mix(litColor, uFogColor, vFogFactor), 1.0);
+                // Subtle damp stone / waxed hardwood floor sheen on Standard & Ultra shaders
+                float floorGloss = (uShaderQuality > 1.5 && geomN.y > 0.75) ? (0.18 + lumC * 0.14) : 0.0;
+
+                vec3 ptLight = vec3(0.0);
+                if (uPointLightCol0.r + uPointLightCol0.g + uPointLightCol0.b > 0.002) {
+                    ptLight += evalPointLight(uPointLightPos0, uPointLightCol0, N, V, uSpecPower, floorGloss);
+                }
+                if (uPointLightCol1.r + uPointLightCol1.g + uPointLightCol1.b > 0.002) {
+                    ptLight += evalPointLight(uPointLightPos1, uPointLightCol1, N, V, uSpecPower, floorGloss);
+                }
+                if (uPointLightCol2.r + uPointLightCol2.g + uPointLightCol2.b > 0.002) {
+                    ptLight += evalPointLight(uPointLightPos2, uPointLightCol2, N, V, uSpecPower, floorGloss);
+                }
+                if (uPointLightCol3.r + uPointLightCol3.g + uPointLightCol3.b > 0.002) {
+                    ptLight += evalPointLight(uPointLightPos3, uPointLightCol3, N, V, uSpecPower, floorGloss);
+                }
+
+                // Per-pixel directional moonlight relief & sculpted specular glint
+                float moonNdl = max(dot(N, uMoonDir), 0.0);
+                vec3 moonH = normalize(uMoonDir + V);
+                float mSpec = max(dot(N, moonH), 0.0);
+                float mSpec4 = mSpec * mSpec * mSpec * mSpec;
+                float mSpec16 = mSpec4 * mSpec4 * mSpec4 * mSpec4;
+                vec3 moonHighlight = uRimColor * ((mSpec16 * 0.70 + mSpec4 * 0.16) * (uSpecPower * 0.58 + floorGloss * 0.45) + moonNdl * 0.11);
+
+                // Dramatic per-pixel Fresnel Rim Lighting (sculpts statues, coat folds, pillars & monsters out of gloom)
+                float fresnel = 1.0 - max(dot(N, V), 0.0);
+                float rimPower = fresnel * fresnel * fresnel;
+                float rimScale = (uShaderQuality > 1.5 ? 0.38 : (uShaderQuality > 0.5 ? 0.24 : 0.14));
+                float rimFactor = rimPower * rimScale * (0.45 + 0.55 * (N.y * 0.5 + 0.5));
+                vec3 rimGlow = uRimColor * rimFactor * vAoScale;
+
+                vec3 litColor = baseColor * (vBaseLight * microCrevice + ptLight * vAoScale) + (moonHighlight + rimGlow) * (0.34 + 0.66 * baseColor);
+
+                // Height-aware Exponential Volumetric Distance Fog + Drifting Ground Mist
+                float expFog = clamp(1.0 - exp(-max(vCamDist - 4.2, 0.0) * uFogDensity), 0.0, 0.88);
+                vec3 col = mix(litColor, uFogColor, expFog);
+
+                if (uShaderQuality > 0.5 && uMistStrength > 0.01) {
+                    float heightMask = 1.0 - smoothstep(0.04, 1.50, vLocalY);
+                    float distMask = smoothstep(2.0, 15.5, vCamDist);
+                    float wave = 0.60 + 0.40 * sin(vWorldPos.x * 0.52 + uTime * 0.48) * cos(vWorldPos.z * 0.50 - uTime * 0.38);
+                    float mistFactor = clamp(heightMask * distMask * wave * uMistStrength, 0.0, 0.56);
+                    col = mix(col, uMistColor, mistFactor);
+                }
+
+                // ACES Filmic Tone Mapping + Gothic Color Harmony + Smooth Exposure
+                vec3 graded = acesFilmic(col * 1.19);
+                float luma = dot(graded, vec3(0.299, 0.587, 0.114));
+                graded = mix(graded * vec3(0.93, 0.96, 1.05), graded * vec3(1.05, 1.01, 0.96), smoothstep(0.16, 0.74, luma));
+                gl_FragColor = vec4(clamp(graded * uExposure, 0.0, 1.0), 1.0);
+            }
+        """
+
+        private const val SKY_VERTEX_SHADER = """
+            attribute vec3 aPosition;
+            uniform mat4 uMvpMatrix;
+            varying vec3 vLocalDir;
+            void main() {
+                vLocalDir = aPosition;
+                gl_Position = uMvpMatrix * vec4(aPosition, 1.0);
+            }
+        """
+
+        private const val SKY_FRAGMENT_SHADER = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
+            precision mediump float;
+            #endif
+            uniform float uTime;
+            uniform vec3 uMoonDir;
+            uniform float uForestMix;
+            uniform float uShaderQuality;
+            uniform float uExposure;
+            varying vec3 vLocalDir;
+
+            float hash21(vec2 p) {
+                vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return fract((p3.x + p3.y) * p3.z);
+            }
+
+            float vnoise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                float a = hash21(i);
+                float b = hash21(i + vec2(1.0, 0.0));
+                float c = hash21(i + vec2(0.0, 1.0));
+                float d = hash21(i + vec2(1.0, 1.0));
+                return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+            }
+
+            float fbm3(vec2 p) {
+                float v = 0.0;
+                float a = 0.52;
+                v += a * vnoise(p); p = p * 2.04 + vec2(17.1, 31.7); a *= 0.5;
+                v += a * vnoise(p); p = p * 2.03 + vec2(43.2, 11.4); a *= 0.5;
+                v += a * vnoise(p);
+                return v;
+            }
+
+            void main() {
+                vec3 dir = normalize(vLocalDir);
+                vec3 mDir = normalize(uMoonDir);
+                float y = clamp(dir.y, -0.25, 1.0);
+
+                // 1. Deep Atmospheric Gothic Night Dome Gradient (Manor Indigo-Crimson vs Forest Abyssal Emerald)
+                vec3 zenithManor = vec3(0.008, 0.011, 0.036);
+                vec3 midManor = vec3(0.032, 0.052, 0.128);
+                vec3 horizManor = vec3(0.115, 0.078, 0.156);
+
+                vec3 zenithForest = vec3(0.006, 0.018, 0.024);
+                vec3 midForest = vec3(0.020, 0.078, 0.076);
+                vec3 horizForest = vec3(0.044, 0.172, 0.128);
+
+                vec3 zenithCol = mix(zenithManor, zenithForest, uForestMix);
+                vec3 midCol = mix(midManor, midForest, uForestMix);
+                vec3 horizCol = mix(horizManor, horizForest, uForestMix);
+
+                float lowBand = smoothstep(-0.04, 0.25, y);
+                float highBand = smoothstep(0.18, 0.86, y);
+                vec3 sky = mix(horizCol, midCol, lowBand);
+                sky = mix(sky, zenithCol, highBand);
+
+                // Subtle nocturnal horizon glow
+                float horizGlow = exp(-abs(y - 0.025) * 13.0);
+                sky += mix(vec3(0.13, 0.035, 0.085), vec3(0.02, 0.15, 0.10), uForestMix) * horizGlow * 0.62;
+
+                // 2. Diagonal Milky Way Dust Rift & Deep Nebula Glow
+                if (y > 0.06 && uShaderQuality > 0.5) {
+                    vec2 spM = dir.xz / (max(y, 0.0) + 0.42);
+                    float galacticPlane = 1.0 - smoothstep(0.0, 0.62, abs(dir.y * 0.48 - dir.x * 0.68 + dir.z * 0.46));
+                    float dust = fbm3(spM * 1.45 + vec2(3.1, 7.4));
+                    float darkRift = smoothstep(0.38, 0.70, fbm3(spM * 3.10 + vec2(11.2, 4.9)));
+                    vec3 mwCol = mix(vec3(0.055, 0.072, 0.145), vec3(0.032, 0.118, 0.095), uForestMix);
+                    sky += mwCol * galacticPlane * smoothstep(0.32, 0.82, dust) * (1.0 - darkRift * 0.55) * smoothstep(0.08, 0.35, y) * 0.85;
+                }
+
+                // 3. Multi-Ring Atmospheric Moonlight Scattering & Rayleigh Moonbow Corona (strictly radial!)
+                float moonDot = dot(dir, mDir);
+                float moonClamped = max(moonDot, 0.0001);
+                float broadScatter = pow(moonClamped, 5.5);
+                float midHalo = pow(moonClamped, 36.0);
+                float tightCorona = pow(moonClamped, 195.0);
+                float ringD = (moonDot - 0.968) * 44.0;
+                float outerRing = exp(-(ringD * ringD)) * 0.14;
+                vec3 moonTint = mix(vec3(0.66, 0.80, 1.0), vec3(0.56, 1.0, 0.84), uForestMix);
+                vec3 warmRing = mix(vec3(0.58, 0.54, 0.88), vec3(0.36, 0.84, 0.72), uForestMix);
+                sky += moonTint * (broadScatter * 0.25 + midHalo * 0.44 + tightCorona * 0.82) + warmRing * outerRing;
+
+                // 4. Spectral Aurora Curtains in Part 2 Dark Forest & High Twilight Airglow in Manor
+                if (y > 0.05 && uShaderQuality > 0.5) {
+                    vec2 aurUv = dir.xz / (y + 0.26);
+                    float wave1 = sin(aurUv.x * 2.3 + uTime * 0.26 + sin(aurUv.y * 1.8 - uTime * 0.17));
+                    float wave2 = sin(aurUv.x * 4.7 - uTime * 0.19 + aurUv.y * 2.2);
+                    float curtain = smoothstep(0.38, 0.96, wave1 * 0.68 + wave2 * 0.32);
+                    float vertFade = smoothstep(0.06, 0.26, y) * (1.0 - smoothstep(0.50, 0.90, y));
+                    vec3 aurCol = mix(vec3(0.11, 0.15, 0.36) * 0.28, vec3(0.10, 0.64, 0.42) * 0.52, uForestMix);
+                    sky += aurCol * curtain * vertFade;
+                }
+
+                // 5. Multi-Magnitude Pinpoint Twinkling Starfield (strictly circular dots — ZERO crosses!)
+                float starMask = smoothstep(0.05, 0.25, y);
+                if (starMask > 0.01) {
+                    vec2 sp = dir.xz / (max(y, 0.0) + 0.36);
+                    // Tier 1: Bright navigational stars with colored blackbody tint
+                    vec2 cell1 = floor(sp * 38.0);
+                    vec2 f1 = fract(sp * 38.0) - 0.5;
+                    float h1 = hash21(cell1);
+                    if (h1 > 0.952) {
+                        vec2 off1 = (vec2(hash21(cell1 + 3.1), hash21(cell1 + 7.7)) - 0.5) * 0.52;
+                        float dist1 = length(f1 - off1);
+                        float pt1 = smoothstep(0.18, 0.015, dist1);
+                        float glow1 = exp(-dist1 * 12.0) * 0.36;
+                        float twinkle1 = 0.60 + 0.40 * sin(uTime * (2.1 + h1 * 4.4) + h1 * 62.0);
+                        vec3 sCol1 = mix(vec3(0.74, 0.86, 1.0), vec3(1.0, 0.90, 0.74), fract(h1 * 19.0));
+                        sky += sCol1 * (pt1 + glow1) * twinkle1 * starMask * 1.25;
+                    }
+                    // Tier 2: Crisp secondary stars
+                    vec2 cell2 = floor(sp * 78.0);
+                    vec2 f2 = fract(sp * 78.0) - 0.5;
+                    float h2 = hash21(cell2 + 19.3);
+                    if (h2 > 0.942) {
+                        float dist2 = length(f2);
+                        float pt2 = smoothstep(0.22, 0.03, dist2);
+                        float twinkle2 = 0.55 + 0.45 * sin(uTime * 3.0 + h2 * 91.0);
+                        sky += vec3(0.72, 0.82, 0.99) * pt2 * twinkle2 * starMask * 0.62;
+                    }
+                    // Tier 3: Ultra-fine celestial stardust on Standard/Ultra
+                    if (uShaderQuality > 0.5) {
+                        vec2 cell3 = floor(sp * 136.0);
+                        vec2 f3 = fract(sp * 136.0) - 0.5;
+                        float h3 = hash21(cell3 + 47.9);
+                        if (h3 > 0.955) {
+                            float pt3 = smoothstep(0.28, 0.05, length(f3));
+                            sky += vec3(0.62, 0.72, 0.90) * pt3 * starMask * 0.32;
+                        }
+                    }
+                }
+
+                // 6. High-Detail Sculpted Cratered Gothic Full Moon (proportional ~4.6 deg disc!)
+                float moonDisc = smoothstep(0.9961, 0.9968, moonDot);
+                if (moonDisc > 0.001) {
+                    vec3 mRight = normalize(cross(vec3(0.0, 1.0, 0.0), mDir));
+                    vec3 mUp = cross(mDir, mRight);
+                    vec3 delta = dir - mDir * moonDot;
+                    vec2 mUv = vec2(dot(delta, mRight), dot(delta, mUp)) * 12.4;
+                    float r2 = clamp(dot(mUv, mUv), 0.0, 0.995);
+                    vec3 lunarN = normalize(vec3(mUv.x, mUv.y, sqrt(max(1.0 - r2, 0.005))));
+                    // Subtle oblique solar illumination reveals crater depth & sunlit eastern rim!
+                    vec3 sunDir = normalize(vec3(0.46, 0.28, 0.84));
+                    float solar = 0.56 + 0.44 * max(dot(lunarN, sunDir), 0.0);
+                    float maria = fbm3(mUv * 2.5 + vec2(2.4, 1.3));
+                    float mareDark = mix(0.62, 1.06, smoothstep(0.28, 0.70, maria));
+                    // Circular impact crater rims & bright ejecta
+                    float dC1 = length(mUv - vec2(-0.28, 0.22));
+                    float c1 = smoothstep(0.18, 0.14, dC1) * 0.16;
+                    float c1r = (dC1 - 0.17) * 26.0;
+                    float c1Ring = exp(-(c1r * c1r)) * 0.22;
+                    float dC2 = length(mUv - vec2(0.32, -0.26));
+                    float c2 = smoothstep(0.13, 0.09, dC2) * 0.14;
+                    float c2r = (dC2 - 0.12) * 30.0;
+                    float c2Ring = exp(-(c2r * c2r)) * 0.20;
+                    float limb = smoothstep(1.02, 0.65, r2) * 0.28 + 0.72;
+                    vec3 moonBase = mix(vec3(0.95, 0.97, 1.0), vec3(0.84, 1.0, 0.92), uForestMix);
+                    vec3 moonSurface = moonBase * (mareDark - c1 - c2 + c1Ring + c2Ring) * solar * limb * 1.18;
+                    sky = mix(sky, moonSurface, moonDisc);
+                }
+
+                // 7. Dual-Layer Parallax Storm Clouds with Silver-Lining Scattering & Rare Sheet Lightning
+                float cloudMask = smoothstep(0.015, 0.23, y);
+                if (cloudMask > 0.01) {
+                    vec2 cUv = dir.xz / (max(y, 0.03) + 0.20);
+                    float n1 = fbm3(cUv * 0.92 + vec2(uTime * 0.017, -uTime * 0.010));
+                    float n2 = (uShaderQuality > 0.5)
+                        ? fbm3(cUv * 1.95 + vec2(-uTime * 0.025, uTime * 0.014) + vec2(n1 * 0.48))
+                        : n1;
+                    float density = smoothstep(0.40, 0.80, n1 * 0.60 + n2 * 0.40) * cloudMask;
+                    vec3 darkBelly = mix(vec3(0.022, 0.030, 0.062), vec3(0.016, 0.048, 0.046), uForestMix);
+                    vec3 silverEdge = mix(vec3(0.34, 0.42, 0.64), vec3(0.22, 0.56, 0.44), uForestMix);
+                    float rimLight = smoothstep(0.18, 0.74, 1.0 - density) * (0.30 + 0.70 * broadScatter);
+                    vec3 cloudCol = mix(darkBelly, silverEdge, rimLight) + moonTint * midHalo * 0.55;
+
+                    // Subtle distant storm-cloud heat-lightning pulse deep inside clouds on Ultra
+                    if (uShaderQuality > 1.5) {
+                        float cycle = fract(uTime * 0.075);
+                        float fl1 = (cycle - 0.14) * 34.0;
+                        float fl2 = (cycle - 0.19) * 42.0;
+                        float flash = exp(-(fl1 * fl1)) + exp(-(fl2 * fl2)) * 0.75;
+                        float cellLight = smoothstep(0.55, 0.85, sin(cUv.x * 0.45 + 1.4) * cos(cUv.y * 0.42));
+                        cloudCol += mix(vec3(0.46, 0.58, 0.96), vec3(0.36, 0.84, 0.68), uForestMix) * flash * cellLight * 0.55;
+                    }
+
+                    sky = mix(sky, cloudCol, density * (0.74 - moonDisc * 0.34));
+                }
+
+                // 8. Layered Moonlit Alpine Mountain Ranges & Drifting Valley Mist
+                if (y < 0.15) {
+                    float az = atan(dir.x, -dir.z);
+                    float farRidge = 0.062 + 0.048 * sin(az * 3.0 + 0.4) * cos(az * 1.4 + 1.1) + 0.022 * sin(az * 7.0);
+                    float nearRidge = 0.030 + 0.032 * cos(az * 4.0 - 0.8) + 0.018 * sin(az * 11.0);
+                    float farMask = 1.0 - smoothstep(farRidge - 0.005, farRidge + 0.006, y);
+                    float nearMask = 1.0 - smoothstep(nearRidge - 0.004, nearRidge + 0.005, y);
+
+                    vec3 farMtnCol = mix(vec3(0.032, 0.040, 0.078), vec3(0.024, 0.068, 0.060), uForestMix);
+                    vec3 nearMtnCol = mix(vec3(0.012, 0.016, 0.034), vec3(0.010, 0.032, 0.028), uForestMix);
+                    float valleyMist = smoothstep(farRidge + 0.025, -0.01, y);
+                    farMtnCol = mix(farMtnCol, horizCol * 0.78, valleyMist * 0.52);
+                    sky = mix(sky, farMtnCol, farMask * 0.82);
+                    sky = mix(sky, nearMtnCol, nearMask);
+                }
+
+                // Smooth ACES Filmic Highlight Rolloff + Exposure Fade
+                vec3 v = max(sky, vec3(0.0));
+                vec3 mapped = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14);
+                gl_FragColor = vec4(clamp(mapped * uExposure, 0.0, 1.0), 1.0);
             }
         """
 
@@ -1229,10 +1854,11 @@ class ManorGlRenderer(
             uniform sampler2D uTexture;
             uniform vec3 uTint;
             uniform float uAlpha;
+            uniform float uExposure;
             varying vec2 vTexCoord;
             void main() {
                 vec4 texel = texture2D(uTexture, vTexCoord);
-                gl_FragColor = vec4(texel.rgb * uTint, texel.a * uAlpha);
+                gl_FragColor = vec4(texel.rgb * uTint * uExposure, texel.a * uAlpha);
             }
         """
     }

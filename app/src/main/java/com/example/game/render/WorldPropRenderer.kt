@@ -45,12 +45,14 @@ class WorldPropRenderer(
 
     // Reusable dynamic GPU VBO primitives
     private lateinit var unitCube: Mesh
+    private lateinit var unitBeveledCube: Mesh
     private lateinit var unitCylinder: Mesh
     private lateinit var skyDome: Mesh
     private lateinit var skyCloudDome: Mesh
     private lateinit var moonQuad: Mesh
     private lateinit var doorWoodLeaf: Mesh
     private lateinit var doorWoodHardware: Mesh
+    private lateinit var doorWoodHandle: Mesh
     private lateinit var doorIronLeaf: Mesh
     private lateinit var wardrobeMesh: Mesh
     private lateinit var wardrobeTrimMesh: Mesh
@@ -66,19 +68,51 @@ class WorldPropRenderer(
     private lateinit var safeBodyMesh: Mesh
     private lateinit var safeDoorMesh: Mesh
     private lateinit var safeDialMesh: Mesh
+    private lateinit var safeWheelMesh: Mesh
+    private lateinit var gramophoneHornMesh: Mesh
+    private lateinit var paintingCanvasMeshes: Array<Mesh>
+    private lateinit var cluePaintingFrameMesh: Mesh
+    private lateinit var steeringWheelMesh: Mesh
     private lateinit var minecartMesh: Mesh
     private lateinit var alpha2SignMesh: Mesh
     private lateinit var torchFlameQuad: Mesh
     private lateinit var contactShadowMesh: Mesh
 
+    private val turnedTableLegProfile = arrayOf(
+        floatArrayOf(0.00f, 0.048f),
+        floatArrayOf(0.08f, 0.060f),
+        floatArrayOf(0.16f, 0.036f),
+        floatArrayOf(0.32f, 0.052f),
+        floatArrayOf(0.55f, 0.068f),
+        floatArrayOf(0.76f, 0.046f),
+        floatArrayOf(0.88f, 0.064f),
+        floatArrayOf(1.00f, 0.072f)
+    )
+    private val turnedPostProfile = arrayOf(
+        floatArrayOf(0.00f, 0.058f),
+        floatArrayOf(0.07f, 0.070f),
+        floatArrayOf(0.15f, 0.046f),
+        floatArrayOf(0.45f, 0.048f),
+        floatArrayOf(0.72f, 0.058f),
+        floatArrayOf(0.86f, 0.042f),
+        floatArrayOf(1.00f, 0.050f)
+    )
+    private val turnedBunFootProfile = arrayOf(
+        floatArrayOf(0.00f, 0.030f),
+        floatArrayOf(0.45f, 0.058f),
+        floatArrayOf(0.78f, 0.044f),
+        floatArrayOf(1.00f, 0.052f)
+    )
+
     fun buildAllMeshes() {
         val c = MeshBuilder(); c.addBox(0f, 0f, 0f, 1f, 1f, 1f); unitCube = c.build()
-        val cy = MeshBuilder(); cy.addCylinder(0f, 0f, 0f, 0.5f, 0.5f, 1f, 12); unitCylinder = cy.build()
+        val bc = MeshBuilder(); bc.addChamferedBox(0f, 0f, 0f, 1f, 1f, 1f, bevel = 0.065f); unitBeveledCube = bc.build()
+        val cy = MeshBuilder(); cy.addCylinder(0f, 0f, 0f, 0.5f, 0.5f, 1f, 14); unitCylinder = cy.build()
         val csh = MeshBuilder(); csh.addFloorShadowQuad(); contactShadowMesh = csh.build()
 
-        // Ultra-realistic full-moon night skybox dome + drifting volumetric cloud dome
-        val sd = MeshBuilder(); sd.addInvertedSkyDome(86f, 12, 24); skyDome = sd.build()
-        val scd = MeshBuilder(); scd.addInvertedSkyDome(74f, 8, 18); skyCloudDome = scd.build()
+        // Ultra-smooth inverted night skybox dome for real-time procedural horror sky shader
+        val sd = MeshBuilder(); sd.addInvertedSkyDome(92f, 20, 36); skyDome = sd.build()
+        val scd = MeshBuilder(); scd.addInvertedSkyDome(74f, 10, 22); skyCloudDome = scd.build()
         val mq = MeshBuilder()
         mq.addSimpleQuad(
             -0.5f, -0.5f, 0f, 0.5f, -0.5f, 0f,
@@ -87,100 +121,104 @@ class WorldPropRenderer(
         )
         moonQuad = mq.build()
 
-        // Detailed Wooden Palace Door Leaf (inset 1.4cm from jambs & floor to eliminate all doorframe z-fighting!)
+        // Carved Chamfered Wooden Palace Door Leaf (inset smoothly to eliminate all doorframe z-fighting & gaps!)
         val dw = MeshBuilder()
         val w = ManorMap.DOOR_LEAF_WIDTH
         val h = ManorMap.DOOR_HEIGHT
-        val leafW = w - 0.028f
-        val leafH = h - 0.020f
+        val leafW = w - 0.024f
+        val leafH = h - 0.018f
         val leafCx = w * 0.5f
-        val leafCy = leafH * 0.5f + 0.010f
-        dw.addBox(leafCx, leafCy, 0f, leafW, leafH, 0.092f)
-        // Raised beveled gothic upper & lower panels on both sides
-        dw.addFrustumBox(leafCx, h * 0.72f, 0.052f, leafW * 0.72f, 0.018f, leafW * 0.66f, 0.010f, h * 0.34f)
-        dw.addFrustumBox(leafCx, h * 0.72f, -0.052f, leafW * 0.72f, 0.018f, leafW * 0.66f, 0.010f, h * 0.34f)
-        dw.addFrustumBox(leafCx, h * 0.28f, 0.052f, leafW * 0.72f, 0.018f, leafW * 0.66f, 0.010f, h * 0.30f)
-        dw.addFrustumBox(leafCx, h * 0.28f, -0.052f, leafW * 0.72f, 0.018f, leafW * 0.66f, 0.010f, h * 0.30f)
-        // Center lock rail molding
-        dw.addBox(leafCx, h * 0.49f, 0f, leafW - 0.04f, 0.11f, 0.104f)
+        val leafCy = leafH * 0.5f + 0.009f
+        dw.addChamferedBox(leafCx, leafCy, 0f, leafW, leafH, 0.094f, bevel = 0.012f)
+        // Raised chamfered gothic upper & lower coffered panels on both sides + arch crown molding
+        dw.addFrustumBox(leafCx, h * 0.72f, 0.052f, leafW * 0.74f, 0.018f, leafW * 0.66f, 0.010f, h * 0.34f)
+        dw.addFrustumBox(leafCx, h * 0.72f, -0.052f, leafW * 0.74f, 0.018f, leafW * 0.66f, 0.010f, h * 0.34f)
+        dw.addFrustumBox(leafCx, h * 0.28f, 0.052f, leafW * 0.74f, 0.018f, leafW * 0.66f, 0.010f, h * 0.30f)
+        dw.addFrustumBox(leafCx, h * 0.28f, -0.052f, leafW * 0.74f, 0.018f, leafW * 0.66f, 0.010f, h * 0.30f)
+        // Center lock rail molding & stile trim
+        dw.addChamferedBox(leafCx, h * 0.49f, 0f, leafW - 0.02f, 0.12f, 0.106f, bevel = 0.012f)
         doorWoodLeaf = dw.build()
 
-        // Separate gleaming brass door hardware (escutcheon plates, curved lever handles, kickplate & hinge barrels)
+        // Separate static brass door hardware (escutcheon plates, keyhole bezel, kickplate & cylindrical hinge knuckles)
         val dwh = MeshBuilder()
         for (sz in listOf(1f, -1f)) {
-            // Ornate vertical escutcheon plate
-            dwh.addBox(w - 0.14f, 1.04f, sz * 0.054f, 0.075f, 0.22f, 0.016f)
-            // Handle spindle & curved brass lever
-            dwh.addCylinder(w - 0.14f, 1.07f, sz * 0.078f, 0.018f, 0.018f, 0.045f, 8)
-            dwh.addBox(w - 0.20f, 1.07f, sz * 0.102f, 0.14f, 0.028f, 0.024f)
-            // Bottom brass kickplate
-            dwh.addBox(leafCx, 0.11f, sz * 0.050f, leafW * 0.90f, 0.16f, 0.010f)
+            dwh.addChamferedBox(w - 0.14f, 1.04f, sz * 0.054f, 0.078f, 0.24f, 0.018f, bevel = 0.005f)
+            dwh.addCylinder(w - 0.14f, 1.07f, sz * 0.068f, 0.024f, 0.020f, 0.022f, 10)
+            dwh.addChamferedBox(leafCx, 0.11f, sz * 0.050f, leafW * 0.90f, 0.16f, 0.012f, bevel = 0.003f)
         }
-        // 3 cylindrical hinge knuckles along the pivot edge
         for (hy in listOf(0.32f, 1.15f, 1.96f)) {
-            dwh.addCylinder(0.016f, hy, 0.044f, 0.018f, 0.018f, 0.13f, 8)
+            dwh.addCylinder(0.016f, hy, 0.044f, 0.019f, 0.019f, 0.14f, 10)
+            dwh.addSphere(0.016f, hy + 0.075f, 0.044f, 0.022f, 0.022f, 0.022f, 4, 8)
         }
         doorWoodHardware = dwh.build()
 
-        // Heavy Iron Barred Cell / Gate Door Leaf (vertical bars only — ZERO middle crossbar!)
+        // Animated sculpted brass lever handle anchored at spindle pivot (0, 0, 0) for unlatch rotation!
+        val dhl = MeshBuilder()
+        for (sz in listOf(1f, -1f)) {
+            dhl.addCylinder(0f, 0f, sz * 0.082f, 0.014f, 0.014f, 0.046f, 8)
+            dhl.addChamferedBox(-0.065f, 0f, sz * 0.104f, 0.145f, 0.026f, 0.024f, bevel = 0.006f)
+            dhl.addSphere(-0.132f, 0f, sz * 0.104f, 0.016f, 0.016f, 0.016f, 4, 6)
+        }
+        doorWoodHandle = dhl.build()
+
+        // Heavy Iron Barred Cell / Gate Door Leaf (chamfered vertical frame + solid vertical prison bars — ZERO crossbar!)
         val di = MeshBuilder()
-        di.addBox(leafCx, 0.10f, 0f, leafW, 0.18f, 0.092f)
-        di.addBox(leafCx, leafH - 0.08f, 0f, leafW, 0.16f, 0.092f)
-        // Lockplate box on latch edge
-        di.addBox(w - 0.14f, leafH * 0.46f, 0f, 0.20f, 0.28f, 0.106f)
-        // Side vertical frame rails
-        di.addBox(0.055f, leafCy, 0f, 0.088f, leafH, 0.092f)
-        di.addBox(w - 0.055f, leafCy, 0f, 0.088f, leafH, 0.092f)
-        // Round vertical prison bars
+        di.addChamferedBox(leafCx, 0.10f, 0f, leafW, 0.18f, 0.094f, bevel = 0.010f)
+        di.addChamferedBox(leafCx, leafH - 0.08f, 0f, leafW, 0.16f, 0.094f, bevel = 0.010f)
+        di.addChamferedBox(w - 0.14f, leafH * 0.46f, 0f, 0.21f, 0.30f, 0.112f, bevel = 0.012f)
+        di.addChamferedBox(0.055f, leafCy, 0f, 0.090f, leafH, 0.094f, bevel = 0.010f)
+        di.addChamferedBox(w - 0.055f, leafCy, 0f, 0.090f, leafH, 0.094f, bevel = 0.010f)
         for (i in 1..6) {
             val bx = 0.08f + i * ((w - 0.16f) / 7f)
-            di.addCylinder(bx, leafCy, 0f, 0.025f, 0.025f, leafH - 0.16f, 10)
+            di.addCylinder(bx, leafCy, 0f, 0.026f, 0.026f, leafH - 0.16f, 10)
+            di.addSphere(bx, leafH - 0.16f, 0f, 0.032f, 0.032f, 0.032f, 4, 8)
+            di.addSphere(bx, 0.18f, 0f, 0.032f, 0.032f, 0.032f, 4, 8)
         }
         doorIronLeaf = di.build()
 
-        // Detailed Gothic Hiding Wardrobe (turned feet, carved arch pediment, beveled double doors)
+        // Detailed Gothic Hiding Wardrobe (turned walnut bun feet, carved arch pediment, chamfered double doors)
         val wm = MeshBuilder()
         for (fx in listOf(-0.48f, 0.48f)) {
             for (fz in listOf(-0.26f, 0.26f)) {
-                wm.addCylinder(fx, 0.055f, fz, 0.042f, 0.062f, 0.11f, 8)
+                wm.addTurnedSpindle(fx, 0f, fz, 0.11f, turnedBunFootProfile, sides = 10)
             }
         }
-        wm.addBox(0f, 1.07f, 0f, 1.08f, 1.92f, 0.66f)
-        wm.addBox(0f, 2.08f, 0.02f, 1.18f, 0.10f, 0.74f)
-        wm.addBox(0f, 2.16f, 0.03f, 1.24f, 0.07f, 0.78f)
-        wm.addFrustumBox(0f, 2.26f, 0.02f, 0.96f, 0.54f, 0.44f, 0.30f, 0.14f) // Carved crown pediment
-        wm.addBox(-0.25f, 1.06f, 0.34f, 0.44f, 1.72f, 0.03f)
-        wm.addBox(0.25f, 1.06f, 0.34f, 0.44f, 1.72f, 0.03f)
+        wm.addChamferedBox(0f, 1.07f, 0f, 1.08f, 1.92f, 0.66f, bevel = 0.020f)
+        wm.addChamferedBox(0f, 2.08f, 0.02f, 1.18f, 0.10f, 0.74f, bevel = 0.018f)
+        wm.addChamferedBox(0f, 2.16f, 0.03f, 1.24f, 0.07f, 0.78f, bevel = 0.015f)
+        wm.addGothicArchFrame(0f, 2.18f, 0.02f, halfSpan = 0.48f, archRise = 0.20f, frameThick = 0.10f, depth = 0.22f, segsPerSide = 4)
+        wm.addChamferedBox(-0.25f, 1.06f, 0.34f, 0.44f, 1.72f, 0.036f, bevel = 0.010f)
+        wm.addChamferedBox(0.25f, 1.06f, 0.34f, 0.44f, 1.72f, 0.036f, bevel = 0.010f)
         wardrobeMesh = wm.build()
 
         val wt = MeshBuilder()
-        wt.addBox(-0.075f, 1.05f, 0.368f, 0.038f, 0.18f, 0.022f)
-        wt.addBox(0.075f, 1.05f, 0.368f, 0.038f, 0.18f, 0.022f)
-        wt.addSphere(-0.075f, 1.05f, 0.395f, 0.028f, 0.028f, 0.028f, 5, 8)
-        wt.addSphere(0.075f, 1.05f, 0.395f, 0.028f, 0.028f, 0.028f, 5, 8)
-        wt.addSphere(0f, 2.35f, 0.02f, 0.055f, 0.065f, 0.055f, 5, 8) // Brass crown finial
+        wt.addChamferedBox(-0.075f, 1.05f, 0.370f, 0.042f, 0.19f, 0.024f, bevel = 0.006f)
+        wt.addChamferedBox(0.075f, 1.05f, 0.370f, 0.042f, 0.19f, 0.024f, bevel = 0.006f)
+        wt.addSphere(-0.075f, 1.05f, 0.398f, 0.030f, 0.030f, 0.030f, 5, 8)
+        wt.addSphere(0.075f, 1.05f, 0.398f, 0.030f, 0.030f, 0.030f, 5, 8)
+        wt.addSphere(0f, 2.40f, 0.02f, 0.056f, 0.068f, 0.056f, 5, 8)
         wardrobeTrimMesh = wt.build()
 
-        // Realistic Waist-Low Gothic Dresser (0.72m total height so crouched player sees cleanly over it!)
+        // Realistic Waist-Low Gothic Dresser (0.72m total height, chamfered top, turned legs & hollow recess)
         val dcs = MeshBuilder()
         for (fx in listOf(-0.34f, 0.34f)) {
             for (fz in listOf(-0.18f, 0.18f)) {
-                dcs.addCylinder(fx, 0.048f, fz, 0.028f, 0.044f, 0.096f, 8)
+                dcs.addTurnedSpindle(fx, 0f, fz, 0.096f, turnedBunFootProfile, sides = 10)
             }
         }
-        dcs.addBox(0f, 0.235f, 0f, 0.78f, 0.29f, 0.44f)
-        dcs.addBox(0f, 0.235f, 0.228f, 0.68f, 0.21f, 0.02f)
-        dcs.addBox(-0.36f, 0.52f, 0f, 0.06f, 0.28f, 0.44f)
-        dcs.addBox(0.36f, 0.52f, 0f, 0.06f, 0.28f, 0.44f)
-        dcs.addBox(0f, 0.52f, -0.19f, 0.72f, 0.28f, 0.06f)
-        dcs.addFrustumBox(0f, 0.69f, 0f, 0.84f, 0.48f, 0.88f, 0.52f, 0.06f)
-        dcs.addBox(0f, 0.39f, 0.21f, 0.78f, 0.028f, 0.04f)
+        dcs.addChamferedBox(0f, 0.235f, 0f, 0.78f, 0.29f, 0.44f, bevel = 0.016f)
+        dcs.addChamferedBox(0f, 0.235f, 0.228f, 0.68f, 0.21f, 0.028f, bevel = 0.008f)
+        dcs.addChamferedBox(-0.36f, 0.52f, 0f, 0.06f, 0.28f, 0.44f, bevel = 0.010f)
+        dcs.addChamferedBox(0.36f, 0.52f, 0f, 0.06f, 0.28f, 0.44f, bevel = 0.010f)
+        dcs.addChamferedBox(0f, 0.52f, -0.19f, 0.72f, 0.28f, 0.06f, bevel = 0.010f)
+        dcs.addChamferedBox(0f, 0.69f, 0f, 0.88f, 0.064f, 0.52f, bevel = 0.016f)
+        dcs.addChamferedBox(0f, 0.39f, 0.21f, 0.78f, 0.028f, 0.044f, bevel = 0.006f)
         drawerCabinetShell = dcs.build()
 
-        // Hollow Sliding Upper Drawer Tray (slides cleanly outward along +Z)
+        // Hollow Sliding Upper Drawer Tray with chamfered front fascia
         val dtm = MeshBuilder()
         dtm.addBox(0f, -0.095f, 0f, 0.64f, 0.025f, 0.38f)
-        dtm.addBox(0f, 0f, 0.20f, 0.68f, 0.22f, 0.035f)
+        dtm.addChamferedBox(0f, 0f, 0.20f, 0.68f, 0.22f, 0.040f, bevel = 0.010f)
         dtm.addBox(0f, -0.01f, -0.18f, 0.64f, 0.18f, 0.025f)
         dtm.addBox(-0.31f, -0.01f, 0f, 0.025f, 0.18f, 0.38f)
         dtm.addBox(0.31f, -0.01f, 0f, 0.025f, 0.18f, 0.38f)
@@ -188,108 +226,127 @@ class WorldPropRenderer(
 
         // Sculpted antique brass bail pull handle
         val dk = MeshBuilder()
-        dk.addBox(0f, 0f, 0.224f, 0.16f, 0.042f, 0.012f)
-        dk.addBox(-0.055f, 0f, 0.242f, 0.018f, 0.018f, 0.032f)
-        dk.addBox(0.055f, 0f, 0.242f, 0.018f, 0.018f, 0.032f)
-        dk.addBox(0f, 0f, 0.256f, 0.13f, 0.020f, 0.018f)
+        dk.addChamferedBox(0f, 0f, 0.224f, 0.17f, 0.046f, 0.014f, bevel = 0.004f)
+        dk.addCylinder(-0.055f, 0f, 0.242f, 0.010f, 0.010f, 0.032f, 8)
+        dk.addCylinder(0.055f, 0f, 0.242f, 0.010f, 0.010f, 0.032f, 8)
+        dk.addChamferedBox(0f, 0f, 0.256f, 0.135f, 0.022f, 0.020f, bevel = 0.005f)
         drawerBrassKnob = dk.build()
 
-        // Refined Hollow Standing Cabinet (1.36m tall) + Outward-Swinging Door Leaf
+        // Refined Hollow Standing Cabinet (1.36m tall) + Turned Legs + Outward-Swinging Door Leaf
         val cs = MeshBuilder()
         for (fx in listOf(-0.37f, 0.37f)) {
             for (fz in listOf(-0.19f, 0.19f)) {
-                cs.addCylinder(fx, 0.048f, fz, 0.034f, 0.048f, 0.096f, 8)
+                cs.addTurnedSpindle(fx, 0f, fz, 0.096f, turnedBunFootProfile, sides = 10)
             }
         }
-        cs.addBox(0f, 0.11f, 0f, 0.86f, 0.06f, 0.50f)
-        cs.addBox(0f, 1.33f, 0.01f, 0.92f, 0.07f, 0.54f)
-        cs.addBox(0f, 1.38f, 0.02f, 0.96f, 0.04f, 0.56f)
-        cs.addBox(-0.39f, 0.72f, 0f, 0.06f, 1.18f, 0.48f)
-        cs.addBox(0.39f, 0.72f, 0f, 0.06f, 1.18f, 0.48f)
-        cs.addBox(0f, 0.72f, -0.21f, 0.80f, 1.18f, 0.06f)
+        cs.addChamferedBox(0f, 0.11f, 0f, 0.86f, 0.06f, 0.50f, bevel = 0.014f)
+        cs.addChamferedBox(0f, 1.33f, 0.01f, 0.92f, 0.07f, 0.54f, bevel = 0.016f)
+        cs.addChamferedBox(0f, 1.38f, 0.02f, 0.96f, 0.04f, 0.56f, bevel = 0.012f)
+        cs.addChamferedBox(-0.39f, 0.72f, 0f, 0.06f, 1.18f, 0.48f, bevel = 0.010f)
+        cs.addChamferedBox(0.39f, 0.72f, 0f, 0.06f, 1.18f, 0.48f, bevel = 0.010f)
+        cs.addChamferedBox(0f, 0.72f, -0.21f, 0.80f, 1.18f, 0.06f, bevel = 0.010f)
         cs.addBox(0f, 0.68f, 0f, 0.74f, 0.04f, 0.42f)
         cabinetShell = cs.build()
 
         val cdl = MeshBuilder()
-        cdl.addBox(0.38f, 0.72f, 0f, 0.75f, 1.15f, 0.04f)
-        cdl.addBox(0.38f, 0.72f, 0.025f, 0.58f, 0.94f, 0.02f)
+        cdl.addChamferedBox(0.38f, 0.72f, 0f, 0.75f, 1.15f, 0.044f, bevel = 0.010f)
+        cdl.addChamferedBox(0.38f, 0.72f, 0.026f, 0.58f, 0.94f, 0.022f, bevel = 0.008f)
         cabinetDoorLeaf = cdl.build()
 
         val cdk = MeshBuilder()
-        cdk.addBox(0.67f, 0.72f, 0.036f, 0.042f, 0.17f, 0.016f)
-        cdk.addSphere(0.67f, 0.72f, 0.064f, 0.026f, 0.026f, 0.026f, 5, 8)
+        cdk.addChamferedBox(0.67f, 0.72f, 0.036f, 0.046f, 0.18f, 0.018f, bevel = 0.004f)
+        cdk.addSphere(0.67f, 0.72f, 0.064f, 0.028f, 0.028f, 0.028f, 5, 8)
         cabinetDoorKnob = cdk.build()
 
         // Hollow Iron-Banded Gothic Treasure Chest + Real Curved Barrel-Vaulted Lid!
         val cb = MeshBuilder()
-        cb.addBox(0f, 0.04f, 0f, 0.86f, 0.08f, 0.50f)
-        cb.addBox(-0.40f, 0.22f, 0f, 0.06f, 0.30f, 0.48f)
-        cb.addBox(0.40f, 0.22f, 0f, 0.06f, 0.30f, 0.48f)
-        cb.addBox(0f, 0.22f, -0.22f, 0.80f, 0.30f, 0.06f)
-        cb.addBox(0f, 0.22f, 0.22f, 0.80f, 0.30f, 0.06f)
+        cb.addChamferedBox(0f, 0.04f, 0f, 0.86f, 0.08f, 0.50f, bevel = 0.014f)
+        cb.addChamferedBox(-0.40f, 0.22f, 0f, 0.06f, 0.30f, 0.48f, bevel = 0.008f)
+        cb.addChamferedBox(0.40f, 0.22f, 0f, 0.06f, 0.30f, 0.48f, bevel = 0.008f)
+        cb.addChamferedBox(0f, 0.22f, -0.22f, 0.80f, 0.30f, 0.06f, bevel = 0.008f)
+        cb.addChamferedBox(0f, 0.22f, 0.22f, 0.80f, 0.30f, 0.06f, bevel = 0.008f)
         chestBaseMesh = cb.build()
 
         val ct = MeshBuilder()
-        // Forged iron banding straps & brass front padlock clasp on chest base
         for (bx in listOf(-0.34f, 0.34f)) {
-            ct.addBox(bx, 0.20f, 0f, 0.055f, 0.35f, 0.525f)
+            ct.addChamferedBox(bx, 0.20f, 0f, 0.056f, 0.35f, 0.528f, bevel = 0.008f)
         }
-        ct.addBox(0f, 0.30f, 0.262f, 0.10f, 0.13f, 0.032f)
+        ct.addChamferedBox(0f, 0.30f, 0.264f, 0.11f, 0.14f, 0.036f, bevel = 0.008f)
         chestIronTrimMesh = ct.build()
 
-        // Curved barrel-vaulted lid pivoted at back hinge (y=0, z=0) extending forward +Z to +0.50m
         val clSrc = MeshBuilder()
-        clSrc.addArchedLidMesh(width = 0.88f, archHeight = 0.17f, depth = 0.52f, segs = 10)
+        clSrc.addArchedLidMesh(width = 0.88f, archHeight = 0.18f, depth = 0.52f, segs = 12)
         val cl = MeshBuilder()
         cl.addTransformedMesh(clSrc.build(), 0f, 0f, 0.25f)
         chestLidMesh = cl.build()
 
-        // Heavy Riveted Steel Office Safe (0.86m x 1.06m x 0.64m) + Outward-Swinging Door + Spoked Brass Vault Wheel!
+        // Heavy Riveted Steel Office Safe + Chamfered Door + Animated Rotating Spoked Brass Vault Wheel!
         val sb = MeshBuilder()
-        sb.addBox(0f, 0.06f, 0f, 0.88f, 0.12f, 0.66f)
-        sb.addBox(0f, 1.00f, 0f, 0.88f, 0.12f, 0.66f)
-        sb.addBox(-0.38f, 0.53f, 0f, 0.10f, 0.86f, 0.62f)
-        sb.addBox(0.38f, 0.53f, 0f, 0.10f, 0.86f, 0.62f)
-        sb.addBox(0f, 0.53f, -0.27f, 0.76f, 0.86f, 0.10f)
+        sb.addChamferedBox(0f, 0.06f, 0f, 0.88f, 0.12f, 0.66f, bevel = 0.018f)
+        sb.addChamferedBox(0f, 1.00f, 0f, 0.88f, 0.12f, 0.66f, bevel = 0.018f)
+        sb.addChamferedBox(-0.38f, 0.53f, 0f, 0.10f, 0.86f, 0.62f, bevel = 0.014f)
+        sb.addChamferedBox(0.38f, 0.53f, 0f, 0.10f, 0.86f, 0.62f, bevel = 0.014f)
+        sb.addChamferedBox(0f, 0.53f, -0.27f, 0.76f, 0.86f, 0.10f, bevel = 0.014f)
         sb.addBox(0f, 0.58f, 0f, 0.68f, 0.045f, 0.50f)
         safeBodyMesh = sb.build()
 
         val sdr = MeshBuilder()
-        sdr.addBox(0.36f, 0.53f, 0f, 0.72f, 0.82f, 0.08f)
-        sdr.addBox(0.36f, 0.53f, 0.046f, 0.58f, 0.68f, 0.022f)
-        // Heavy exterior steel vault hinges on left edge
-        sdr.addCylinder(0.02f, 0.28f, 0.05f, 0.026f, 0.026f, 0.14f, 8)
-        sdr.addCylinder(0.02f, 0.78f, 0.05f, 0.026f, 0.026f, 0.14f, 8)
+        sdr.addChamferedBox(0.36f, 0.53f, 0f, 0.72f, 0.82f, 0.084f, bevel = 0.014f)
+        sdr.addChamferedBox(0.36f, 0.53f, 0.046f, 0.58f, 0.68f, 0.024f, bevel = 0.008f)
+        sdr.addCylinder(0.02f, 0.28f, 0.05f, 0.028f, 0.028f, 0.15f, 10)
+        sdr.addCylinder(0.02f, 0.78f, 0.05f, 0.028f, 0.028f, 0.15f, 10)
         safeDoorMesh = sdr.build()
 
-        val wheelSrc = MeshBuilder()
-        wheelSrc.addSpokedWheelMesh(radius = 0.135f, rimThick = 0.024f, width = 0.028f, spokes = 5, segs = 14)
         val sdi = MeshBuilder()
-        // Round combination dial + real spoked brass vault wheel!
-        sdi.addTransformedMesh(wheelSrc.build(), 0.44f, 0.47f, 0.092f)
-        sdi.addCylinder(0.44f, 0.47f, 0.068f, 0.028f, 0.028f, 0.05f, 8)
-        sdi.addBox(0.44f, 0.70f, 0.070f, 0.11f, 0.11f, 0.032f)
-        sdi.addSphere(0.44f, 0.70f, 0.090f, 0.042f, 0.042f, 0.022f, 5, 10)
+        sdi.addCylinder(0.44f, 0.47f, 0.068f, 0.032f, 0.032f, 0.05f, 10)
+        sdi.addChamferedBox(0.44f, 0.70f, 0.070f, 0.115f, 0.115f, 0.034f, bevel = 0.008f)
+        sdi.addSphere(0.44f, 0.70f, 0.092f, 0.044f, 0.044f, 0.024f, 5, 10)
         safeDialMesh = sdi.build()
+
+        val wheelSrc = MeshBuilder()
+        wheelSrc.addSpokedWheelMesh(radius = 0.140f, rimThick = 0.025f, width = 0.030f, spokes = 5, segs = 16)
+        safeWheelMesh = wheelSrc.build()
+
+        // Gramophone Horn Mesh + 4 Multi-Variant Oil Painting Canvas Meshes + Carved Frame + Steering Wheel
+        val ghm = MeshBuilder()
+        ghm.addGramophoneHorn(sides = 16)
+        gramophoneHornMesh = ghm.build()
+
+        paintingCanvasMeshes = Array(4) { idx ->
+            val col = idx % 2
+            val row = idx / 2
+            val u0 = col * 0.5f + 0.006f
+            val u1 = (col + 1) * 0.5f - 0.006f
+            val v0 = row * 0.5f + 0.006f
+            val v1 = (row + 1) * 0.5f - 0.006f
+            val pb = MeshBuilder()
+            pb.addBoxUV(0f, 0f, 0f, 1f, 1f, 1f, u0, v0, u1, v1)
+            pb.build()
+        }
+
+        val cpf = MeshBuilder()
+        cpf.addChamferedBox(0f, 1.54f, 0.056f, 1.06f, 1.22f, 0.068f, bevel = 0.018f)
+        cpf.addChamferedBox(0f, 1.54f, 0.082f, 0.94f, 1.10f, 0.028f, bevel = 0.008f)
+        cluePaintingFrameMesh = cpf.build()
+
+        val sw = MeshBuilder()
+        sw.addSpokedWheelMesh(radius = 0.18f, rimThick = 0.026f, width = 0.034f, spokes = 3, segs = 14)
+        steeringWheelMesh = sw.build()
 
         // Realistic Heavy Iron Minecart with Sloped Ore Hopper, Coal Mound & 4 Round Spoked Steel Wheels!
         val mc = MeshBuilder()
-        // Undercarriage chassis & axles
-        mc.addBox(0f, 0.26f, 0f, 1.18f, 0.12f, 1.56f)
+        mc.addChamferedBox(0f, 0.26f, 0f, 1.18f, 0.12f, 1.56f, bevel = 0.020f)
         mc.addBox(0f, 0.16f, -0.50f, 1.24f, 0.06f, 0.06f)
         mc.addBox(0f, 0.16f, 0.50f, 1.24f, 0.06f, 0.06f)
-        // Tapered trapezoidal iron minecart tub walls
         mc.addFrustumBox(-0.56f, 0.68f, 0f, 0.09f, 1.48f, 0.09f, 1.64f, 0.74f)
         mc.addFrustumBox(0.56f, 0.68f, 0f, 0.09f, 1.48f, 0.09f, 1.64f, 0.74f)
         mc.addFrustumBox(0f, 0.68f, -0.74f, 1.16f, 0.09f, 1.28f, 0.09f, 0.74f)
         mc.addFrustumBox(0f, 0.68f, 0.74f, 1.16f, 0.09f, 1.28f, 0.09f, 0.74f)
-        // Rolled top iron rim lip + dark heaped ore mound inside
-        mc.addBox(0f, 1.06f, -0.76f, 1.32f, 0.06f, 0.10f)
-        mc.addBox(0f, 1.06f, 0.76f, 1.32f, 0.06f, 0.10f)
+        mc.addChamferedBox(0f, 1.06f, -0.76f, 1.32f, 0.06f, 0.10f, bevel = 0.014f)
+        mc.addChamferedBox(0f, 1.06f, 0.76f, 1.32f, 0.06f, 0.10f, bevel = 0.014f)
         mc.addSphere(0f, 0.86f, 0f, 0.50f, 0.24f, 0.64f, stacks = 5, slices = 10)
-        // 4 real circular spoked flanged steel wheels (rotated 90° around Y to roll along Z/X rails!)
         val mcWheelSrc = MeshBuilder()
-        mcWheelSrc.addSpokedWheelMesh(radius = 0.16f, rimThick = 0.034f, width = 0.085f, spokes = 6, segs = 12)
+        mcWheelSrc.addSpokedWheelMesh(radius = 0.16f, rimThick = 0.034f, width = 0.085f, spokes = 6, segs = 14)
         val mcWheelMesh = mcWheelSrc.build()
         for (wx in listOf(-0.54f, 0.54f)) {
             for (wz in listOf(-0.50f, 0.50f)) {
@@ -304,13 +361,13 @@ class WorldPropRenderer(
         sg.addSimpleQuad(0.78f, -0.52f, -0.045f, -0.78f, -0.52f, -0.045f, -0.78f, 0.52f, -0.045f, 0.78f, 0.52f, -0.045f, 0f, 0f, -1f, 1f, 1f)
         alpha2SignMesh = sg.build()
 
-        // Crossed torch flame quad
+        // Torch flame quad
         val tf = MeshBuilder()
         tf.addSimpleQuad(-0.14f, 0f, 0f, 0.14f, 0f, 0f, 0.14f, 0.34f, 0f, -0.14f, 0.34f, 0f, 0f, 0f, 1f, 1f, 1f)
         tf.addSimpleQuad(0f, 0f, -0.14f, 0f, 0f, 0.14f, 0f, 0.34f, 0.14f, 0f, 0.34f, -0.14f, 1f, 0f, 0f, 1f, 1f)
         torchFlameQuad = tf.build()
 
-        // Bake all 3 floors into super-fast GPU VBO static batches!
+        // Bake all floors into super-fast GPU VBO static batches!
         for (floor in 0 until ManorMap.FLOOR_COUNT) {
             floorStaticBatches[floor] = bakeFloorStaticGeometry(floor)
         }
@@ -356,7 +413,9 @@ class WorldPropRenderer(
                 val ch = grid[tz][tx]
                 val cx = (tx + 0.5f) * s
                 val cz = (tz + 0.5f) * s
-                val isGarden = floor == 1 && (tz <= 4 || (tx >= 22 && tz <= 8))
+                // Open-sky tiles: Garden grass/fence tiles on Floor 1 (tz <= 4 or East Statue Grove tx >= 24, NEVER indoor Sitting Lounge!)
+                val isGardenTile = floor == 1 && (ch == 'g' || ch == 'G' || ch == 'F')
+                val isGardenWallCap = floor == 1 && ch == '#' && (tz <= 5 || tx >= 23)
                 val isMine = floor == 0 && (ch == 'm' || ch == 'W' || ch == 'g')
                 val isLab = floor == 0 && ch == 'l'
                 val isYellowMaze = floor == ManorMap.FLOOR_YELLOW_MAZE
@@ -375,7 +434,7 @@ class WorldPropRenderer(
                     val wallTex = if (ch == 'Y') TextureKind.YELLOW_MAZE_WALL else wallTextureFor(floor, tx, tz)
                     b(wallTex).addCulledBox(
                         cx, baseY + wallH * 0.5f, cz, s, wallH, s,
-                        posY = isGarden,
+                        posY = isGardenWallCap,
                         negY = false,
                         negZ = !nSolid,
                         posZ = !sSolid,
@@ -527,8 +586,8 @@ class WorldPropRenderer(
                         b(TextureKind.DARK_WOOD).addBox(cx, baseY + crawlH + 0.04f, cz, s + 0.04f, 0.10f, s * 0.64f)
                     }
 
-                    // Ceiling surface (open sky in Garden, Dark Forest & outside Mine Canyon Exit; open ceiling above 'U' up-stairs!)
-                    val openSky = isGarden || isDarkForest || (floor == 0 && ch == 'g')
+                    // Ceiling surface (strictly open sky ONLY on exterior Garden tiles, Dark Forest, & outside Mine Canyon Exit; NEVER inside Sitting Lounge!)
+                    val openSky = isGardenTile || isDarkForest || (floor == 0 && ch == 'g')
                     if (!openSky && ch != 'U') {
                         val ceilTex = when {
                             isYellowMaze -> TextureKind.YELLOW_MAZE_WALL
@@ -558,11 +617,12 @@ class WorldPropRenderer(
                             if (lintelH > 0.05f) {
                                 b(wallTex).addBox(cx, baseY + doorH + lintelH * 0.5f, cz, doorW + 0.02f, lintelH, wallThick, uScale = 0.6f, vScale = 0.35f)
                             }
-                            // 3D Carved Doorframe Posts & Lintel Beam
-                            val fDepth = wallThick * 0.30f
-                            b(frameTex).addBox(cx - doorW * 0.5f - 0.045f, baseY + doorH * 0.5f, cz, 0.11f, doorH + 0.04f, fDepth)
-                            b(frameTex).addBox(cx + doorW * 0.5f + 0.045f, baseY + doorH * 0.5f, cz, 0.11f, doorH + 0.04f, fDepth)
-                            b(frameTex).addBox(cx, baseY + doorH + 0.055f, cz, doorW + 0.22f, 0.12f, fDepth + 0.04f)
+                            // 3D Carved Chamfered Doorframe Posts, Lintel Crown & Hardwood Threshold Sill (zero gaps!)
+                            val fDepth = wallThick * 0.32f
+                            b(frameTex).addChamferedBox(cx - doorW * 0.5f - 0.045f, baseY + doorH * 0.5f, cz, 0.12f, doorH + 0.04f, fDepth, bevel = 0.014f)
+                            b(frameTex).addChamferedBox(cx + doorW * 0.5f + 0.045f, baseY + doorH * 0.5f, cz, 0.12f, doorH + 0.04f, fDepth, bevel = 0.014f)
+                            b(frameTex).addChamferedBox(cx, baseY + doorH + 0.055f, cz, doorW + 0.24f, 0.13f, fDepth + 0.04f, bevel = 0.016f)
+                            b(frameTex).addBox(cx, baseY + 0.008f, cz, doorW + 0.08f, 0.018f, fDepth * 0.92f)
                         } else {
                             // Vertical wall (North-South — e.g. Cell #1 & Cell #2 Doors!): north & south side walls + full-depth header lintel
                             val northZ = cz - s * 0.5f + sideW * 0.5f
@@ -572,11 +632,12 @@ class WorldPropRenderer(
                             if (lintelH > 0.05f) {
                                 b(wallTex).addBox(cx, baseY + doorH + lintelH * 0.5f, cz, wallThick, lintelH, doorW + 0.02f, uScale = 0.6f, vScale = 0.35f)
                             }
-                            // 3D Carved Doorframe Posts & Lintel Beam
-                            val fDepth = wallThick * 0.30f
-                            b(frameTex).addBox(cx, baseY + doorH * 0.5f, cz - doorW * 0.5f - 0.045f, fDepth, doorH + 0.04f, 0.11f)
-                            b(frameTex).addBox(cx, baseY + doorH * 0.5f, cz + doorW * 0.5f + 0.045f, fDepth, doorH + 0.04f, 0.11f)
-                            b(frameTex).addBox(cx, baseY + doorH + 0.055f, cz, fDepth + 0.04f, 0.12f, doorW + 0.22f)
+                            // 3D Carved Chamfered Doorframe Posts, Lintel Crown & Hardwood Threshold Sill
+                            val fDepth = wallThick * 0.32f
+                            b(frameTex).addChamferedBox(cx, baseY + doorH * 0.5f, cz - doorW * 0.5f - 0.045f, fDepth, doorH + 0.04f, 0.12f, bevel = 0.014f)
+                            b(frameTex).addChamferedBox(cx, baseY + doorH * 0.5f, cz + doorW * 0.5f + 0.045f, fDepth, doorH + 0.04f, 0.12f, bevel = 0.014f)
+                            b(frameTex).addChamferedBox(cx, baseY + doorH + 0.055f, cz, fDepth + 0.04f, 0.13f, doorW + 0.24f, bevel = 0.016f)
+                            b(frameTex).addBox(cx, baseY + 0.008f, cz, fDepth * 0.92f, 0.018f, doorW + 0.08f)
                         }
                     }
 
@@ -622,6 +683,7 @@ class WorldPropRenderer(
                 startY = ManorMap.FLOOR_HEIGHT, endY = ManorMap.FLOOR_HEIGHT * 2f, steps = 16
             )
             bakeGardenTreesAndMountains(b(TextureKind.DEAD_BARK), b(TextureKind.GARDEN_GRASS), b(TextureKind.MOUNTAIN_ROCK), baseY)
+            bakeExteriorManorUpperFacade(builders, baseY, s, wallH)
         }
         if (floor == 2) {
             bakeStaircase(
@@ -629,6 +691,9 @@ class WorldPropRenderer(
                 minX = 10f * s, maxX = 12f * s, startZ = 10f * s, endZ = 13f * s,
                 startY = ManorMap.FLOOR_HEIGHT * 2f, endY = ManorMap.FLOOR_HEIGHT * 3f, steps = 16
             )
+        }
+        if (floor in 1..3) {
+            bakePalaceWindowsAndLuxury(builders, floor, baseY, s, wallH)
         }
 
         // --- FLOOR 2: 3 GRAND DINING TABLES WITH CANDELABRAS, GOBLETS, PLATES & CARVED CHAIRS ---
@@ -744,211 +809,218 @@ class WorldPropRenderer(
 
         when (dp.kind) {
             DecorKind.ROYAL_BED -> {
-                // Opulent gothic four-poster canopy bed with crimson velvet blanket & linen pillows
-                lb(TextureKind.DARK_WOOD).addBox(0f, 0.22f, 0f, 1.48f, 0.26f, 1.88f)
-                lb(TextureKind.DARK_WOOD).addBox(0f, 0.78f, -0.90f, 1.54f, 1.18f, 0.12f) // Carved headboard
-                lb(TextureKind.DARK_WOOD).addBox(0f, 0.44f, 0.90f, 1.52f, 0.56f, 0.10f)  // Footboard
+                // Opulent gothic four-poster canopy bed with turned columns, ogive headboard, tufted velvet blanket & chamfered pillows
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.22f, 0f, 1.48f, 0.26f, 1.88f, bevel = 0.020f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.78f, -0.90f, 1.54f, 1.18f, 0.12f, bevel = 0.018f)
+                lb(TextureKind.DARK_WOOD).addGothicArchFrame(0f, 1.32f, -0.90f, halfSpan = 0.62f, archRise = 0.26f, frameThick = 0.09f, depth = 0.11f, segsPerSide = 4)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.44f, 0.90f, 1.52f, 0.56f, 0.10f, bevel = 0.016f)
                 for (px in listOf(-0.70f, 0.70f)) {
                     for (pz in listOf(-0.88f, 0.88f)) {
-                        lb(TextureKind.DARK_WOOD).addCylinder(px, 1.06f, pz, 0.055f, 0.045f, 2.12f, 8)
-                        lb(TextureKind.GOLD_BRASS).addSphere(px, 2.16f, pz, 0.07f, 0.07f, 0.07f, 4, 6)
+                        lb(TextureKind.DARK_WOOD).addTurnedSpindle(px, 0f, pz, 2.10f, turnedPostProfile, sides = 10)
+                        lb(TextureKind.GOLD_BRASS).addSphere(px, 2.16f, pz, 0.072f, 0.072f, 0.072f, 5, 8)
                     }
                 }
-                // Canopy rails & draped crimson top
-                lb(TextureKind.DARK_WOOD).addBox(0f, 2.04f, -0.88f, 1.44f, 0.08f, 0.08f)
-                lb(TextureKind.DARK_WOOD).addBox(0f, 2.04f, 0.88f, 1.44f, 0.08f, 0.08f)
-                lb(TextureKind.DARK_WOOD).addBox(-0.70f, 2.04f, 0f, 0.08f, 0.08f, 1.80f)
-                lb(TextureKind.DARK_WOOD).addBox(0.70f, 2.04f, 0f, 0.08f, 0.08f, 1.80f)
-                lb(TextureKind.CARPET_CRIMSON).addBox(0f, 2.08f, 0f, 1.44f, 0.04f, 1.76f)
-                // Mattress, velvet coverlet, carved crest & plump rounded linen pillows
-                lb(TextureKind.GOLD_BRASS).addBox(0f, 1.38f, -0.89f, 0.62f, 0.10f, 0.06f)
-                lb(TextureKind.FABRIC_LINEN).addBox(0f, 0.42f, 0f, 1.38f, 0.18f, 1.72f)
-                lb(TextureKind.CARPET_CRIMSON).addBox(0f, 0.48f, 0.20f, 1.42f, 0.14f, 1.24f)
-                lb(TextureKind.FABRIC_LINEN).addSphere(-0.34f, 0.56f, -0.62f, 0.28f, 0.095f, 0.19f, 6, 10)
-                lb(TextureKind.FABRIC_LINEN).addSphere(0.34f, 0.56f, -0.62f, 0.28f, 0.095f, 0.19f, 6, 10)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 2.04f, -0.88f, 1.44f, 0.085f, 0.085f, bevel = 0.012f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 2.04f, 0.88f, 1.44f, 0.085f, 0.085f, bevel = 0.012f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(-0.70f, 2.04f, 0f, 0.085f, 0.085f, 1.80f, bevel = 0.012f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0.70f, 2.04f, 0f, 0.085f, 0.085f, 1.80f, bevel = 0.012f)
+                lb(TextureKind.CARPET_CRIMSON).addBox(0f, 2.08f, 0f, 1.44f, 0.045f, 1.76f)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0f, 1.38f, -0.89f, 0.62f, 0.10f, 0.06f, bevel = 0.012f)
+                lb(TextureKind.FABRIC_LINEN).addTuftedCushion(0f, 0.42f, 0f, 1.38f, 0.18f, 1.72f)
+                lb(TextureKind.CARPET_CRIMSON).addTuftedCushion(0f, 0.48f, 0.20f, 1.42f, 0.14f, 1.24f)
+                lb(TextureKind.FABRIC_LINEN).addSphere(-0.34f, 0.56f, -0.62f, 0.29f, 0.10f, 0.20f, 6, 12)
+                lb(TextureKind.FABRIC_LINEN).addSphere(0.34f, 0.56f, -0.62f, 0.29f, 0.10f, 0.20f, 6, 12)
             }
             DecorKind.PRISON_COT -> {
-                // Rusted iron dungeon bunk cot with worn linen mattress & folded blanket
                 for (px in listOf(-0.42f, 0.42f)) {
                     for (pz in listOf(-0.78f, 0.78f)) {
-                        lb(TextureKind.RUSTED_IRON).addBox(px, 0.24f, pz, 0.06f, 0.48f, 0.06f)
+                        lb(TextureKind.RUSTED_IRON).addCylinder(px, 0.24f, pz, 0.032f, 0.032f, 0.48f, 8)
                     }
                 }
-                lb(TextureKind.RUSTED_IRON).addBox(0f, 0.34f, 0f, 0.90f, 0.07f, 1.62f)
-                lb(TextureKind.RUSTED_IRON).addBox(0f, 0.56f, -0.78f, 0.90f, 0.44f, 0.05f)
-                lb(TextureKind.FABRIC_LINEN).addBox(0f, 0.44f, 0.02f, 0.82f, 0.14f, 1.50f)
-                lb(TextureKind.SERVANT_GARB).addBox(0f, 0.52f, 0.26f, 0.84f, 0.06f, 0.86f)
-                lb(TextureKind.FABRIC_LINEN).addBox(0f, 0.54f, -0.56f, 0.62f, 0.10f, 0.28f)
+                lb(TextureKind.RUSTED_IRON).addChamferedBox(0f, 0.34f, 0f, 0.90f, 0.07f, 1.62f, bevel = 0.012f)
+                lb(TextureKind.RUSTED_IRON).addChamferedBox(0f, 0.56f, -0.78f, 0.90f, 0.44f, 0.05f, bevel = 0.010f)
+                lb(TextureKind.FABRIC_LINEN).addTuftedCushion(0f, 0.44f, 0.02f, 0.82f, 0.14f, 1.50f)
+                lb(TextureKind.SERVANT_GARB).addChamferedBox(0f, 0.52f, 0.26f, 0.84f, 0.06f, 0.86f, bevel = 0.014f)
+                lb(TextureKind.FABRIC_LINEN).addSphere(0f, 0.55f, -0.56f, 0.30f, 0.08f, 0.16f, 5, 10)
             }
             DecorKind.VELVET_SOFA -> {
-                // Carved Victorian mahogany & crimson velvet 2-seater settee with turned legs & plush cushions (front +Z)
+                // Carved Victorian mahogany & crimson velvet 2-seater settee with turned walnut legs & tufted cushions (front +Z)
                 for (px in listOf(-0.68f, 0.68f)) {
                     for (pz in listOf(-0.28f, 0.28f)) {
-                        lb(TextureKind.DARK_WOOD).addCylinder(px, 0.09f, pz, 0.036f, 0.048f, 0.18f, 8)
+                        lb(TextureKind.DARK_WOOD).addTurnedSpindle(px, 0f, pz, 0.18f, turnedBunFootProfile, sides = 10)
                     }
                 }
-                lb(TextureKind.DARK_WOOD).addBox(0f, 0.22f, 0f, 1.50f, 0.12f, 0.68f)
-                lb(TextureKind.CARPET_CRIMSON).addSphere(-0.33f, 0.36f, 0.04f, 0.35f, 0.11f, 0.29f, 6, 10)
-                lb(TextureKind.CARPET_CRIMSON).addSphere(0.33f, 0.36f, 0.04f, 0.35f, 0.11f, 0.29f, 6, 10)
-                lb(TextureKind.CARPET_CRIMSON).addBox(0f, 0.68f, -0.25f, 1.42f, 0.54f, 0.16f)
-                lb(TextureKind.DARK_WOOD).addBox(0f, 0.96f, -0.27f, 1.48f, 0.08f, 0.10f)
-                // Rolled padded armrests
-                lb(TextureKind.CARPET_CRIMSON).addBox(-0.70f, 0.48f, 0.02f, 0.14f, 0.28f, 0.62f)
-                lb(TextureKind.CARPET_CRIMSON).addBox(0.70f, 0.48f, 0.02f, 0.14f, 0.28f, 0.62f)
-                lb(TextureKind.CARPET_CRIMSON).addSphere(-0.70f, 0.62f, 0.02f, 0.095f, 0.095f, 0.32f, 6, 8)
-                lb(TextureKind.CARPET_CRIMSON).addSphere(0.70f, 0.62f, 0.02f, 0.095f, 0.095f, 0.32f, 6, 8)
-                lb(TextureKind.GOLD_BRASS).addBox(0f, 0.98f, -0.24f, 0.38f, 0.07f, 0.05f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.22f, 0f, 1.50f, 0.12f, 0.68f, bevel = 0.018f)
+                lb(TextureKind.CARPET_CRIMSON).addTuftedCushion(-0.34f, 0.35f, 0.04f, 0.68f, 0.16f, 0.54f)
+                lb(TextureKind.CARPET_CRIMSON).addTuftedCushion(0.34f, 0.35f, 0.04f, 0.68f, 0.16f, 0.54f)
+                lb(TextureKind.CARPET_CRIMSON).addTuftedCushion(0f, 0.68f, -0.24f, 1.40f, 0.52f, 0.16f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.96f, -0.27f, 1.48f, 0.08f, 0.10f, bevel = 0.016f)
+                lb(TextureKind.CARPET_CRIMSON).addChamferedBox(-0.70f, 0.48f, 0.02f, 0.14f, 0.28f, 0.62f, bevel = 0.020f)
+                lb(TextureKind.CARPET_CRIMSON).addChamferedBox(0.70f, 0.48f, 0.02f, 0.14f, 0.28f, 0.62f, bevel = 0.020f)
+                lb(TextureKind.CARPET_CRIMSON).addSphere(-0.70f, 0.62f, 0.02f, 0.095f, 0.095f, 0.32f, 6, 10)
+                lb(TextureKind.CARPET_CRIMSON).addSphere(0.70f, 0.62f, 0.02f, 0.095f, 0.095f, 0.32f, 6, 10)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0f, 0.98f, -0.24f, 0.38f, 0.07f, 0.05f, bevel = 0.010f)
             }
             DecorKind.ARMCHAIR -> {
-                // Plush gothic reading armchair with turned legs & sculpted cushion (front +Z)
                 for (px in listOf(-0.30f, 0.30f)) {
                     for (pz in listOf(-0.26f, 0.26f)) {
-                        lb(TextureKind.DARK_WOOD).addCylinder(px, 0.09f, pz, 0.032f, 0.042f, 0.18f, 8)
+                        lb(TextureKind.DARK_WOOD).addTurnedSpindle(px, 0f, pz, 0.18f, turnedBunFootProfile, sides = 10)
                     }
                 }
-                lb(TextureKind.DARK_WOOD).addBox(0f, 0.22f, 0f, 0.72f, 0.10f, 0.66f)
-                lb(TextureKind.CARPET_CRIMSON).addSphere(0f, 0.36f, 0.04f, 0.31f, 0.11f, 0.28f, 6, 10)
-                lb(TextureKind.CARPET_CRIMSON).addBox(0f, 0.66f, -0.24f, 0.66f, 0.52f, 0.14f)
-                lb(TextureKind.DARK_WOOD).addBox(-0.34f, 0.48f, 0.02f, 0.09f, 0.28f, 0.58f)
-                lb(TextureKind.DARK_WOOD).addBox(0.34f, 0.48f, 0.02f, 0.09f, 0.28f, 0.58f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.22f, 0f, 0.72f, 0.10f, 0.66f, bevel = 0.016f)
+                lb(TextureKind.CARPET_CRIMSON).addTuftedCushion(0f, 0.35f, 0.04f, 0.60f, 0.16f, 0.52f)
+                lb(TextureKind.CARPET_CRIMSON).addTuftedCushion(0f, 0.66f, -0.24f, 0.64f, 0.50f, 0.14f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(-0.34f, 0.48f, 0.02f, 0.09f, 0.28f, 0.58f, bevel = 0.014f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0.34f, 0.48f, 0.02f, 0.09f, 0.28f, 0.58f, bevel = 0.014f)
                 lb(TextureKind.CARPET_CRIMSON).addSphere(-0.34f, 0.62f, 0.02f, 0.068f, 0.062f, 0.30f, 5, 8)
                 lb(TextureKind.CARPET_CRIMSON).addSphere(0.34f, 0.62f, 0.02f, 0.068f, 0.062f, 0.30f, 5, 8)
             }
             DecorKind.SIDE_TABLE -> {
-                // Carved round/square mahogany accent table with brass candle holder
-                lb(TextureKind.DARK_WOOD).addCylinder(0f, 0.34f, 0f, 0.08f, 0.06f, 0.66f, 8)
-                lb(TextureKind.DARK_WOOD).addCylinder(0f, 0.04f, 0f, 0.26f, 0.18f, 0.08f, 8)
-                lb(TextureKind.DARK_WOOD).addBox(0f, 0.68f, 0f, 0.64f, 0.06f, 0.64f)
-                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 0.77f, 0f, 0.08f, 0.04f, 0.14f, 8)
-                lb(TextureKind.FABRIC_LINEN).addCylinder(0f, 0.89f, 0f, 0.026f, 0.024f, 0.14f, 6)
+                lb(TextureKind.DARK_WOOD).addTurnedSpindle(0f, 0.04f, 0f, 0.62f, turnedTableLegProfile, sides = 12)
+                lb(TextureKind.DARK_WOOD).addCylinder(0f, 0.04f, 0f, 0.26f, 0.18f, 0.08f, 12)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.68f, 0f, 0.64f, 0.06f, 0.64f, bevel = 0.014f)
+                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 0.77f, 0f, 0.08f, 0.04f, 0.14f, 10)
+                lb(TextureKind.FABRIC_LINEN).addCylinder(0f, 0.89f, 0f, 0.026f, 0.024f, 0.14f, 8)
             }
             DecorKind.GRANDFATHER_CLOCK -> {
-                // Tall antique gothic pendulum grandfather clock with carved pediment & brass finial (front +Z)
-                lb(TextureKind.DARK_WOOD).addFrustumBox(0f, 0.18f, 0f, 0.66f, 0.44f, 0.58f, 0.40f, 0.36f)
-                lb(TextureKind.DARK_WOOD).addBox(0f, 1.04f, 0f, 0.48f, 1.38f, 0.34f)
-                lb(TextureKind.DARK_WOOD).addBox(0f, 1.94f, 0.01f, 0.62f, 0.46f, 0.40f)
-                lb(TextureKind.DARK_WOOD).addFrustumBox(0f, 2.24f, 0.02f, 0.70f, 0.44f, 0.42f, 0.32f, 0.18f)
-                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 2.38f, 0.02f, 0.036f, 0.016f, 0.12f, 8)
-                lb(TextureKind.GOLD_BRASS).addSphere(0f, 2.46f, 0.02f, 0.044f, 0.044f, 0.044f, 5, 8)
-                // Brass clock face bezel, ivory dial, hands & swinging pendulum bob
-                lb(TextureKind.GOLD_BRASS).addBox(0f, 1.94f, 0.215f, 0.38f, 0.34f, 0.03f)
-                lb(TextureKind.FABRIC_LINEN).addSphere(0f, 1.94f, 0.232f, 0.145f, 0.145f, 0.014f, 5, 12)
-                lb(TextureKind.GOLD_BRASS).addBox(0f, 1.02f, 0.18f, 0.035f, 0.78f, 0.02f)
-                lb(TextureKind.GOLD_BRASS).addSphere(0f, 0.68f, 0.19f, 0.092f, 0.092f, 0.028f, 6, 10)
+                // Tall antique gothic pendulum grandfather clock with ogive hood, hands & turned brass finials (front +Z)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.18f, 0f, 0.62f, 0.36f, 0.44f, bevel = 0.018f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 1.04f, 0f, 0.48f, 1.38f, 0.34f, bevel = 0.016f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 1.94f, 0.01f, 0.62f, 0.46f, 0.40f, bevel = 0.016f)
+                lb(TextureKind.DARK_WOOD).addGothicArchFrame(0f, 2.15f, 0.02f, halfSpan = 0.32f, archRise = 0.20f, frameThick = 0.08f, depth = 0.36f, segsPerSide = 4)
+                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 2.40f, 0.02f, 0.036f, 0.016f, 0.12f, 10)
+                lb(TextureKind.GOLD_BRASS).addSphere(0f, 2.48f, 0.02f, 0.044f, 0.044f, 0.044f, 5, 8)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0f, 1.94f, 0.215f, 0.38f, 0.34f, 0.032f, bevel = 0.008f)
+                lb(TextureKind.FABRIC_LINEN).addSphere(0f, 1.94f, 0.232f, 0.145f, 0.145f, 0.014f, 5, 14)
+                lb(TextureKind.VAMPIRE_HAIR).addBox(0f, 1.98f, 0.246f, 0.018f, 0.09f, 0.010f)
+                lb(TextureKind.VAMPIRE_HAIR).addBox(0.04f, 1.94f, 0.246f, 0.08f, 0.016f, 0.010f)
+                lb(TextureKind.GOLD_BRASS).addBox(0f, 1.02f, 0.18f, 0.032f, 0.78f, 0.02f)
+                lb(TextureKind.GOLD_BRASS).addSphere(0f, 0.68f, 0.19f, 0.094f, 0.094f, 0.028f, 6, 12)
             }
             DecorKind.WALL_PAINTING -> {
-                // Ornate gold-framed gothic portrait hung at eye level (front +Z)
-                lb(TextureKind.GOLD_BRASS).addBox(0f, 1.72f, 0.03f, 1.18f, 1.36f, 0.06f)
-                lb(TextureKind.GOTHIC_PORTRAIT).addBox(0f, 1.72f, 0.065f, 1.00f, 1.18f, 0.02f)
+                // Multi-variant ornate gold-framed gothic oil painting hung cleanly at eye level (ZERO crosses!)
+                val variant = abs(dp.id.hashCode()) % 4
+                val col = variant % 2
+                val row = variant / 2
+                val u0 = col * 0.5f + 0.006f
+                val u1 = (col + 1) * 0.5f - 0.006f
+                val v0 = row * 0.5f + 0.006f
+                val v1 = (row + 1) * 0.5f - 0.006f
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 1.72f, 0.022f, 1.24f, 1.42f, 0.045f, bevel = 0.014f)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0f, 1.72f, 0.042f, 1.16f, 1.34f, 0.045f, bevel = 0.014f)
+                lb(TextureKind.GOTHIC_PORTRAIT).addBoxUV(0f, 1.72f, 0.068f, 1.00f, 1.18f, 0.022f, u0, v0, u1, v1)
             }
             DecorKind.CRIMSON_RUG -> {
-                // Plush woven crimson & gold palace carpet runner flush on floor
-                lb(TextureKind.CARPET_CRIMSON).addBox(0f, 0.012f, 0f, 1.78f, 0.024f, 2.50f)
+                lb(TextureKind.CARPET_CRIMSON).addChamferedBox(0f, 0.012f, 0f, 1.78f, 0.024f, 2.50f, bevel = 0.008f)
             }
             DecorKind.WINE_BARREL -> {
-                // Classic bulged oak wine/supply barrel with iron hoops
-                lb(TextureKind.BARREL_WOOD).addBarrel(0f, 0f, radius = 0.34f, height = 0.88f, sides = 10)
+                lb(TextureKind.BARREL_WOOD).addBarrel(0f, 0f, radius = 0.34f, height = 0.88f, sides = 12)
+                lb(TextureKind.RUSTED_IRON).addCylinder(0f, 0.16f, 0f, 0.335f, 0.345f, 0.045f, 12)
+                lb(TextureKind.RUSTED_IRON).addCylinder(0f, 0.72f, 0f, 0.345f, 0.335f, 0.045f, 12)
             }
             DecorKind.WOOD_CRATE -> {
-                // Heavy iron-bound wooden supply crate
-                lb(TextureKind.BARREL_WOOD).addBox(0f, 0.38f, 0f, 0.76f, 0.76f, 0.76f)
-                lb(TextureKind.DARK_WOOD).addBox(0f, 0.38f, 0.39f, 0.78f, 0.12f, 0.03f)
-                lb(TextureKind.DARK_WOOD).addBox(0f, 0.38f, -0.39f, 0.78f, 0.12f, 0.03f)
-                lb(TextureKind.RUSTED_IRON).addBox(0f, 0.74f, 0f, 0.79f, 0.06f, 0.79f)
+                lb(TextureKind.BARREL_WOOD).addChamferedBox(0f, 0.38f, 0f, 0.76f, 0.76f, 0.76f, bevel = 0.022f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.38f, 0.39f, 0.78f, 0.12f, 0.032f, bevel = 0.008f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.38f, -0.39f, 0.78f, 0.12f, 0.032f, bevel = 0.008f)
+                lb(TextureKind.RUSTED_IRON).addChamferedBox(0f, 0.74f, 0f, 0.79f, 0.06f, 0.79f, bevel = 0.014f)
             }
             DecorKind.KITCHEN_STOVE -> {
-                // Cast-iron Victorian manor cooking range with 4 iron burners, brass towel rail, stovepipe & copper cauldron (front +Z)
-                lb(TextureKind.RUSTED_IRON).addBox(0f, 0.44f, 0f, 1.32f, 0.88f, 0.72f)
-                lb(TextureKind.SAFE_METAL).addBox(0f, 0.90f, 0f, 1.38f, 0.06f, 0.76f)
-                // Four circular cast-iron stove burner grates
+                lb(TextureKind.RUSTED_IRON).addChamferedBox(0f, 0.44f, 0f, 1.32f, 0.88f, 0.72f, bevel = 0.018f)
+                lb(TextureKind.SAFE_METAL).addChamferedBox(0f, 0.90f, 0f, 1.38f, 0.06f, 0.76f, bevel = 0.014f)
                 for (bx in listOf(-0.34f, 0.28f)) {
                     for (bz in listOf(-0.16f, 0.16f)) {
-                        lb(TextureKind.RUSTED_IRON).addCylinder(bx, 0.945f, bz, 0.13f, 0.12f, 0.026f, 10)
+                        lb(TextureKind.RUSTED_IRON).addCylinder(bx, 0.945f, bz, 0.13f, 0.12f, 0.028f, 12)
                     }
                 }
-                lb(TextureKind.GOLD_BRASS).addBox(-0.28f, 0.44f, 0.38f, 0.44f, 0.36f, 0.04f)
-                lb(TextureKind.GOLD_BRASS).addBox(0.32f, 0.44f, 0.38f, 0.38f, 0.36f, 0.04f)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(-0.28f, 0.44f, 0.38f, 0.44f, 0.36f, 0.042f, bevel = 0.008f)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0.32f, 0.44f, 0.38f, 0.38f, 0.36f, 0.042f, bevel = 0.008f)
                 lb(TextureKind.GOLD_BRASS).addBox(0f, 0.86f, 0.41f, 1.26f, 0.035f, 0.035f)
-                lb(TextureKind.RUSTED_IRON).addCylinder(-0.42f, 1.95f, -0.22f, 0.11f, 0.11f, 2.10f, 10)
+                lb(TextureKind.RUSTED_IRON).addCylinder(-0.42f, 1.95f, -0.22f, 0.11f, 0.11f, 2.10f, 12)
                 lb(TextureKind.GOLD_BRASS).addCylinder(0.28f, 1.09f, 0.14f, 0.21f, 0.17f, 0.28f, 12)
                 lb(TextureKind.GOLD_BRASS).addSphere(0.28f, 1.24f, 0.14f, 0.17f, 0.055f, 0.17f, 5, 10)
             }
             DecorKind.FLOOR_CANDELABRA -> {
-                // Tall wrought-brass gothic standing candle bowl (circular dish + 3 triangular candles — ZERO cross!)
-                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 0.06f, 0f, 0.24f, 0.12f, 0.12f, 10)
-                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 0.80f, 0f, 0.046f, 0.036f, 1.44f, 8)
-                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 1.54f, 0f, 0.08f, 0.22f, 0.10f, 12)
+                lb(TextureKind.GOLD_BRASS).addTurnedSpindle(0f, 0f, 0f, 1.54f, turnedTableLegProfile, sides = 10)
+                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 0.06f, 0f, 0.25f, 0.13f, 0.12f, 12)
+                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 1.54f, 0f, 0.08f, 0.23f, 0.10f, 12)
                 for (k in 0 until 3) {
                     val ang = k * (2f * PI.toFloat() / 3f)
                     val cx = cos(ang) * 0.11f
                     val cz = sin(ang) * 0.11f
-                    lb(TextureKind.FABRIC_LINEN).addCylinder(cx, 1.68f, cz, 0.026f, 0.024f, 0.22f, 6)
+                    lb(TextureKind.FABRIC_LINEN).addCylinder(cx, 1.68f, cz, 0.026f, 0.024f, 0.22f, 8)
                 }
             }
             DecorKind.STUDY_DESK -> {
-                // Executive mahogany writing desk with side pedestals & inkwell (front +Z)
-                lb(TextureKind.DARK_WOOD).addBox(0f, 0.74f, 0f, 1.38f, 0.08f, 0.72f)
-                lb(TextureKind.DARK_WOOD).addBox(-0.48f, 0.36f, 0f, 0.36f, 0.72f, 0.64f)
-                lb(TextureKind.DARK_WOOD).addBox(0.48f, 0.36f, 0f, 0.36f, 0.72f, 0.64f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.74f, 0f, 1.38f, 0.08f, 0.72f, bevel = 0.016f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(-0.48f, 0.36f, 0f, 0.36f, 0.72f, 0.64f, bevel = 0.014f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0.48f, 0.36f, 0f, 0.36f, 0.72f, 0.64f, bevel = 0.014f)
                 lb(TextureKind.DARK_WOOD).addBox(0f, 0.44f, -0.28f, 0.66f, 0.56f, 0.06f)
-                lb(TextureKind.GOLD_BRASS).addBox(-0.48f, 0.52f, 0.34f, 0.14f, 0.03f, 0.04f)
-                lb(TextureKind.GOLD_BRASS).addBox(0.48f, 0.52f, 0.34f, 0.14f, 0.03f, 0.04f)
-                lb(TextureKind.FABRIC_LINEN).addBox(-0.08f, 0.79f, 0.04f, 0.34f, 0.018f, 0.26f)
-                lb(TextureKind.GOLD_BRASS).addCylinder(0.36f, 0.84f, -0.14f, 0.06f, 0.05f, 0.12f, 6)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(-0.48f, 0.52f, 0.34f, 0.14f, 0.032f, 0.04f, bevel = 0.006f)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0.48f, 0.52f, 0.34f, 0.14f, 0.032f, 0.04f, bevel = 0.006f)
+                lb(TextureKind.FABRIC_LINEN).addChamferedBox(-0.08f, 0.79f, 0.04f, 0.34f, 0.022f, 0.26f, bevel = 0.005f)
+                lb(TextureKind.GOLD_BRASS).addCylinder(0.36f, 0.84f, -0.14f, 0.06f, 0.05f, 0.12f, 8)
             }
             DecorKind.BATHTUB -> {
-                // Victorian clawfoot porcelain bathtub with brass faucet
-                lb(TextureKind.FABRIC_LINEN).addBox(0f, 0.12f, 0f, 0.78f, 0.12f, 1.48f)
-                lb(TextureKind.FABRIC_LINEN).addBox(-0.36f, 0.36f, 0f, 0.09f, 0.46f, 1.50f)
-                lb(TextureKind.FABRIC_LINEN).addBox(0.36f, 0.36f, 0f, 0.09f, 0.46f, 1.50f)
-                lb(TextureKind.FABRIC_LINEN).addBox(0f, 0.36f, -0.71f, 0.80f, 0.46f, 0.09f)
-                lb(TextureKind.FABRIC_LINEN).addBox(0f, 0.36f, 0.71f, 0.80f, 0.46f, 0.09f)
-                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 0.66f, -0.68f, 0.035f, 0.035f, 0.22f, 6)
-                lb(TextureKind.GOLD_BRASS).addBox(0f, 0.74f, -0.58f, 0.06f, 0.05f, 0.18f)
+                lb(TextureKind.FABRIC_LINEN).addChamferedBox(0f, 0.12f, 0f, 0.78f, 0.12f, 1.48f, bevel = 0.020f)
+                lb(TextureKind.FABRIC_LINEN).addChamferedBox(-0.36f, 0.36f, 0f, 0.09f, 0.46f, 1.50f, bevel = 0.020f)
+                lb(TextureKind.FABRIC_LINEN).addChamferedBox(0.36f, 0.36f, 0f, 0.09f, 0.46f, 1.50f, bevel = 0.020f)
+                lb(TextureKind.FABRIC_LINEN).addChamferedBox(0f, 0.36f, -0.71f, 0.80f, 0.46f, 0.09f, bevel = 0.020f)
+                lb(TextureKind.FABRIC_LINEN).addChamferedBox(0f, 0.36f, 0.71f, 0.80f, 0.46f, 0.09f, bevel = 0.020f)
+                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 0.66f, -0.68f, 0.036f, 0.036f, 0.22f, 8)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0f, 0.74f, -0.58f, 0.06f, 0.05f, 0.18f, bevel = 0.010f)
             }
             DecorKind.GOTHIC_PILLAR -> {
-                // Tall fluted gothic stone column with plinth & capital
-                lb(TextureKind.STONE_WALL).addBox(0f, 0.14f, 0f, 0.64f, 0.28f, 0.64f)
-                lb(TextureKind.STONE_WALL).addCylinder(0f, 1.65f, 0f, 0.22f, 0.20f, 2.74f, 10)
-                lb(TextureKind.STONE_WALL).addBox(0f, 3.16f, 0f, 0.66f, 0.28f, 0.66f)
-                lb(TextureKind.GOLD_BRASS).addBox(0f, 3.00f, 0f, 0.56f, 0.06f, 0.56f)
+                // True Fluted Gothic Stone Column with stepped chamfered plinth, brass ring & capital!
+                lb(TextureKind.STONE_WALL).addChamferedBox(0f, 0.14f, 0f, 0.64f, 0.28f, 0.64f, bevel = 0.024f)
+                lb(TextureKind.STONE_WALL).addFlutedColumn(0f, 1.65f, 0f, 0.24f, 0.21f, 2.74f, flutes = 10)
+                lb(TextureKind.STONE_WALL).addChamferedBox(0f, 3.16f, 0f, 0.66f, 0.28f, 0.66f, bevel = 0.024f)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0f, 3.00f, 0f, 0.56f, 0.06f, 0.56f, bevel = 0.012f)
             }
-            DecorKind.NOSFERATU_STATUE_1 -> {
-                // Gothic Stone Pedestal + Nosferatu gripping high billowing cloak (ZERO CROSSES!)
-                lb(TextureKind.STATUE_STONE).addBox(0f, 0.16f, 0f, 1.18f, 0.32f, 1.18f)
-                lb(TextureKind.STATUE_STONE).addFrustumBox(0f, 0.62f, 0f, 0.94f, 0.94f, 0.78f, 0.78f, 0.62f)
-                lb(TextureKind.STATUE_STONE).addBox(0f, 0.96f, 0f, 0.96f, 0.08f, 0.96f)
-                // Cloak body, tall collar, stoic vampire head & folded gripping hands
-                lb(TextureKind.STATUE_STONE).addCylinder(0f, 1.56f, 0f, 0.38f, 0.24f, 1.12f, 10)
-                lb(TextureKind.STATUE_STONE).addFrustumBox(0f, 2.26f, -0.06f, 0.42f, 0.16f, 0.54f, 0.14f, 0.34f)
-                lb(TextureKind.STATUE_STONE).addSphere(0f, 2.38f, 0.04f, 0.15f, 0.21f, 0.16f, 6, 10)
-                lb(TextureKind.STATUE_STONE).addBox(-0.22f, 1.88f, 0.12f, 0.14f, 0.36f, 0.16f)
-                lb(TextureKind.STATUE_STONE).addBox(0.22f, 1.88f, 0.12f, 0.14f, 0.36f, 0.16f)
-            }
-            DecorKind.NOSFERATU_STATUE_2 -> {
-                // Gothic Stone Pedestal + Nosferatu reaching forward with menacing vampire claws (ZERO CROSSES!)
-                lb(TextureKind.STATUE_STONE).addBox(0f, 0.16f, 0f, 1.18f, 0.32f, 1.18f)
-                lb(TextureKind.STATUE_STONE).addCylinder(0f, 0.62f, 0f, 0.48f, 0.42f, 0.64f, 8)
-                lb(TextureKind.STATUE_STONE).addBox(0f, 0.96f, 0f, 0.94f, 0.08f, 0.94f)
-                lb(TextureKind.STATUE_STONE).addCylinder(0f, 1.54f, 0f, 0.34f, 0.25f, 1.08f, 10)
-                lb(TextureKind.STATUE_STONE).addFrustumBox(0f, 2.20f, -0.14f, 0.56f, 0.10f, 0.72f, 0.10f, 0.88f)
-                lb(TextureKind.STATUE_STONE).addSphere(0f, 2.34f, 0.08f, 0.15f, 0.20f, 0.16f, 6, 10)
-                // Outstretched menacing arms reaching toward +Z
-                lb(TextureKind.STATUE_STONE).addBox(-0.28f, 2.02f, 0.30f, 0.13f, 0.14f, 0.58f)
-                lb(TextureKind.STATUE_STONE).addBox(0.28f, 2.02f, 0.30f, 0.13f, 0.14f, 0.58f)
-            }
-            DecorKind.NOSFERATU_STATUE_3 -> {
-                // Gothic Pedestal + Crouching Gargoyle-Pose Nosferatu with flared bat-cloak wings (ZERO CROSSES!)
-                lb(TextureKind.STATUE_STONE).addBox(0f, 0.18f, 0f, 1.12f, 0.36f, 1.12f)
-                lb(TextureKind.STATUE_STONE).addFrustumBox(0f, 0.74f, 0f, 0.88f, 0.88f, 0.72f, 0.72f, 0.78f)
-                // Crouched stone torso & head leaning forward
-                lb(TextureKind.STATUE_STONE).addBox(0f, 1.48f, 0.06f, 0.44f, 0.52f, 0.36f)
-                lb(TextureKind.STATUE_STONE).addSphere(0f, 1.94f, 0.18f, 0.16f, 0.20f, 0.17f, 6, 10)
-                // Swept sculptural cloak wings curving behind
-                lb(TextureKind.STATUE_STONE).addFrustumBox(-0.46f, 1.72f, -0.16f, 0.48f, 0.10f, 0.18f, 0.08f, 0.86f)
-                lb(TextureKind.STATUE_STONE).addFrustumBox(0.46f, 1.72f, -0.16f, 0.48f, 0.10f, 0.18f, 0.08f, 0.86f)
-                lb(TextureKind.STATUE_STONE).addBox(-0.24f, 1.24f, 0.24f, 0.14f, 0.34f, 0.14f)
-                lb(TextureKind.STATUE_STONE).addBox(0.24f, 1.24f, 0.24f, 0.14f, 0.34f, 0.14f)
+            DecorKind.NOSFERATU_STATUE_1, DecorKind.NOSFERATU_STATUE_2, DecorKind.NOSFERATU_STATUE_3 -> {
+                // True Sculpted Gothic Vampire Statues atop stepped stone pedestals (ZERO crosses!)
+                val stone = lb(TextureKind.STATUE_STONE)
+                stone.addChamferedBox(0f, 0.16f, 0f, 1.18f, 0.32f, 1.18f, bevel = 0.028f)
+                stone.addFrustumBox(0f, 0.62f, 0f, 0.94f, 0.94f, 0.78f, 0.78f, 0.62f)
+                stone.addChamferedBox(0f, 0.96f, 0f, 0.98f, 0.09f, 0.98f, bevel = 0.018f)
+
+                val coatSrc = MeshBuilder().apply { addNosferatuCoatTorsoMesh() }.build()
+                val collarSrc = MeshBuilder().apply { addNosferatuCollarMesh(10) }.build()
+                val capeSrc = MeshBuilder().apply { addSculptedCapeMesh(0.50f, 0.92f, 1.16f, 10, 6) }.build()
+                val headSrc = MeshBuilder().apply { addSculptedHeadMesh(0.30f, 0.38f, 0.32f, pointedEars = true, sides = 16) }.build()
+                val armSrc = MeshBuilder().apply { addAnchoredLimb(0.36f, 0.072f, 0.056f, sides = 10) }.build()
+                val clawSrc = MeshBuilder().apply { addSculptedHandMesh(clawed = true) }.build()
+
+                when (dp.kind) {
+                    DecorKind.NOSFERATU_STATUE_1 -> {
+                        // Stoic Aristocrat Nosferatu gripping folded cloak
+                        stone.addTransformedMesh(coatSrc, 0f, 1.56f, 0f)
+                        stone.addTransformedMesh(collarSrc, 0f, 2.20f, -0.02f)
+                        stone.addTransformedMesh(capeSrc, 0f, 2.18f, -0.06f, rotXDeg = 6f)
+                        stone.addTransformedMesh(headSrc, 0f, 2.24f, 0.03f)
+                        stone.addTransformedMesh(armSrc, -0.27f, 2.10f, 0.02f, rotXDeg = -32f, rotZDeg = 18f)
+                        stone.addTransformedMesh(armSrc, 0.27f, 2.10f, 0.02f, rotXDeg = -32f, rotZDeg = -18f)
+                    }
+                    DecorKind.NOSFERATU_STATUE_2 -> {
+                        // Hunting Nosferatu lunging forward with outstretched vampire talons
+                        stone.addTransformedMesh(coatSrc, 0f, 1.54f, 0f, rotXDeg = 8f)
+                        stone.addTransformedMesh(collarSrc, 0f, 2.18f, 0.02f, rotXDeg = 8f)
+                        stone.addTransformedMesh(capeSrc, 0f, 2.16f, -0.05f, rotXDeg = 18f)
+                        stone.addTransformedMesh(headSrc, 0f, 2.22f, 0.08f, rotXDeg = -8f)
+                        stone.addTransformedMesh(armSrc, -0.26f, 2.08f, 0.08f, rotXDeg = -76f, rotZDeg = 12f)
+                        stone.addTransformedMesh(armSrc, 0.26f, 2.08f, 0.08f, rotXDeg = -76f, rotZDeg = -12f)
+                        stone.addTransformedMesh(clawSrc, -0.185f, 1.995f, 0.421f, rotXDeg = -78f, rotZDeg = 12f)
+                        stone.addTransformedMesh(clawSrc, 0.185f, 1.995f, 0.421f, rotXDeg = -78f, rotZDeg = -12f)
+                    }
+                    else -> {
+                        // Gargoyle-Crouching Nosferatu with roaring head & wide flared wing-cloak
+                        stone.addTransformedMesh(coatSrc, 0f, 1.38f, 0.04f, rotXDeg = 20f)
+                        stone.addTransformedMesh(collarSrc, 0f, 1.98f, 0.14f, rotXDeg = 14f)
+                        stone.addTransformedMesh(capeSrc, 0f, 1.96f, 0.04f, rotXDeg = 32f)
+                        stone.addTransformedMesh(headSrc, 0f, 2.02f, 0.22f, rotXDeg = -18f)
+                        stone.addTransformedMesh(armSrc, -0.28f, 1.88f, 0.14f, rotXDeg = -46f, rotZDeg = 22f)
+                        stone.addTransformedMesh(armSrc, 0.28f, 1.88f, 0.14f, rotXDeg = -46f, rotZDeg = -22f)
+                    }
+                }
             }
             DecorKind.GARDEN_TREE -> {
                 lb(TextureKind.DEAD_BARK).addCylinder(0f, 1.75f, 0f, 0.26f, 0.16f, 3.5f, 8)
@@ -1048,21 +1120,209 @@ class WorldPropRenderer(
         }
     }
 
+    /**
+     * Bakes an opulent 2nd-story Gothic Palace exterior upper wall & crenellated stone parapet
+     * above the Floor 1 North & East Garden boundary so the Manor looms grandly under the moonlit skybox!
+     */
+    private fun bakeExteriorManorUpperFacade(
+        builders: MutableMap<TextureKind, MeshBuilder>,
+        baseY: Float,
+        s: Float,
+        wallH: Float
+    ) {
+        fun b(tex: TextureKind): MeshBuilder = builders.getOrPut(tex) { MeshBuilder() }
+        val upperH = 3.75f
+        val upperCy = baseY + wallH + upperH * 0.5f
+
+        // North Garden-facing second-story mansion wall (tz = 5, tx in 0..23)
+        val northWallW = 24f * s
+        val northCx = 12f * s
+        val northCz = 5.5f * s
+        b(TextureKind.STONE_WALL).addBox(northCx, upperCy, northCz, northWallW, upperH, s)
+        // Carved stone belt course between 1st and 2nd floors + roof cornice
+        b(TextureKind.STONE_WALL).addBox(northCx, baseY + wallH + 0.08f, 5.0f * s - 0.08f, northWallW + 0.16f, 0.20f, 0.22f)
+        b(TextureKind.STONE_WALL).addBox(northCx, baseY + wallH + upperH + 0.08f, northCz, northWallW + 0.24f, 0.24f, s + 0.22f)
+        for (tx in 0..23) {
+            val wx = (tx + 0.5f) * s
+            // Battlement merlons along the roofline
+            b(TextureKind.STONE_WALL).addBox(wx, baseY + wallH + upperH + 0.42f, 5.0f * s + 0.14f, s * 0.54f, 0.48f, 0.34f)
+            // Exterior 1st-floor & 2nd-floor large Gothic windows overlooking the Backyard Garden
+            if (tx in listOf(2, 4, 8, 10, 12, 14, 18, 20)) {
+                bakeGothicWindow(builders, wx, baseY, 5.0f * s, rotYDeg = 180f, hasDrapes = false)
+                bakeGothicWindow(builders, wx, baseY + wallH + 0.08f, 5.0f * s, rotYDeg = 180f, hasDrapes = false)
+            }
+        }
+
+        // East Statue-Grove-facing Manor wing wall (tx = 23, tz in 5..9)
+        val eastWallL = 5f * s
+        val eastCx = 23.5f * s
+        val eastCz = 7.5f * s
+        b(TextureKind.STONE_WALL).addBox(eastCx, upperCy, eastCz, s, upperH, eastWallL)
+        b(TextureKind.STONE_WALL).addBox(24.0f * s + 0.08f, baseY + wallH + 0.08f, eastCz, 0.22f, 0.20f, eastWallL + 0.16f)
+        b(TextureKind.STONE_WALL).addBox(eastCx, baseY + wallH + upperH + 0.08f, eastCz, s + 0.22f, 0.24f, eastWallL + 0.24f)
+        for (tz in 5..9) {
+            val wz = (tz + 0.5f) * s
+            b(TextureKind.STONE_WALL).addBox(24.0f * s - 0.14f, baseY + wallH + upperH + 0.42f, wz, 0.34f, 0.48f, s * 0.54f)
+            if (tz == 7 || tz == 9) {
+                bakeGothicWindow(builders, 24.0f * s, baseY, wz, rotYDeg = 90f, hasDrapes = false)
+                bakeGothicWindow(builders, 24.0f * s, baseY + wallH + 0.08f, wz, rotYDeg = 90f, hasDrapes = false)
+            }
+        }
+    }
+
+    /**
+     * Bakes a grand 2.02m wide x 2.38m tall arched Gothic palace window with carved mahogany casing,
+     * golden arch keystone, luminous diamond-lattice moonlit stained glass, and (indoors) velvet drapes.
+     * Local +Z faces outward from the mounted wall surface into the room/garden.
+     */
+    private fun bakeGothicWindow(
+        builders: MutableMap<TextureKind, MeshBuilder>,
+        wallX: Float,
+        baseY: Float,
+        wallZ: Float,
+        rotYDeg: Float,
+        hasDrapes: Boolean = true
+    ) {
+        val local = mutableMapOf<TextureKind, MeshBuilder>()
+        fun lb(tex: TextureKind): MeshBuilder = local.getOrPut(tex) { MeshBuilder() }
+
+        val centerY = 1.90f
+        // Main towering stained-glass bay (width 1.66m x height 2.16m -> y = 0.82 .. 2.98m)
+        lb(TextureKind.STAINED_GLASS_WINDOW).addBox(0f, centerY, 0.045f, 1.66f, 2.16f, 0.04f)
+        lb(TextureKind.STAINED_GLASS_WINDOW).addBox(0f, 3.04f, 0.045f, 1.08f, 0.24f, 0.04f)
+        // Carved mahogany jamb casing, sill ledge, and stepped gothic pediment arch
+        lb(TextureKind.DARK_WOOD).addBox(-0.90f, centerY, 0.075f, 0.14f, 2.26f, 0.09f)
+        lb(TextureKind.DARK_WOOD).addBox(0.90f, centerY, 0.075f, 0.14f, 2.26f, 0.09f)
+        lb(TextureKind.DARK_WOOD).addBox(0f, 0.74f, 0.11f, 2.12f, 0.14f, 0.18f) // Sill shelf
+        lb(TextureKind.DARK_WOOD).addBox(0f, 3.02f, 0.085f, 1.96f, 0.13f, 0.11f)
+        lb(TextureKind.DARK_WOOD).addBox(0f, 3.16f, 0.085f, 1.32f, 0.12f, 0.11f)
+        // Golden brass cresting, arch boss & sill trim
+        lb(TextureKind.GOLD_BRASS).addBox(0f, 0.79f, 0.13f, 2.02f, 0.04f, 0.14f)
+        lb(TextureKind.GOLD_BRASS).addSphere(0f, 3.16f, 0.14f, 0.08f, 0.08f, 0.06f, 4, 8)
+        lb(TextureKind.GOLD_BRASS).addSphere(-0.90f, 3.04f, 0.13f, 0.055f, 0.055f, 0.055f, 4, 6)
+        lb(TextureKind.GOLD_BRASS).addSphere(0.90f, 3.04f, 0.13f, 0.055f, 0.055f, 0.055f, 4, 6)
+
+        if (hasDrapes) {
+            // Luxurious royal crimson velvet side curtains & valance held by brass tiebacks
+            lb(TextureKind.CARPET_CRIMSON).addBox(0f, 2.94f, 0.135f, 2.02f, 0.24f, 0.10f)
+            lb(TextureKind.CARPET_CRIMSON).addBox(-0.84f, 1.88f, 0.125f, 0.28f, 2.02f, 0.09f)
+            lb(TextureKind.CARPET_CRIMSON).addBox(0.84f, 1.88f, 0.125f, 0.28f, 2.02f, 0.09f)
+            lb(TextureKind.GOLD_BRASS).addBox(-0.84f, 1.56f, 0.155f, 0.30f, 0.06f, 0.08f)
+            lb(TextureKind.GOLD_BRASS).addBox(0.84f, 1.56f, 0.155f, 0.30f, 0.06f, 0.08f)
+        }
+
+        for ((tex, sub) in local) {
+            val mesh = sub.build()
+            builders.getOrPut(tex) { MeshBuilder() }
+                .addTransformedMesh(mesh, wallX, baseY, wallZ, rotYDeg = rotYDeg)
+        }
+    }
+
+    /**
+     * Bakes tall Gothic palace windows on unobstructed interior wall bays, royal crimson carpet runners,
+     * golden ceiling crown moldings, and carved timber wainscoting/pilasters across Floors 1, 2, and 3!
+     */
+    private fun bakePalaceWindowsAndLuxury(
+        builders: MutableMap<TextureKind, MeshBuilder>,
+        floor: Int,
+        baseY: Float,
+        s: Float,
+        wallH: Float
+    ) {
+        fun b(tex: TextureKind): MeshBuilder = builders.getOrPut(tex) { MeshBuilder() }
+        fun wx(tx: Int) = (tx + 0.5f) * s
+        fun wz(tz: Int) = (tz + 0.5f) * s
+
+        when (floor) {
+            1 -> {
+                // Tall moonlit Gothic Windows in Library, Grand Main Hall, Sitting Lounge & Manager's Office
+                bakeGothicWindow(builders, wx(2), baseY, 6.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(10), baseY, 6.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(12), baseY, 6.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(18), baseY, 6.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, 23.0f * s, baseY, wz(7), rotYDeg = -90f)
+                bakeGothicWindow(builders, wx(17), baseY, 13.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, 23.0f * s, baseY, wz(14), rotYDeg = -90f)
+
+                // Plush Royal Crimson Carpet Runners along the Grand Main Hall (center aisle tx = 11)
+                b(TextureKind.CARPET_CRIMSON).addBox(wx(11), baseY + 0.012f, 7.6f * s, 1.56f, 0.022f, 4.2f * s)
+                b(TextureKind.GOLD_BRASS).addBox(wx(11) - 0.80f, baseY + 0.014f, 7.6f * s, 0.05f, 0.024f, 4.2f * s)
+                b(TextureKind.GOLD_BRASS).addBox(wx(11) + 0.80f, baseY + 0.014f, 7.6f * s, 0.05f, 0.024f, 4.2f * s)
+
+                // Carved Dark Wood Crown Molding & Golden Cornice Trim around Grand Main Hall perimeter
+                b(TextureKind.DARK_WOOD).addBox(wx(11), baseY + wallH - 0.09f, 6.04f * s, 7.0f * s, 0.16f, 0.10f)
+                b(TextureKind.GOLD_BRASS).addBox(wx(11), baseY + wallH - 0.19f, 6.04f * s, 7.0f * s, 0.05f, 0.12f)
+                b(TextureKind.DARK_WOOD).addBox(8.04f * s, baseY + wallH - 0.09f, 8.0f * s, 0.10f, 0.16f, 4.0f * s)
+                b(TextureKind.DARK_WOOD).addBox(14.96f * s, baseY + wallH - 0.09f, 8.0f * s, 0.10f, 0.16f, 4.0f * s)
+            }
+            2 -> {
+                // Tall Gothic Windows across the 3 Royal Dining Halls + Nosferatu's Master Chamber
+                bakeGothicWindow(builders, wx(3), baseY, 2.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(5), baseY, 2.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(10), baseY, 2.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(12), baseY, 2.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(17), baseY, 2.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(19), baseY, 2.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(18), baseY, 9.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, 22.0f * s, baseY, wz(10), rotYDeg = -90f)
+                bakeGothicWindow(builders, 22.0f * s, baseY, wz(12), rotYDeg = -90f)
+
+                // Golden ceiling trim & wainscot rails along Kings' Promenade (tz = 7)
+                b(TextureKind.GOLD_BRASS).addBox(11.5f * s, baseY + wallH - 0.14f, 6.96f * s, 18.8f * s, 0.06f, 0.10f)
+                b(TextureKind.GOLD_BRASS).addBox(11.5f * s, baseY + wallH - 0.14f, 8.04f * s, 18.8f * s, 0.06f, 0.10f)
+                // Fluted mahogany pilasters framing the Royal Banquet Hall bay
+                for (px in listOf(8.12f * s, 14.88f * s)) {
+                    b(TextureKind.DARK_WOOD).addBox(px, baseY + wallH * 0.5f, 4.0f * s, 0.18f, wallH, 0.22f)
+                    b(TextureKind.GOLD_BRASS).addBox(px, baseY + 0.14f, 4.0f * s, 0.24f, 0.28f, 0.28f)
+                    b(TextureKind.GOLD_BRASS).addBox(px, baseY + wallH - 0.14f, 4.0f * s, 0.24f, 0.26f, 0.28f)
+                }
+            }
+            3 -> {
+                // Grand Third Floor Gallery & Royal Music Hall Gothic Windows
+                bakeGothicWindow(builders, wx(9), baseY, 2.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(13), baseY, 2.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, 8.0f * s, baseY, wz(5), rotYDeg = 90f)
+                bakeGothicWindow(builders, 8.0f * s, baseY, wz(8), rotYDeg = 90f)
+                bakeGothicWindow(builders, 16.0f * s, baseY, wz(5), rotYDeg = -90f)
+                bakeGothicWindow(builders, 16.0f * s, baseY, wz(7), rotYDeg = -90f)
+                bakeGothicWindow(builders, wx(11), baseY, 18.0f * s, rotYDeg = 180f)
+                bakeGothicWindow(builders, 7.0f * s, baseY, wz(15), rotYDeg = 90f)
+                bakeGothicWindow(builders, 17.0f * s, baseY, wz(15), rotYDeg = -90f)
+
+                // Grand Crimson & Gold Ceremonial Carpet Runner down Floor 3 Hall & Music Stage
+                b(TextureKind.CARPET_CRIMSON).addBox(wx(11), baseY + 0.012f, 6.2f * s, 1.80f, 0.022f, 6.8f * s)
+                b(TextureKind.GOLD_BRASS).addBox(wx(11) - 0.92f, baseY + 0.014f, 6.2f * s, 0.06f, 0.024f, 6.8f * s)
+                b(TextureKind.GOLD_BRASS).addBox(wx(11) + 0.92f, baseY + 0.014f, 6.2f * s, 0.06f, 0.024f, 6.8f * s)
+                b(TextureKind.CARPET_CRIMSON).addBox(12.0f * s, baseY + 0.012f, 15.5f * s, 5.4f * s, 0.022f, 3.6f * s)
+                b(TextureKind.GOLD_BRASS).addBox(12.0f * s, baseY + wallH - 0.14f, 13.05f * s, 9.8f * s, 0.07f, 0.12f)
+                b(TextureKind.GOLD_BRASS).addBox(12.0f * s, baseY + wallH - 0.14f, 17.95f * s, 9.8f * s, 0.07f, 0.12f)
+                // Ornate carved pilasters along Floor 3 Music Hall side walls
+                for (px in listOf(7.08f * s, 16.92f * s)) {
+                    for (pz in listOf(14.0f * s, 17.0f * s)) {
+                        b(TextureKind.DARK_WOOD).addBox(px, baseY + wallH * 0.5f, pz, 0.18f, wallH, 0.24f)
+                        b(TextureKind.GOLD_BRASS).addBox(px, baseY + 0.14f, pz, 0.24f, 0.28f, 0.30f)
+                        b(TextureKind.GOLD_BRASS).addBox(px, baseY + wallH - 0.14f, pz, 0.24f, 0.26f, 0.30f)
+                    }
+                }
+            }
+        }
+    }
+
     private fun bakeDiningTable(
         wood: MeshBuilder, runner: MeshBuilder, brass: MeshBuilder, linen: MeshBuilder,
         dt: ManorMap.DiningTableSpec, baseY: Float
     ) {
-        // Beveled royal oak banquet tabletop + lower apron skirt
+        // Beveled royal oak banquet tabletop + chamfered apron skirt
         wood.addFrustumBox(dt.cx, baseY + 0.87f, dt.cz, dt.width - 0.08f, dt.length - 0.08f, dt.width, dt.length, 0.11f)
-        wood.addBox(dt.cx, baseY + 0.77f, dt.cz, dt.width - 0.18f, 0.10f, dt.length - 0.18f)
-        runner.addBox(dt.cx, baseY + 0.935f, dt.cz, dt.width * 0.42f, 0.022f, dt.length * 0.94f)
-        // Turned cylindrical oak table legs with brass foot collars
+        wood.addChamferedBox(dt.cx, baseY + 0.77f, dt.cz, dt.width - 0.18f, 0.10f, dt.length - 0.18f, bevel = 0.016f)
+        runner.addChamferedBox(dt.cx, baseY + 0.935f, dt.cz, dt.width * 0.42f, 0.024f, dt.length * 0.94f, bevel = 0.006f)
+        // Turned oak table legs with brass foot collars
         val legOffX = dt.width * 0.40f
         val legOffZ = dt.length * 0.42f
         for (sx in listOf(-legOffX, legOffX)) {
             for (sz in listOf(-legOffZ, legOffZ)) {
-                wood.addCylinder(dt.cx + sx, baseY + 0.41f, dt.cz + sz, 0.062f, 0.082f, 0.82f, 10)
-                brass.addCylinder(dt.cx + sx, baseY + 0.04f, dt.cz + sz, 0.072f, 0.068f, 0.08f, 8)
+                wood.addTurnedSpindle(dt.cx + sx, baseY, dt.cz + sz, 0.82f, turnedTableLegProfile, sides = 10)
+                brass.addCylinder(dt.cx + sx, baseY + 0.04f, dt.cz + sz, 0.072f, 0.068f, 0.08f, 10)
             }
         }
         // Ornate circular brass candle bowls with triangular clusters of wax tapers (ZERO cross/T bars!)
@@ -1074,33 +1334,29 @@ class WorldPropRenderer(
                 val cx = dt.cx + cos(ang) * 0.085f
                 val cz = dt.cz + czOff + sin(ang) * 0.085f
                 val h = if (k == 0) 0.26f else 0.19f
-                linen.addCylinder(cx, baseY + 1.10f + h * 0.5f, cz, 0.022f, 0.020f, h, 6)
+                linen.addCylinder(cx, baseY + 1.10f + h * 0.5f, cz, 0.022f, 0.020f, h, 8)
             }
         }
-        // Carved high-back dining chairs (4 slender legs, upholstered seat, tall slatted backrest) + place settings!
+        // Carved high-back dining chairs (turned legs, tufted velvet seat, tall gothic backrest) + place settings!
         val chairCount = if (dt.isCenterRoyal) 4 else 3
         for (i in 0 until chairCount) {
             val zPos = dt.cz - dt.length * 0.36f + i * (dt.length * 0.72f / (chairCount - 1).coerceAtLeast(1))
             for (side in listOf(-1f, 1f)) {
                 val cx = dt.cx + side * (dt.width * 0.5f + 0.38f)
-                // Seat frame & crimson velvet cushion
-                wood.addBox(cx, baseY + 0.46f, zPos, 0.44f, 0.06f, 0.44f)
-                runner.addBox(cx, baseY + 0.505f, zPos, 0.38f, 0.04f, 0.38f)
-                // 4 turned slender chair legs
+                wood.addChamferedBox(cx, baseY + 0.46f, zPos, 0.44f, 0.06f, 0.44f, bevel = 0.012f)
+                runner.addTuftedCushion(cx, baseY + 0.505f, zPos, 0.38f, 0.048f, 0.38f)
                 for (lx in listOf(-0.18f, 0.18f)) {
                     for (lz in listOf(-0.18f, 0.18f)) {
-                        wood.addCylinder(cx + lx, baseY + 0.23f, zPos + lz, 0.024f, 0.028f, 0.46f, 6)
+                        wood.addCylinder(cx + lx, baseY + 0.23f, zPos + lz, 0.024f, 0.030f, 0.46f, 8)
                     }
                 }
-                // Carved tall gothic backrest uprights + top rail + velvet center pad
-                wood.addBox(cx + side * 0.20f, baseY + 0.88f, zPos - 0.18f, 0.05f, 0.84f, 0.05f)
-                wood.addBox(cx + side * 0.20f, baseY + 0.88f, zPos + 0.18f, 0.05f, 0.84f, 0.05f)
-                wood.addBox(cx + side * 0.20f, baseY + 1.28f, zPos, 0.06f, 0.10f, 0.44f)
-                runner.addBox(cx + side * 0.19f, baseY + 0.92f, zPos, 0.055f, 0.56f, 0.28f)
-                // Table place setting: porcelain plate & brass wine goblet!
+                wood.addChamferedBox(cx + side * 0.20f, baseY + 0.88f, zPos - 0.18f, 0.052f, 0.84f, 0.052f, bevel = 0.008f)
+                wood.addChamferedBox(cx + side * 0.20f, baseY + 0.88f, zPos + 0.18f, 0.052f, 0.84f, 0.052f, bevel = 0.008f)
+                wood.addChamferedBox(cx + side * 0.20f, baseY + 1.28f, zPos, 0.06f, 0.10f, 0.44f, bevel = 0.012f)
+                runner.addChamferedBox(cx + side * 0.19f, baseY + 0.92f, zPos, 0.055f, 0.56f, 0.28f, bevel = 0.010f)
                 val plateX = dt.cx + side * (dt.width * 0.32f)
-                linen.addCylinder(plateX, baseY + 0.945f, zPos, 0.13f, 0.14f, 0.022f, 10)
-                brass.addCylinder(plateX - side * 0.06f, baseY + 1.01f, zPos + 0.13f, 0.035f, 0.048f, 0.13f, 8)
+                linen.addCylinder(plateX, baseY + 0.945f, zPos, 0.13f, 0.14f, 0.022f, 12)
+                brass.addCylinder(plateX - side * 0.06f, baseY + 1.01f, zPos + 0.13f, 0.035f, 0.052f, 0.14f, 10)
             }
         }
     }
@@ -1128,6 +1384,8 @@ class WorldPropRenderer(
             drawCallback(mesh, tex, identity, 1f, 1f, 1f)
         }
     }
+
+    fun getSkyDomeMesh(): Mesh = skyDome
 
     fun drawSkyAndMoon(
         camX: Float,
@@ -1179,7 +1437,9 @@ class WorldPropRenderer(
     fun drawDoor(door: DoorState) {
         val (cx, cz) = ManorMap.tileCenter(door.gridX, door.gridZ)
         val baseY = ManorMap.floorBaseY(door.floor)
-        val swingAngle = door.openProgress * 88f
+        val p = door.openProgress
+        val eased = p * p * (3f - 2f * p)
+        val swingAngle = eased * 88f
 
         Matrix.setIdentityM(mMat, 0)
         Matrix.translateM(mMat, 0, cx, baseY, cz)
@@ -1189,7 +1449,7 @@ class WorldPropRenderer(
         Matrix.translateM(mMat, 0, -ManorMap.DOOR_LEAF_WIDTH * 0.5f, 0f, 0f)
         Matrix.rotateM(mMat, 0, swingAngle, 0f, 1f, 0f)
 
-        setSpecPower(if (door.isIronBars || door.isForestExitGate) 0.52f else 0.24f)
+        setSpecPower(if (door.isIronBars || door.isForestExitGate) 0.55f else 0.28f)
         val mesh = if (door.isIronBars || door.isForestExitGate) doorIronLeaf else doorWoodLeaf
         val tex = when {
             door.isMazePortal -> TextureKind.YELLOW_MAZE_WALL
@@ -1203,8 +1463,15 @@ class WorldPropRenderer(
         val tintB = if (door.isMazePortal) 0.48f else if (door.isBetaLocked) 0.66f else 1f
         drawCallback(mesh, tex, mMat, tintR, tintG, tintB)
         if (!door.isIronBars && !door.isForestExitGate) {
-            setSpecPower(0.88f)
+            setSpecPower(0.90f)
             drawCallback(doorWoodHardware, TextureKind.GOLD_BRASS, mMat, 1f, 0.92f, 0.56f)
+            // Animated brass door lever depressing smoothly during initial unlatching
+            val latchDeg = sin(minOf(p * 3.8f, 1f) * PI.toFloat()) * 28f
+            Matrix.setIdentityM(tmpMat, 0)
+            Matrix.translateM(tmpMat, 0, ManorMap.DOOR_LEAF_WIDTH - 0.14f, 1.07f, 0f)
+            Matrix.rotateM(tmpMat, 0, latchDeg, 0f, 0f, 1f)
+            Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+            drawCallback(doorWoodHandle, TextureKind.GOLD_BRASS, subMat, 1f, 0.92f, 0.56f)
         }
 
         // Metal barrier bars bolted across Garden Service Door until cut with PLIERS!
@@ -1295,108 +1562,124 @@ class WorldPropRenderer(
         Matrix.rotateM(mMat, 0, yawDeg, 0f, 1f, 0f)
         setSpecPower(0.26f)
 
+        val fp = furn.openProgress
+        val eased = fp * fp * (3f - 2f * fp)
         when (furn.kind) {
             FurnitureKind.DRAWER -> {
-                // Waist-low gothic dresser (0.72m tall) + brass handles + outward-sliding upper tray!
                 drawCallback(drawerCabinetShell, TextureKind.DARK_WOOD, mMat, 1f, 1f, 1f)
                 Matrix.setIdentityM(tmpMat, 0)
                 Matrix.translateM(tmpMat, 0, 0f, 0.235f, 0.02f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
-                setSpecPower(0.75f)
+                setSpecPower(0.78f)
                 drawCallback(drawerBrassKnob, TextureKind.GOLD_BRASS, subMat, 1f, 0.92f, 0.60f)
                 setSpecPower(0.24f)
                 Matrix.setIdentityM(tmpMat, 0)
-                Matrix.translateM(tmpMat, 0, 0f, 0.515f, furn.openProgress * 0.36f)
+                Matrix.translateM(tmpMat, 0, 0f, 0.515f, eased * 0.36f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
                 drawCallback(drawerTrayMesh, TextureKind.ORNATE_DOOR, subMat, 0.98f, 0.92f, 0.85f)
-                setSpecPower(0.75f)
+                setSpecPower(0.78f)
                 drawCallback(drawerBrassKnob, TextureKind.GOLD_BRASS, subMat, 1f, 0.92f, 0.60f)
             }
             FurnitureKind.CABINET -> {
                 drawCallback(cabinetShell, TextureKind.DARK_WOOD, mMat, 1f, 1f, 1f)
                 Matrix.setIdentityM(tmpMat, 0)
                 Matrix.translateM(tmpMat, 0, -0.38f, 0f, 0.24f)
-                Matrix.rotateM(tmpMat, 0, -furn.openProgress * 105f, 0f, 1f, 0f)
+                Matrix.rotateM(tmpMat, 0, -eased * 105f, 0f, 1f, 0f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
                 drawCallback(cabinetDoorLeaf, TextureKind.ORNATE_DOOR, subMat, 0.96f, 0.91f, 0.86f)
-                setSpecPower(0.75f)
+                setSpecPower(0.78f)
                 drawCallback(cabinetDoorKnob, TextureKind.GOLD_BRASS, subMat, 1f, 0.90f, 0.52f)
             }
             FurnitureKind.CHEST -> {
-                // Iron-banded gothic chest + curved barrel-vaulted lid lifting cleanly!
                 drawCallback(chestBaseMesh, TextureKind.BARREL_WOOD, mMat, 1f, 1f, 1f)
                 setSpecPower(0.65f)
                 drawCallback(chestIronTrimMesh, TextureKind.RUSTED_IRON, mMat, 0.86f, 0.82f, 0.80f)
                 setSpecPower(0.26f)
                 Matrix.setIdentityM(tmpMat, 0)
                 Matrix.translateM(tmpMat, 0, 0f, 0.37f, -0.25f)
-                Matrix.rotateM(tmpMat, 0, -furn.openProgress * 88f, 1f, 0f, 0f)
+                Matrix.rotateM(tmpMat, 0, -eased * 88f, 1f, 0f, 0f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
                 drawCallback(chestLidMesh, TextureKind.BARREL_WOOD, subMat, 1f, 0.95f, 0.90f)
             }
             FurnitureKind.SAFE -> {
-                // Heavy steel office safe + steel door & brass combination dial swinging OUTWARD (+Z)!
-                setSpecPower(0.58f)
+                setSpecPower(0.62f)
                 drawCallback(safeBodyMesh, TextureKind.SAFE_METAL, mMat, 0.95f, 0.98f, 1.0f)
                 Matrix.setIdentityM(tmpMat, 0)
                 Matrix.translateM(tmpMat, 0, -0.36f, 0f, 0.31f)
-                Matrix.rotateM(tmpMat, 0, -furn.openProgress * 108f, 0f, 1f, 0f)
+                Matrix.rotateM(tmpMat, 0, -eased * 108f, 0f, 1f, 0f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
                 drawCallback(safeDoorMesh, TextureKind.SAFE_METAL, subMat, 1.0f, 1.0f, 1.0f)
                 drawCallback(safeDialMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.90f, 0.52f)
+                Matrix.translateM(subMat, 0, 0.44f, 0.47f, 0.092f)
+                Matrix.rotateM(subMat, 0, -eased * 360f, 0f, 0f, 1f)
+                drawCallback(safeWheelMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.92f, 0.56f)
             }
             FurnitureKind.RED_SAFE -> {
-                // Floor 2 Defense Room Crimson-Red Armored Weapon Safe (unlocked with Defense Key!)
-                setSpecPower(0.62f)
+                setSpecPower(0.66f)
                 drawCallback(safeBodyMesh, TextureKind.ITEM_RED, mMat, 0.92f, 0.18f, 0.18f)
                 Matrix.setIdentityM(tmpMat, 0)
                 Matrix.translateM(tmpMat, 0, -0.36f, 0f, 0.31f)
-                Matrix.rotateM(tmpMat, 0, -furn.openProgress * 108f, 0f, 1f, 0f)
+                Matrix.rotateM(tmpMat, 0, -eased * 108f, 0f, 1f, 0f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
                 drawCallback(safeDoorMesh, TextureKind.ITEM_RED, subMat, 0.98f, 0.22f, 0.22f)
                 drawCallback(safeDialMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.88f, 0.42f)
+                Matrix.translateM(subMat, 0, 0.44f, 0.47f, 0.092f)
+                Matrix.rotateM(subMat, 0, -eased * 360f, 0f, 0f, 1f)
+                drawCallback(safeWheelMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.88f, 0.42f)
             }
             FurnitureKind.LAB_SAFE -> {
-                // Floor 0 Ancient Laboratory Emerald-Armored Safe (unlocked with Lab Safe Key from Record Player!)
-                setSpecPower(0.62f)
+                setSpecPower(0.66f)
                 drawCallback(safeBodyMesh, TextureKind.SAFE_METAL, mMat, 0.32f, 0.78f, 0.64f)
                 Matrix.setIdentityM(tmpMat, 0)
                 Matrix.translateM(tmpMat, 0, -0.36f, 0f, 0.31f)
-                Matrix.rotateM(tmpMat, 0, -furn.openProgress * 108f, 0f, 1f, 0f)
+                Matrix.rotateM(tmpMat, 0, -eased * 108f, 0f, 1f, 0f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
                 drawCallback(safeDoorMesh, TextureKind.SAFE_METAL, subMat, 0.36f, 0.86f, 0.70f)
                 drawCallback(safeDialMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.88f, 0.42f)
+                Matrix.translateM(subMat, 0, 0.44f, 0.47f, 0.092f)
+                Matrix.rotateM(subMat, 0, -eased * 360f, 0f, 0f, 1f)
+                drawCallback(safeWheelMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.88f, 0.42f)
             }
             FurnitureKind.BOOKSHELF_SECRET -> {
                 Matrix.setIdentityM(tmpMat, 0)
-                Matrix.translateM(tmpMat, 0, furn.openProgress * 0.72f, 1.35f, 0f)
+                Matrix.translateM(tmpMat, 0, eased * 0.72f, 1.35f, 0f)
                 Matrix.scaleM(tmpMat, 0, 1.25f, 2.70f, 0.54f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
-                drawCallback(unitCube, TextureKind.BOOKSHELF, subMat, 1.0f, 0.94f, 0.88f)
+                drawCallback(unitBeveledCube, TextureKind.BOOKSHELF, subMat, 1.0f, 0.94f, 0.88f)
             }
             FurnitureKind.CLUE_PAINTING -> {
-                // Ornate gothic wall portrait that slides smoothly aside to expose hidden Musical Disc!
-                val slideX = furn.openProgress * 0.74f
+                val slideX = eased * 0.74f
+                val variant = abs(furn.id.hashCode()) % 4
                 drawSubBox(mMat, TextureKind.DARK_WOOD, 0f, 1.52f, 0.01f, 0.52f, 0.52f, 0.04f, 0.32f, 0.24f, 0.20f)
-                drawSubBox(mMat, TextureKind.GOLD_BRASS, slideX, 1.54f, 0.06f, 1.02f, 1.18f, 0.06f, 1.0f, 0.88f, 0.48f)
-                drawSubBox(mMat, TextureKind.GOTHIC_PORTRAIT, slideX, 1.54f, 0.10f, 0.84f, 1.00f, 0.025f, 0.95f, 0.90f, 0.86f)
+                Matrix.setIdentityM(tmpMat, 0)
+                Matrix.translateM(tmpMat, 0, slideX, 0f, 0f)
+                Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+                setSpecPower(0.75f)
+                drawCallback(cluePaintingFrameMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.88f, 0.48f)
+                setSpecPower(0.18f)
+                Matrix.setIdentityM(tmpMat, 0)
+                Matrix.translateM(tmpMat, 0, slideX, 1.54f, 0.102f)
+                Matrix.scaleM(tmpMat, 0, 0.84f, 1.00f, 0.024f)
+                Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+                drawCallback(paintingCanvasMeshes[variant], TextureKind.GOTHIC_PORTRAIT, subMat, 0.96f, 0.92f, 0.88f)
             }
             FurnitureKind.RECORD_PLAYER -> {
-                // Antique Floor 3 Mahogany Gramophone & Spinning Vinyl Turntable + 4 Progress Lights!
-                drawSubBox(mMat, TextureKind.DARK_WOOD, 0f, 0.42f, 0f, 0.86f, 0.84f, 0.68f, 0.94f, 0.88f, 0.82f)
-                drawSubBox(mMat, TextureKind.GOLD_BRASS, 0f, 0.86f, 0f, 0.88f, 0.05f, 0.70f, 1.0f, 0.88f, 0.46f)
-                // Spinning vinyl platter
+                drawSubBeveledBox(mMat, TextureKind.DARK_WOOD, 0f, 0.42f, 0f, 0.86f, 0.84f, 0.68f, 0.94f, 0.88f, 0.82f)
+                drawSubBeveledBox(mMat, TextureKind.GOLD_BRASS, 0f, 0.86f, 0f, 0.88f, 0.05f, 0.70f, 1.0f, 0.88f, 0.46f)
                 Matrix.setIdentityM(tmpMat, 0)
                 Matrix.translateM(tmpMat, 0, -0.08f, 0.91f, 0f)
                 Matrix.rotateM(tmpMat, 0, (timeSec * (if (puzzle.discsPlacedCount > 0) 95f else 10f)) % 360f, 0f, 1f, 0f)
                 Matrix.scaleM(tmpMat, 0, 0.42f, 0.03f, 0.42f)
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
                 drawCallback(unitCylinder, TextureKind.VAMPIRE_HAIR, subMat, 0.16f, 0.16f, 0.20f)
-                // Brass gramophone horn & tonearm
-                setSpecPower(0.88f)
-                drawSubCyl(mMat, TextureKind.GOLD_BRASS, 0.24f, 1.04f, -0.14f, 0.07f, 0.34f, 0.07f, 1.0f, 0.88f, 0.42f)
-                drawSubCyl(mMat, TextureKind.GOLD_BRASS, 0.22f, 1.28f, -0.02f, 0.36f, 0.34f, 0.36f, 1.0f, 0.90f, 0.46f)
-                // 4 color-coded progress lamps (Red #1, Blue #2, Green #3, Gold #4)
+                // Curved antique brass gramophone horn + tonearm elbow
+                setSpecPower(0.90f)
+                drawSubCyl(mMat, TextureKind.GOLD_BRASS, 0.24f, 1.02f, -0.14f, 0.07f, 0.30f, 0.07f, 1.0f, 0.88f, 0.42f)
+                Matrix.setIdentityM(tmpMat, 0)
+                Matrix.translateM(tmpMat, 0, 0.24f, 1.15f, -0.14f)
+                Matrix.rotateM(tmpMat, 0, 180f, 0f, 1f, 0f)
+                Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+                drawCallback(gramophoneHornMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.90f, 0.46f)
                 setUnlit(true)
                 val lampColors = listOf(
                     Triple(1.0f, 0.24f, 0.22f),
@@ -1408,7 +1691,7 @@ class WorldPropRenderer(
                     val lit = i < puzzle.discsPlacedCount
                     val (lr, lg, lb) = lampColors[i]
                     val mult = if (lit) 1.0f else 0.20f
-                    drawSubBox(mMat, TextureKind.ITEM_GOLD, -0.24f + i * 0.16f, 0.74f, 0.36f, 0.08f, 0.08f, 0.04f, lr * mult, lg * mult, lb * mult)
+                    drawSubBeveledBox(mMat, TextureKind.ITEM_GOLD, -0.24f + i * 0.16f, 0.74f, 0.36f, 0.08f, 0.08f, 0.04f, lr * mult, lg * mult, lb * mult)
                 }
                 setUnlit(false)
             }
@@ -1630,51 +1913,44 @@ class WorldPropRenderer(
      */
     fun drawDeliveryCar(cx: Float, baseY: Float, cz: Float, engineVib: Float, headlightsOn: Boolean) {
         val vibY = baseY + engineVib
-        setSpecPower(0.38f)
+        setSpecPower(0.48f)
 
-        // 4 rubber wheels
+        // 4 rubber wheels with alloy hubs
         for (wx in listOf(-0.92f, 0.92f)) {
             for (wz in listOf(-1.25f, 1.25f)) {
-                drawBoxWorld(TextureKind.DARK_WOOD, cx + wx, baseY + 0.30f, cz + wz, 0.28f, 0.60f, 0.60f, 0.14f, 0.14f, 0.16f)
-                drawBoxWorld(TextureKind.SAFE_METAL, cx + wx * 1.03f, baseY + 0.30f, cz + wz, 0.24f, 0.28f, 0.28f, 0.55f, 0.58f, 0.62f)
+                Matrix.setIdentityM(mMat, 0)
+                Matrix.translateM(mMat, 0, cx + wx, baseY + 0.30f, cz + wz)
+                Matrix.rotateM(mMat, 0, 90f, 0f, 0f, 1f)
+                Matrix.scaleM(mMat, 0, 0.60f, 0.28f, 0.60f)
+                drawCallback(unitCylinder, TextureKind.DARK_WOOD, mMat, 0.14f, 0.14f, 0.16f)
+                drawBoxWorld(TextureKind.SAFE_METAL, cx + wx * 1.03f, baseY + 0.30f, cz + wz, 0.24f, 0.28f, 0.28f, 0.62f, 0.66f, 0.72f)
             }
         }
 
-        // Lower chassis floor & side rocker panels (dark midnight blue-grey delivery sedan)
-        drawBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 0.36f, cz, 1.84f, 0.14f, 3.85f, 0.18f, 0.21f, 0.26f)
-        // Left & right doors (lower half)
-        drawBoxWorld(TextureKind.SAFE_METAL, cx - 0.89f, vibY + 0.72f, cz - 0.05f, 0.10f, 0.66f, 2.05f, 0.22f, 0.26f, 0.32f)
-        drawBoxWorld(TextureKind.SAFE_METAL, cx + 0.89f, vibY + 0.72f, cz - 0.05f, 0.10f, 0.66f, 2.05f, 0.22f, 0.26f, 0.32f)
-
-        // Front hood extending toward +Z (toward manor door)
-        drawBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 0.78f, cz + 1.42f, 1.82f, 0.52f, 1.22f, 0.21f, 0.25f, 0.31f)
-        // Front radiator grille & chrome bumper
-        drawBoxWorld(TextureKind.RUSTED_IRON, cx, vibY + 0.68f, cz + 2.05f, 1.22f, 0.32f, 0.08f, 0.20f, 0.22f, 0.25f)
-        drawBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 0.48f, cz + 2.10f, 1.88f, 0.14f, 0.14f, 0.64f, 0.68f, 0.72f)
-
-        // Rear trunk / delivery box behind driver
-        drawBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 1.05f, cz - 1.42f, 1.84f, 1.08f, 1.08f, 0.19f, 0.22f, 0.28f)
-
-        // Roof & thin windshield A-pillars (leaving wide open front & side view for driver camera!)
-        drawBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 1.66f, cz - 0.28f, 1.76f, 0.10f, 2.10f, 0.18f, 0.22f, 0.27f)
+        // Chamfered midnight blue-grey delivery sedan body
+        drawBeveledBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 0.36f, cz, 1.84f, 0.14f, 3.85f, 0.18f, 0.21f, 0.26f)
+        drawBeveledBoxWorld(TextureKind.SAFE_METAL, cx - 0.89f, vibY + 0.72f, cz - 0.05f, 0.10f, 0.66f, 2.05f, 0.22f, 0.26f, 0.32f)
+        drawBeveledBoxWorld(TextureKind.SAFE_METAL, cx + 0.89f, vibY + 0.72f, cz - 0.05f, 0.10f, 0.66f, 2.05f, 0.22f, 0.26f, 0.32f)
+        drawBeveledBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 0.78f, cz + 1.42f, 1.82f, 0.52f, 1.22f, 0.21f, 0.25f, 0.31f)
+        drawBeveledBoxWorld(TextureKind.RUSTED_IRON, cx, vibY + 0.68f, cz + 2.05f, 1.22f, 0.32f, 0.08f, 0.20f, 0.22f, 0.25f)
+        drawBeveledBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 0.48f, cz + 2.10f, 1.88f, 0.14f, 0.14f, 0.68f, 0.72f, 0.76f)
+        drawBeveledBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 1.05f, cz - 1.42f, 1.84f, 1.08f, 1.08f, 0.19f, 0.22f, 0.28f)
+        drawBeveledBoxWorld(TextureKind.SAFE_METAL, cx, vibY + 1.66f, cz - 0.28f, 1.76f, 0.10f, 2.10f, 0.18f, 0.22f, 0.27f)
         drawBoxWorld(TextureKind.RUSTED_IRON, cx - 0.85f, vibY + 1.34f, cz + 0.72f, 0.09f, 0.64f, 0.11f, 0.16f, 0.18f, 0.22f)
         drawBoxWorld(TextureKind.RUSTED_IRON, cx + 0.85f, vibY + 1.34f, cz + 0.72f, 0.09f, 0.64f, 0.11f, 0.16f, 0.18f, 0.22f)
         drawBoxWorld(TextureKind.RUSTED_IRON, cx, vibY + 1.56f, cz + 0.75f, 1.72f, 0.08f, 0.09f, 0.16f, 0.18f, 0.22f)
 
-        // Cabin interior dashboard + softly glowing amber speedometer cluster
-        drawBoxWorld(TextureKind.DARK_WOOD, cx, vibY + 0.96f, cz + 0.68f, 1.66f, 0.28f, 0.42f, 0.20f, 0.18f, 0.17f)
-        // Steering wheel column & rim on driver's left side (x = cx + 0.36 since car faces +Z)
+        // Cabin interior dashboard + round spoked steering wheel
+        drawBeveledBoxWorld(TextureKind.DARK_WOOD, cx, vibY + 0.96f, cz + 0.68f, 1.66f, 0.28f, 0.42f, 0.20f, 0.18f, 0.17f)
         drawBoxWorld(TextureKind.RUSTED_IRON, cx + 0.36f, vibY + 1.04f, cz + 0.48f, 0.07f, 0.07f, 0.28f, 0.24f, 0.24f, 0.26f)
-        drawBoxWorld(TextureKind.DARK_WOOD, cx + 0.36f, vibY + 1.16f, cz + 0.34f, 0.34f, 0.05f, 0.05f, 0.16f, 0.14f, 0.14f)
-        drawBoxWorld(TextureKind.DARK_WOOD, cx + 0.36f, vibY + 0.90f, cz + 0.34f, 0.34f, 0.05f, 0.05f, 0.16f, 0.14f, 0.14f)
-        drawBoxWorld(TextureKind.DARK_WOOD, cx + 0.51f, vibY + 1.03f, cz + 0.34f, 0.05f, 0.26f, 0.05f, 0.16f, 0.14f, 0.14f)
-        drawBoxWorld(TextureKind.DARK_WOOD, cx + 0.21f, vibY + 1.03f, cz + 0.34f, 0.05f, 0.26f, 0.05f, 0.16f, 0.14f, 0.14f)
+        Matrix.setIdentityM(mMat, 0)
+        Matrix.translateM(mMat, 0, cx + 0.36f, vibY + 1.03f, cz + 0.34f)
+        Matrix.rotateM(mMat, 0, 22f, 1f, 0f, 0f)
+        drawCallback(steeringWheelMesh, TextureKind.DARK_WOOD, mMat, 0.18f, 0.16f, 0.16f)
 
-        // Delivery parcel box sitting on passenger seat (x = cx - 0.40)
-        drawBoxWorld(TextureKind.BARREL_WOOD, cx - 0.42f, vibY + 0.88f, cz + 0.18f, 0.42f, 0.32f, 0.38f, 0.86f, 0.72f, 0.52f)
+        drawBeveledBoxWorld(TextureKind.BARREL_WOOD, cx - 0.42f, vibY + 0.88f, cz + 0.18f, 0.42f, 0.32f, 0.38f, 0.86f, 0.72f, 0.52f)
         drawBoxWorld(TextureKind.ITEM_RED, cx - 0.42f, vibY + 1.05f, cz + 0.18f, 0.44f, 0.03f, 0.08f, 0.78f, 0.18f, 0.18f)
 
-        // Unlit warm gauge glow & headlights
         setUnlit(true)
         drawBoxWorld(TextureKind.ITEM_GOLD, cx + 0.36f, vibY + 1.03f, cz + 0.46f, 0.22f, 0.07f, 0.02f, 0.85f, 0.62f, 0.24f)
         if (headlightsOn) {
@@ -1690,13 +1966,10 @@ class WorldPropRenderer(
      */
     fun drawCutsceneBomb(x: Float, baseY: Float, z: Float, timeSec: Float, urgency: Float) {
         setSpecPower(0.55f)
-        // Red explosive blocks strapped tightly together
-        drawBoxWorld(TextureKind.ITEM_RED, x, baseY + 0.16f, z, 0.44f, 0.26f, 0.34f, 0.94f, 0.18f, 0.15f)
+        drawBeveledBoxWorld(TextureKind.ITEM_RED, x, baseY + 0.16f, z, 0.44f, 0.26f, 0.34f, 0.94f, 0.18f, 0.15f)
         drawBoxWorld(TextureKind.RUSTED_IRON, x - 0.13f, baseY + 0.17f, z, 0.06f, 0.29f, 0.36f, 0.28f, 0.30f, 0.34f)
         drawBoxWorld(TextureKind.RUSTED_IRON, x + 0.13f, baseY + 0.17f, z, 0.06f, 0.29f, 0.36f, 0.28f, 0.30f, 0.34f)
-        // Timer housing box
-        drawBoxWorld(TextureKind.SAFE_METAL, x, baseY + 0.32f, z, 0.22f, 0.08f, 0.20f, 0.62f, 0.65f, 0.70f)
-        // Blinking LED + sizzling spark tip (faster blink as urgency increases)
+        drawBeveledBoxWorld(TextureKind.SAFE_METAL, x, baseY + 0.32f, z, 0.22f, 0.08f, 0.20f, 0.62f, 0.65f, 0.70f)
         val blinkRate = 6f + urgency * 18f
         val blinkOn = sin(timeSec * blinkRate) > 0f
         setUnlit(true)
@@ -1718,6 +1991,16 @@ class WorldPropRenderer(
         drawCallback(unitCube, tex, mMat, r, g, b)
     }
 
+    private fun drawBeveledBoxWorld(
+        tex: TextureKind, x: Float, y: Float, z: Float,
+        sx: Float, sy: Float, sz: Float, r: Float, g: Float, b: Float
+    ) {
+        Matrix.setIdentityM(mMat, 0)
+        Matrix.translateM(mMat, 0, x, y, z)
+        Matrix.scaleM(mMat, 0, sx, sy, sz)
+        drawCallback(unitBeveledCube, tex, mMat, r, g, b)
+    }
+
     private fun drawSubBox(
         parent: FloatArray, tex: TextureKind,
         ox: Float, oy: Float, oz: Float,
@@ -1728,6 +2011,18 @@ class WorldPropRenderer(
         Matrix.translateM(subMat, 0, ox, oy, oz)
         Matrix.scaleM(subMat, 0, sx, sy, sz)
         drawCallback(unitCube, tex, subMat, r, g, b)
+    }
+
+    private fun drawSubBeveledBox(
+        parent: FloatArray, tex: TextureKind,
+        ox: Float, oy: Float, oz: Float,
+        sx: Float, sy: Float, sz: Float,
+        r: Float, g: Float, b: Float
+    ) {
+        System.arraycopy(parent, 0, subMat, 0, 16)
+        Matrix.translateM(subMat, 0, ox, oy, oz)
+        Matrix.scaleM(subMat, 0, sx, sy, sz)
+        drawCallback(unitBeveledCube, tex, subMat, r, g, b)
     }
 
     private fun drawSubCyl(

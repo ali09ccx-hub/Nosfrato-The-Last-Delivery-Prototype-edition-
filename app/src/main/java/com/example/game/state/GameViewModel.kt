@@ -304,6 +304,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleInventoryModal() {
         // Bag / inventory screen removed: player carries only 1 item at a time in hand
+        moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        synchronized(lookLock) { pendingLookYaw = 0f; pendingLookPitch = 0f }
         val s = _state.value
         if (s.showInventoryModal) {
             _state.value = s.copy(showInventoryModal = false)
@@ -312,12 +314,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissNote() {
+        moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        synchronized(lookLock) { pendingLookYaw = 0f; pendingLookPitch = 0f }
         val s = _state.value
         _state.value = s.copy(activeNoteTitleAr = null, activeNoteBodyAr = null)
         emitHudImmediate()
     }
 
     fun openSettings(open: Boolean) {
+        moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        synchronized(lookLock) { pendingLookYaw = 0f; pendingLookPitch = 0f }
         _state.value = _state.value.copy(showSettingsModal = open)
         emitHudImmediate()
     }
@@ -386,6 +392,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun pauseGame() {
         if (_state.value.mode == GameScreenMode.PLAYING) {
+            moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+            synchronized(lookLock) { pendingLookYaw = 0f; pendingLookPitch = 0f }
             saveCurrentProgress()
             _state.value = _state.value.copy(mode = GameScreenMode.PAUSED)
             emitHudImmediate()
@@ -1487,6 +1495,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         // Blocked Alpha 2 Sign
         if (furn.kind == FurnitureKind.ALPHA2_SIGN) {
+            moveInputX = 0f; moveInputY = 0f; sprintHeld = false
             val (nTitle, nBody) = GameWorldLocalization.noteContent(lang, furn.id)
             _state.value = s.copy(
                 activeNoteTitleAr = nTitle,
@@ -1505,6 +1514,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         // Note stand / Lab apparatus lore
         if (furn.kind == FurnitureKind.NOTE_STAND || furn.kind == FurnitureKind.LAB_APPARATUS) {
+            moveInputX = 0f; moveInputY = 0f; sprintHeld = false
             val (nTitle, nBody) = GameWorldLocalization.noteContent(lang, furn.id)
             _state.value = s.copy(
                 activeNoteTitleAr = nTitle,
@@ -1908,12 +1918,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             var lastNs = System.nanoTime()
             while (isActive) {
-                val nowNs = System.nanoTime()
-                val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
-                lastNs = nowNs
+                val frameStartNs = System.nanoTime()
+                val dt = ((frameStartNs - lastNs) / 1_000_000_000f).coerceIn(0.004f, 0.05f)
+                lastNs = frameStartNs
 
                 tickFrame(dt)
-                delay(16L)
+                val targetNs = when (_state.value.settings.targetFps) {
+                    30 -> 33_333_333L
+                    45 -> 22_222_222L
+                    else -> 16_666_667L
+                }
+                val workNs = System.nanoTime() - frameStartNs
+                val remainMs = (targetNs - workNs) / 1_000_000L
+                if (remainMs > 0L) {
+                    delay(remainMs)
+                } else {
+                    delay(1L)
+                }
             }
         }
     }
@@ -2289,17 +2310,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val candZ = newZ + vz * dt
 
             val r = 0.34f
-            val moved = when {
-                ManorMap.isWalkable(newFloor, candX, candZ, r, s.doors, s.puzzle, isCrouching = p.isCrouching, isEnemy = false) -> {
-                    newX = candX; newZ = candZ; true
-                }
-                ManorMap.isWalkable(newFloor, candX, newZ, r, s.doors, s.puzzle, isCrouching = p.isCrouching, isEnemy = false) -> {
-                    newX = candX; true
-                }
-                ManorMap.isWalkable(newFloor, newX, candZ, r, s.doors, s.puzzle, isCrouching = p.isCrouching, isEnemy = false) -> {
-                    newZ = candZ; true
-                }
-                else -> false
+            val (slidX, slidZ) = ManorMap.moveWithSlide(
+                newFloor, newX, newZ, candX, candZ, r, s.doors, s.puzzle,
+                ignoreUnlockedDoors = false,
+                isCrouching = p.isCrouching,
+                isEnemy = false
+            )
+            val moved = hypot(slidX - newX, slidZ - newZ) > 0.0005f
+            if (moved) {
+                newX = slidX
+                newZ = slidZ
             }
 
             // Alpha 2 Intentional Staircase A Drop Point (Floor 1 East gap in safety railing -> drops safely onto Stair A!)
@@ -2408,56 +2428,64 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             var vx = proj.vx * (1f - (dt * 0.42f).coerceAtMost(0.32f))
             var vz = proj.vz * (1f - (dt * 0.42f).coerceAtMost(0.32f))
             var vy = proj.vy - (14.8f * gravScale) * dt
-            var nx = proj.x + vx * dt
-            var nz = proj.z + vz * dt
-            var ny = proj.y + vy * dt
             var angVelX = proj.angVelX
             var angVelY = proj.angVelY
             var bounces = proj.bounces
             var emittedNoise = proj.emittedNoise
-
-            // Independent X/Z wall collision reflection so items ricochet cleanly with acoustic rebound
+            // Sub-step horizontal projectile integration so thrown items bounce crisply off walls & doors without tunneling
             val rProj = 0.14f
-            if (!ManorMap.isWalkable(proj.floor, nx, proj.z, rProj, s.doors, s.puzzle)) {
-                nx = proj.x
-                vx = -vx * (restitution + 0.10f)
-                angVelX *= -0.62f
-                if (!emittedNoise) {
-                    emittedNoise = true
-                    soundEngine.play(impactSfx, 0.78f, minIntervalMs = 60L)
-                    frameNoises += NoiseEvent(
-                        floor = proj.floor, x = nx, z = proj.z,
-                        radius = 18.0f, loudness = 0.88f, isDecoy = true,
-                        inLabZone = ManorMap.isInLabZone(proj.floor, nx, proj.z)
-                    )
+            var nx = proj.x
+            var nz = proj.z
+            var ny = proj.y + vy * dt
+            val projSubSteps = 2
+            val subDt = dt / projSubSteps
+            for (sub in 0 until projSubSteps) {
+                val candPx = nx + vx * subDt
+                if (ManorMap.isWalkable(proj.floor, candPx, nz, rProj, s.doors, s.puzzle, isCrouching = true)) {
+                    nx = candPx
+                } else {
+                    vx = -vx * (restitution + 0.12f)
+                    angVelX *= -0.62f
+                    if (!emittedNoise) {
+                        emittedNoise = true
+                        soundEngine.play(impactSfx, 0.78f, minIntervalMs = 60L)
+                        frameNoises += NoiseEvent(
+                            floor = proj.floor, x = nx, z = nz,
+                            radius = 18.0f, loudness = 0.88f, isDecoy = true,
+                            inLabZone = ManorMap.isInLabZone(proj.floor, nx, nz)
+                        )
+                    }
+                }
+                val candPz = nz + vz * subDt
+                if (ManorMap.isWalkable(proj.floor, nx, candPz, rProj, s.doors, s.puzzle, isCrouching = true)) {
+                    nz = candPz
+                } else {
+                    vz = -vz * (restitution + 0.12f)
+                    angVelY *= -0.62f
+                    if (!emittedNoise) {
+                        emittedNoise = true
+                        soundEngine.play(impactSfx, 0.78f, minIntervalMs = 60L)
+                        frameNoises += NoiseEvent(
+                            floor = proj.floor, x = nx, z = nz,
+                            radius = 18.0f, loudness = 0.88f, isDecoy = true,
+                            inLabZone = ManorMap.isInLabZone(proj.floor, nx, nz)
+                        )
+                    }
                 }
             }
-            if (!ManorMap.isWalkable(proj.floor, nx, nz, rProj, s.doors, s.puzzle)) {
-                nz = proj.z
-                vz = -vz * (restitution + 0.10f)
-                angVelY *= -0.62f
-                if (!emittedNoise) {
-                    emittedNoise = true
-                    soundEngine.play(impactSfx, 0.78f, minIntervalMs = 60L)
-                    frameNoises += NoiseEvent(
-                        floor = proj.floor, x = nx, z = nz,
-                        radius = 18.0f, loudness = 0.88f, isDecoy = true,
-                        inLabZone = ManorMap.isInLabZone(proj.floor, nx, nz)
-                    )
-                }
-            }
+            val pFloor = ManorMap.resolveFloorTransition(proj.floor, nx, nz)
 
             // Use surfaceElevationAt so dropped/thrown items land cleanly on tables, desks & floors and NEVER disappear!
-            val groundY = ManorMap.surfaceElevationAt(proj.floor, nx, nz) + 0.032f
+            val groundY = ManorMap.surfaceElevationAt(pFloor, nx, nz) + 0.032f
             if (ny <= groundY || nextAge > 3.2f) {
                 ny = groundY
                 if (!emittedNoise) {
                     emittedNoise = true
                     soundEngine.play(impactSfx, 0.92f, minIntervalMs = 55L)
                     frameNoises += NoiseEvent(
-                        floor = proj.floor, x = nx, z = nz,
+                        floor = pFloor, x = nx, z = nz,
                         radius = 20.0f, loudness = 0.95f, isDecoy = true,
-                        inLabZone = ManorMap.isInLabZone(proj.floor, nx, nz)
+                        inLabZone = ManorMap.isInLabZone(pFloor, nx, nz)
                     )
                 } else if (bounces <= 1) {
                     soundEngine.play(impactSfx, 0.44f, minIntervalMs = 65L)
@@ -2468,11 +2496,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     updatedItems = updatedItems + WorldItem(
                         uid = proj.droppedItemUid,
                         itemId = proj.itemId,
-                        floor = proj.floor,
+                        floor = pFloor,
                         worldX = nx,
                         worldY = groundY,
                         worldZ = nz,
-                        roomNameAr = ManorMap.roomNameAt(proj.floor, nx, nz),
+                        roomNameAr = ManorMap.roomNameAt(pFloor, nx, nz),
                         collected = false,
                         revealed = true,
                         restingYaw = proj.rotY
@@ -2485,6 +2513,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     angVelX *= 0.48f
                     angVelY *= 0.52f
                     remainingProjectiles += proj.copy(
+                        floor = pFloor,
                         x = nx, y = ny + 0.01f, z = nz,
                         vx = vx, vy = vy, vz = vz,
                         rotX = proj.rotX + angVelX * dt * 45f,
@@ -2495,6 +2524,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } else {
                 remainingProjectiles += proj.copy(
+                    floor = pFloor,
                     x = nx, y = ny, z = nz,
                     vx = vx, vy = vy, vz = vz,
                     rotX = proj.rotX + angVelX * dt * 48f,
@@ -2505,7 +2535,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 5. Smooth door & furniture animations + live drawer tray item anchoring (zero floating/clipping!)
+        // 5. Silky damped door & furniture animations + live drawer tray item anchoring (zero floating/clipping!)
         var anyDoorMoving = false
         for (i in s.doors.indices) {
             val d = s.doors[i]
@@ -2514,8 +2544,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         var updatedDoors = if (!anyDoorMoving) s.doors else s.doors.map { d ->
             val target = if (d.isOpen) 1f else 0f
-            val nextP = moveToward(d.openProgress, target, dt * 3.0f)
-            if (nextP != d.openProgress) d.copy(openProgress = nextP) else d
+            if (d.openProgress == target) d else {
+                val blend = (dt * 6.8f).coerceIn(0f, 1f)
+                val raw = d.openProgress + (target - d.openProgress) * blend
+                val nextP = if (kotlin.math.abs(target - raw) < 0.005f) target else raw
+                d.copy(openProgress = nextP)
+            }
         }
         var anyFurnMoving = false
         for (i in s.furniture.indices) {
@@ -2525,8 +2559,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         val updatedFurniture = if (!anyFurnMoving) s.furniture else s.furniture.map { f ->
             val target = if (f.isOpen) 1f else 0f
-            val nextP = moveToward(f.openProgress, target, dt * 3.5f)
-            if (nextP != f.openProgress) f.copy(openProgress = nextP) else f
+            if (f.openProgress == target) f else {
+                val blend = (dt * 7.6f).coerceIn(0f, 1f)
+                val raw = f.openProgress + (target - f.openProgress) * blend
+                val nextP = if (kotlin.math.abs(target - raw) < 0.005f) target else raw
+                f.copy(openProgress = nextP)
+            }
         }
         // Synchronize uncollected items inside animating drawers/cabinets/safes/paintings with tray openProgress!
         if (anyFurnMoving) {
@@ -2584,22 +2622,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (ai.spottedByEnemy != null) {
             soundEngine.play(SoundEffect.CHASE_STING, 0.72f, minIntervalMs = 3500L)
-            if (ai.spottedByEnemy == EnemyType.NOSFERATU) {
-                // Nosferatu's deep, quiet, menacing spotting groan ("وهياااااا")
-                soundEngine.play(SoundEffect.NOSFERATU_SPOT_GROAN, 0.68f, minIntervalMs = 2400L)
+        }
+        // Strict 1-shot spot scream played ONCE per chase onset (re-triggers only after enemy loses player and spots again)
+        for (type in ai.spotSfxEnemies) {
+            when (type) {
+                EnemyType.NOSFERATU -> soundEngine.play(SoundEffect.NOSFERATU_VAMPIRE_SCREAM, 0.96f, minIntervalMs = 200L)
+                EnemyType.OLD_ASSISTANT -> soundEngine.play(SoundEffect.SERVANT_ALERT, 0.92f, minIntervalMs = 200L)
+                EnemyType.FAT_COOK -> soundEngine.play(SoundEffect.COOK_ROAR, 0.92f, minIntervalMs = 200L)
+                EnemyType.MAD_SCIENTIST -> soundEngine.play(SoundEffect.SCIENTIST_SHRIEK, 0.92f, minIntervalMs = 200L)
+                EnemyType.MINE_GIANT -> soundEngine.play(SoundEffect.GIANT_ROAR, 0.94f, minIntervalMs = 200L)
+                EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN ->
+                    soundEngine.play(SoundEffect.SKELETON_CHATTER, 0.90f, minIntervalMs = 200L)
+                EnemyType.MAZE_SPIDER -> soundEngine.play(SoundEffect.SPIDER_HISS, 0.92f, minIntervalMs = 200L)
+                EnemyType.NOSFERATU_GHOST -> soundEngine.play(SoundEffect.GHOST_WAIL, 0.92f, minIntervalMs = 200L)
             }
         }
         for (type in ai.alertSfxEnemies) {
             when (type) {
-                EnemyType.NOSFERATU -> soundEngine.play(SoundEffect.NOSFERATU_SPOT_GROAN, 0.68f, minIntervalMs = 2400L)
-                EnemyType.MAD_SCIENTIST -> soundEngine.play(SoundEffect.SCIENTIST_LAUGH, 0.86f, minIntervalMs = 1700L)
-                EnemyType.FAT_COOK -> soundEngine.play(SoundEffect.COOK_ROAR, 0.88f, minIntervalMs = 1700L)
-                EnemyType.MINE_GIANT -> soundEngine.play(SoundEffect.GIANT_ROAR, 0.90f, minIntervalMs = 1700L)
+                EnemyType.NOSFERATU -> soundEngine.play(SoundEffect.NOSFERATU_SPOT_GROAN, 0.62f, minIntervalMs = 2400L)
+                EnemyType.MAD_SCIENTIST -> soundEngine.play(SoundEffect.SCIENTIST_LAUGH, 0.72f, minIntervalMs = 1700L)
+                EnemyType.FAT_COOK -> soundEngine.play(SoundEffect.COOK_GRUNT, 0.76f, minIntervalMs = 1700L)
+                EnemyType.MINE_GIANT -> soundEngine.play(SoundEffect.GIANT_GROAN, 0.80f, minIntervalMs = 1700L)
                 EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN ->
-                    soundEngine.play(SoundEffect.SKELETON_CHATTER, 0.82f, minIntervalMs = 1600L)
-                EnemyType.OLD_ASSISTANT -> soundEngine.play(SoundEffect.SERVANT_ALERT, 0.84f, minIntervalMs = 1700L)
-                EnemyType.MAZE_SPIDER -> soundEngine.play(SoundEffect.SPIDER_HISS, 0.88f, minIntervalMs = 1800L)
-                EnemyType.NOSFERATU_GHOST -> soundEngine.play(SoundEffect.GHOST_WAIL, 0.86f, minIntervalMs = 2200L)
+                    soundEngine.play(SoundEffect.SKELETON_RATTLE, 0.74f, minIntervalMs = 1600L)
+                EnemyType.OLD_ASSISTANT -> soundEngine.play(SoundEffect.ASSISTANT_MUTTER, 0.74f, minIntervalMs = 1700L)
+                EnemyType.MAZE_SPIDER -> soundEngine.play(SoundEffect.SPIDER_SKITTER, 0.78f, minIntervalMs = 1800L)
+                EnemyType.NOSFERATU_GHOST -> soundEngine.play(SoundEffect.GHOST_WAIL, 0.72f, minIntervalMs = 2200L)
             }
         }
         for ((type, vol) in ai.ambientVoiceSfxEnemies) {

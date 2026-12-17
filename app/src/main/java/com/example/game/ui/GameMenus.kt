@@ -37,8 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.MusicOff
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
@@ -221,6 +220,7 @@ fun FirstLaunchSetupOverlay(
                                         Row(
                                             modifier = Modifier
                                                 .weight(1f)
+                                                .heightIn(min = 48.dp)
                                                 .testTag("setup_lang_${item.code}")
                                                 .clip(RoundedCornerShape(9.dp))
                                                 .background(if (active) Color(0xFF521B25) else Color(0xFF191623))
@@ -288,7 +288,7 @@ fun FirstLaunchSetupOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (musicOn) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
+                                    imageVector = if (musicOn) Icons.Filled.GraphicEq else Icons.AutoMirrored.Filled.VolumeOff,
                                     contentDescription = GameWorldLocalization.musicSettingLabel(selectedLang),
                                     tint = if (musicOn) Color(0xFF88F2B0) else Color(0xFFFF8888),
                                     modifier = Modifier.size(18.dp)
@@ -485,6 +485,7 @@ fun TitleMenuOverlay(
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
+                    .heightIn(min = 48.dp)
                     .testTag("title_language_button")
                     .clip(RoundedCornerShape(24.dp))
                     .background(Color(0xCC130C17))
@@ -685,6 +686,7 @@ fun LobbySetupOverlay(
             // Back to Title
             Row(
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .testTag("lobby_back_button")
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xCC110D16))
@@ -731,6 +733,7 @@ fun LobbySetupOverlay(
             // Prominent "The Language" button at top!
             Row(
                 modifier = Modifier
+                    .heightIn(min = 48.dp)
                     .testTag("language_button")
                     .clip(RoundedCornerShape(20.dp))
                     .background(Color(0xDD27191E))
@@ -764,7 +767,7 @@ fun LobbySetupOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .heightIn(max = 178.dp),
+                    .heightIn(max = 198.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
@@ -775,6 +778,7 @@ fun LobbySetupOverlay(
                         .clip(RoundedCornerShape(14.dp))
                         .background(PanelTranslucent)
                         .border(1.dp, AntiqueGold.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
@@ -795,6 +799,7 @@ fun LobbySetupOverlay(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .testTag("difficulty_${level.name.lowercase()}")
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (active) Color(0xFF5A1B24) else Color(0xCC171420))
@@ -913,6 +918,7 @@ fun LobbySetupOverlay(
                         ) {
                             Row(
                                 modifier = Modifier
+                                    .heightIn(min = 48.dp)
                                     .testTag("lobby_music_button")
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (settings.musicEnabled) Color(0xFF1E2D24) else Color(0xFF472026))
@@ -923,7 +929,7 @@ fun LobbySetupOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (settings.musicEnabled) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
+                                    imageVector = if (settings.musicEnabled) Icons.Filled.GraphicEq else Icons.AutoMirrored.Filled.VolumeOff,
                                     contentDescription = GameWorldLocalization.musicSettingLabel(lang),
                                     tint = if (settings.musicEnabled) Color(0xFF88F2B0) else Color(0xFFFF8888),
                                     modifier = Modifier.size(14.dp)
@@ -938,6 +944,7 @@ fun LobbySetupOverlay(
                             }
                             Row(
                                 modifier = Modifier
+                                    .heightIn(min = 48.dp)
                                     .testTag("lobby_mute_button")
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (settings.isMuted) Color(0xFF521E24) else Color(0xFF1E2D24))
@@ -1064,6 +1071,7 @@ fun LobbySetupOverlay(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("lobby_cute_spider_button")
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (settings.cuteSpiderMode) Color(0xFF3E1C35) else Color(0xFF1A1723))
@@ -1156,6 +1164,7 @@ private fun CompactOptionChip(
 ) {
     Box(
         modifier = modifier
+            .heightIn(min = 48.dp)
             .testTag(testTag)
             .clip(RoundedCornerShape(6.dp))
             .background(if (active) Color(0xFF561B24) else Color(0xFF1A1723))
@@ -1461,6 +1470,7 @@ fun LanguagePickerModal(
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .heightIn(min = 48.dp)
                                         .testTag("lang_option_${item.code}")
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(if (active) Color(0xFF4E1B24) else Color(0xFF171420))
@@ -1960,6 +1970,7 @@ fun SettingsModal(
                     )
                     Row(
                         modifier = Modifier
+                            .heightIn(min = 48.dp)
                             .testTag("settings_language_button")
                             .clip(RoundedCornerShape(18.dp))
                             .background(Color(0xFF28191E))

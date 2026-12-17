@@ -242,29 +242,38 @@ class MeshBuilder {
         rotXDeg: Float = 0f,
         sx: Float = 1f,
         sy: Float = 1f,
-        sz: Float = 1f
+        sz: Float = 1f,
+        rotZDeg: Float = 0f
     ) {
         val count = source.vertexCount
         if (count == 0) return
         val buf = source.buffer
         val ry = rotYDeg * (PI.toFloat() / 180f)
         val rx = rotXDeg * (PI.toFloat() / 180f)
+        val rz = rotZDeg * (PI.toFloat() / 180f)
         val cosY = cos(ry); val sinY = sin(ry)
         val cosX = cos(rx); val sinX = sin(rx)
+        val cosZ = cos(rz); val sinZ = sin(rz)
         val invSx = if (sx != 0f) 1f / sx else 1f
         val invSy = if (sy != 0f) 1f / sy else 1f
         val invSz = if (sz != 0f) 1f / sz else 1f
 
         for (i in 0 until count) {
             val base = i * 8
-            val px = buf.get(base) * sx
-            val py = buf.get(base + 1) * sy
+            val px0 = buf.get(base) * sx
+            val py0 = buf.get(base + 1) * sy
             val pz = buf.get(base + 2) * sz
             val u = buf.get(base + 3)
             val v = buf.get(base + 4)
-            var nx = buf.get(base + 5) * invSx
-            var ny = buf.get(base + 6) * invSy
-            var nz = buf.get(base + 7) * invSz
+            val nx0 = buf.get(base + 5) * invSx
+            val ny0 = buf.get(base + 6) * invSy
+            val nz = buf.get(base + 7) * invSz
+
+            // RotateZ
+            val px = px0 * cosZ - py0 * sinZ
+            val py = px0 * sinZ + py0 * cosZ
+            val nx = nx0 * cosZ - ny0 * sinZ
+            val ny = nx0 * sinZ + ny0 * cosZ
 
             // RotateX
             val py1 = py * cosX - pz * sinX
@@ -1042,15 +1051,15 @@ class MeshBuilder {
     }
 
     /**
-     * Curved brass horn bell pointing forward (-Z) & upward (+Y) for gramophone.
+     * Curved brass horn bell pointing forward (-Z) & upward (+Y) for gramophone, with both outer and inner surfaces.
      */
-    fun addGramophoneHorn(sides: Int = 12) {
+    fun addGramophoneHorn(sides: Int = 14) {
         val rings = listOf(
-            floatArrayOf(0f, 0f, 0.04f, 0.028f),
-            floatArrayOf(0.08f, -0.05f, 0.04f, 0.032f),
-            floatArrayOf(0.20f, -0.10f, 0.05f, 0.045f),
-            floatArrayOf(0.32f, -0.14f, 0.08f, 0.085f),
-            floatArrayOf(0.42f, -0.18f, 0.14f, 0.19f)
+            floatArrayOf(0f, 0f, 0.028f),
+            floatArrayOf(0.08f, -0.05f, 0.032f),
+            floatArrayOf(0.20f, -0.10f, 0.048f),
+            floatArrayOf(0.32f, -0.14f, 0.092f),
+            floatArrayOf(0.42f, -0.18f, 0.205f)
         )
         for (rIdx in 0 until rings.size - 1) {
             val a = rings[rIdx]
@@ -1060,16 +1069,411 @@ class MeshBuilder {
                 val ang1 = ((i + 1).toFloat() / sides) * 2f * PI.toFloat()
                 val c0 = cos(ang0); val s0 = sin(ang0)
                 val c1 = cos(ang1); val s1 = sin(ang1)
-                // Ring circle lies in X-Y plane, expanding toward -Z
-                val ax0 = c0 * a[3]; val ay0 = a[0] + s0 * a[3] * 0.6f; val az0 = a[1] - s0 * a[3] * 0.4f
-                val ax1 = c1 * a[3]; val ay1 = a[0] + s1 * a[3] * 0.6f; val az1 = a[1] - s1 * a[3] * 0.4f
-                val bx0 = c0 * b[3]; val by0 = b[0] + s0 * b[3] * 0.6f; val bz0 = b[1] - s0 * b[3] * 0.4f
-                val bx1 = c1 * b[3]; val by1 = b[0] + s1 * b[3] * 0.6f; val bz1 = b[1] - s1 * b[3] * 0.4f
+                val ax0 = c0 * a[2]; val ay0 = a[0] + s0 * a[2] * 0.6f; val az0 = a[1] - s0 * a[2] * 0.4f
+                val ax1 = c1 * a[2]; val ay1 = a[0] + s1 * a[2] * 0.6f; val az1 = a[1] - s1 * a[2] * 0.4f
+                val bx0 = c0 * b[2]; val by0 = b[0] + s0 * b[2] * 0.6f; val bz0 = b[1] - s0 * b[2] * 0.4f
+                val bx1 = c1 * b[2]; val by1 = b[0] + s1 * b[2] * 0.6f; val bz1 = b[1] - s1 * b[2] * 0.4f
                 val u0 = i.toFloat() / sides
                 val u1 = (i + 1).toFloat() / sides
-                addAutoQuad(ax0, ay0, az0, u0, 1f, ax1, ay1, az1, u1, 1f, bx1, by1, bz1, u1, 0f, bx0, by0, bz0, u0, 0f)
+                // Outer shell (outward normal)
+                addAutoQuad(ax1, ay1, az1, u1, 1f, ax0, ay0, az0, u0, 1f, bx0, by0, bz0, u0, 0f, bx1, by1, bz1, u1, 0f)
+                // Inner funnel shell slightly inset so looking into the bell catches gleaming brass highlights
+                val iax0 = c0 * a[2] * 0.90f; val iay0 = a[0] + s0 * a[2] * 0.54f; val iaz0 = a[1] - s0 * a[2] * 0.36f
+                val iax1 = c1 * a[2] * 0.90f; val iay1 = a[0] + s1 * a[2] * 0.54f; val iaz1 = a[1] - s1 * a[2] * 0.36f
+                val ibx0 = c0 * b[2] * 0.92f; val iby0 = b[0] + s0 * b[2] * 0.55f; val ibz0 = b[1] - s0 * b[2] * 0.37f
+                val ibx1 = c1 * b[2] * 0.92f; val iby1 = b[0] + s1 * b[2] * 0.55f; val ibz1 = b[1] - s1 * b[2] * 0.37f
+                addAutoQuad(iax0, iay0, iaz0, u0, 1f, iax1, iay1, iaz1, u1, 1f, ibx1, iby1, ibz1, u1, 0f, ibx0, iby0, ibz0, u0, 0f)
             }
         }
+        // Brass rim lip cap closing outer-to-inner edge at the bell mouth
+        val mouth = rings.last()
+        for (i in 0 until sides) {
+            val ang0 = (i.toFloat() / sides) * 2f * PI.toFloat()
+            val ang1 = ((i + 1).toFloat() / sides) * 2f * PI.toFloat()
+            val c0 = cos(ang0); val s0 = sin(ang0)
+            val c1 = cos(ang1); val s1 = sin(ang1)
+            val ox0 = c0 * mouth[2]; val oy0 = mouth[0] + s0 * mouth[2] * 0.6f; val oz0 = mouth[1] - s0 * mouth[2] * 0.4f
+            val ox1 = c1 * mouth[2]; val oy1 = mouth[0] + s1 * mouth[2] * 0.6f; val oz1 = mouth[1] - s1 * mouth[2] * 0.4f
+            val ix0 = c0 * mouth[2] * 0.92f; val iy0 = mouth[0] + s0 * mouth[2] * 0.55f; val iz0 = mouth[1] - s0 * mouth[2] * 0.37f
+            val ix1 = c1 * mouth[2] * 0.92f; val iy1 = mouth[0] + s1 * mouth[2] * 0.55f; val iz1 = mouth[1] - s1 * mouth[2] * 0.37f
+            addAutoQuad(ox1, oy1, oz1, 1f, 0f, ox0, oy0, oz0, 0f, 0f, ix0, iy0, iz0, 0f, 1f, ix1, iy1, iz1, 1f, 1f)
+        }
+    }
+
+    /**
+     * Axis-aligned box mapped cleanly to an explicit UV sub-rectangle (for multi-painting atlas & ornate trim).
+     */
+    fun addBoxUV(
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        u0: Float,
+        v0: Float,
+        u1: Float,
+        v1: Float
+    ) {
+        val hx = sx * 0.5f
+        val hy = sy * 0.5f
+        val hz = sz * 0.5f
+        val x0 = cx - hx; val x1 = cx + hx
+        val y0 = cy - hy; val y1 = cy + hy
+        val z0 = cz - hz; val z1 = cz + hz
+        addQuad(x0, y0, z1, u0, v1, x1, y0, z1, u1, v1, x1, y1, z1, u1, v0, x0, y1, z1, u0, v0, 0f, 0f, 1f)
+        addQuad(x1, y0, z0, u0, v1, x0, y0, z0, u1, v1, x0, y1, z0, u1, v0, x1, y1, z0, u0, v0, 0f, 0f, -1f)
+        addQuad(x0, y0, z0, u0, v1, x0, y0, z1, u1, v1, x0, y1, z1, u1, v0, x0, y1, z0, u0, v0, -1f, 0f, 0f)
+        addQuad(x1, y0, z1, u0, v1, x1, y0, z0, u1, v1, x1, y1, z0, u1, v0, x1, y1, z1, u0, v0, 1f, 0f, 0f)
+        addQuad(x0, y1, z1, u0, v1, x1, y1, z1, u1, v1, x1, y1, z0, u1, v0, x0, y1, z0, u0, v0, 0f, 1f, 0f)
+        addQuad(x0, y0, z0, u0, v1, x1, y0, z0, u1, v1, x1, y0, z1, u1, v0, x0, y0, z1, u0, v0, 0f, -1f, 0f)
+    }
+
+    /**
+     * Watertight 3-tier chamfered / beveled rectangular prism (all 12 edges beveled) for high-detail cabinetry,
+     * safes, coffins, desktops, trim moldings, and door panels that catch smooth specular highlights along corners.
+     */
+    fun addChamferedBox(
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        bevel: Float = 0.024f,
+        uScale: Float = 1f,
+        vScale: Float = 1f
+    ) {
+        val hx = sx * 0.5f
+        val hy = sy * 0.5f
+        val hz = sz * 0.5f
+        val b = bevel.coerceIn(0.002f, minOf(hx, hy, hz) * 0.42f)
+
+        fun ringPts(rx: Float, rz: Float, c: Float, y: Float): Array<FloatArray> = arrayOf(
+            floatArrayOf(cx + rx - c, y, cz + rz),
+            floatArrayOf(cx + rx, y, cz + rz - c),
+            floatArrayOf(cx + rx, y, cz - rz + c),
+            floatArrayOf(cx + rx - c, y, cz - rz),
+            floatArrayOf(cx - rx + c, y, cz - rz),
+            floatArrayOf(cx - rx, y, cz - rz + c),
+            floatArrayOf(cx - rx, y, cz + rz - c),
+            floatArrayOf(cx - rx + c, y, cz + rz)
+        )
+
+        val yBot = cy - hy
+        val yLow = cy - hy + b
+        val yHigh = cy + hy - b
+        val yTop = cy + hy
+        val rings = arrayOf(
+            ringPts(hx - b, hz - b, b * 0.45f, yBot),
+            ringPts(hx, hz, b, yLow),
+            ringPts(hx, hz, b, yHigh),
+            ringPts(hx - b, hz - b, b * 0.45f, yTop)
+        )
+        val ringVs = floatArrayOf(vScale, vScale * 0.88f, vScale * 0.12f, 0f)
+        for (r in 0 until 3) {
+            val ra = rings[r]
+            val rb = rings[r + 1]
+            val va = ringVs[r]
+            val vb = ringVs[r + 1]
+            for (i in 0 until 8) {
+                val j = (i + 1) and 7
+                val u0 = (i / 8f) * uScale
+                val u1 = ((i + 1) / 8f) * uScale
+                addAutoQuad(
+                    ra[i][0], ra[i][1], ra[i][2], u0, va,
+                    ra[j][0], ra[j][1], ra[j][2], u1, va,
+                    rb[j][0], rb[j][1], rb[j][2], u1, vb,
+                    rb[i][0], rb[i][1], rb[i][2], u0, vb
+                )
+            }
+        }
+        val bot = rings[0]
+        val top = rings[3]
+        for (i in 0 until 8) {
+            val j = (i + 1) and 7
+            addVertex(cx, yTop, cz, 0.5f * uScale, 0.5f * vScale, 0f, 1f, 0f)
+            addVertex(top[i][0], top[i][1], top[i][2], 0f, 0f, 0f, 1f, 0f)
+            addVertex(top[j][0], top[j][1], top[j][2], uScale, 0f, 0f, 1f, 0f)
+
+            addVertex(cx, yBot, cz, 0.5f * uScale, 0.5f * vScale, 0f, -1f, 0f)
+            addVertex(bot[j][0], bot[j][1], bot[j][2], uScale, 0f, 0f, -1f, 0f)
+            addVertex(bot[i][0], bot[i][1], bot[i][2], 0f, 0f, 0f, -1f, 0f)
+        }
+    }
+
+    /**
+     * Multi-ring lathe spindle anchored at yBot up to yBot + height (for Victorian turned furniture legs,
+     * bedposts, candlesticks, lamp stems, and goblets).
+     */
+    fun addTurnedSpindle(
+        cx: Float,
+        yBot: Float,
+        cz: Float,
+        height: Float,
+        profileYAndR: Array<FloatArray>,
+        sides: Int = 10
+    ) {
+        for (r in 0 until profileYAndR.size - 1) {
+            val a = profileYAndR[r]
+            val b = profileYAndR[r + 1]
+            val y0 = yBot + a[0] * height
+            val y1 = yBot + b[0] * height
+            val v0 = 1f - a[0]
+            val v1 = 1f - b[0]
+            for (i in 0 until sides) {
+                val ang0 = (i.toFloat() / sides) * 2f * PI.toFloat()
+                val ang1 = ((i + 1).toFloat() / sides) * 2f * PI.toFloat()
+                val c0 = cos(ang0); val s0 = sin(ang0)
+                val c1 = cos(ang1); val s1 = sin(ang1)
+                val u0 = i.toFloat() / sides
+                val u1 = (i + 1).toFloat() / sides
+                addAutoQuad(
+                    cx + c1 * a[1], y0, cz + s1 * a[1], u1, v0,
+                    cx + c0 * a[1], y0, cz + s0 * a[1], u0, v0,
+                    cx + c0 * b[1], y1, cz + s0 * b[1], u0, v1,
+                    cx + c1 * b[1], y1, cz + s1 * b[1], u1, v1
+                )
+            }
+        }
+        val bot = profileYAndR.first()
+        val top = profileYAndR.last()
+        val y0 = yBot + bot[0] * height
+        val y1 = yBot + top[0] * height
+        for (i in 0 until sides) {
+            val ang0 = (i.toFloat() / sides) * 2f * PI.toFloat()
+            val ang1 = ((i + 1).toFloat() / sides) * 2f * PI.toFloat()
+            if (top[1] > 0.002f) {
+                addVertex(cx, y1, cz, 0.5f, 0.5f, 0f, 1f, 0f)
+                addVertex(cx + cos(ang1) * top[1], y1, cz + sin(ang1) * top[1], 1f, 0f, 0f, 1f, 0f)
+                addVertex(cx + cos(ang0) * top[1], y1, cz + sin(ang0) * top[1], 0f, 0f, 0f, 1f, 0f)
+            }
+            if (bot[1] > 0.002f) {
+                addVertex(cx, y0, cz, 0.5f, 0.5f, 0f, -1f, 0f)
+                addVertex(cx + cos(ang0) * bot[1], y0, cz + sin(ang0) * bot[1], 0f, 0f, 0f, -1f, 0f)
+                addVertex(cx + cos(ang1) * bot[1], y0, cz + sin(ang1) * bot[1], 1f, 0f, 0f, -1f, 0f)
+            }
+        }
+    }
+
+    /**
+     * Classical Gothic fluted stone column shaft with subtle concave vertical channels.
+     */
+    fun addFlutedColumn(
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        radiusBot: Float,
+        radiusTop: Float,
+        height: Float,
+        flutes: Int = 10
+    ) {
+        val segs = flutes * 2
+        val hy = height * 0.5f
+        val y0 = cy - hy
+        val y1 = cy + hy
+        for (i in 0 until segs) {
+            val a0 = (i.toFloat() / segs) * 2f * PI.toFloat()
+            val a1 = ((i + 1).toFloat() / segs) * 2f * PI.toFloat()
+            val f0 = if (i % 2 == 0) 1.0f else 0.88f
+            val f1 = if ((i + 1) % 2 == 0) 1.0f else 0.88f
+            val bx0 = cx + cos(a0) * radiusBot * f0; val bz0 = cz + sin(a0) * radiusBot * f0
+            val bx1 = cx + cos(a1) * radiusBot * f1; val bz1 = cz + sin(a1) * radiusBot * f1
+            val tx0 = cx + cos(a0) * radiusTop * f0; val tz0 = cz + sin(a0) * radiusTop * f0
+            val tx1 = cx + cos(a1) * radiusTop * f1; val tz1 = cz + sin(a1) * radiusTop * f1
+            val u0 = i.toFloat() / segs
+            val u1 = (i + 1).toFloat() / segs
+            addAutoQuad(bx1, y0, bz1, u1, 2f, bx0, y0, bz0, u0, 2f, tx0, y1, tz0, u0, 0f, tx1, y1, tz1, u1, 0f)
+        }
+    }
+
+    /**
+     * Plush tufted mattress / sofa seat / armchair pillow cushion built with rounded 3-ring profile and gentle button-tuft dimples.
+     */
+    fun addTuftedCushion(
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        uScale: Float = 1f,
+        vScale: Float = 1f
+    ) {
+        val hx = sx * 0.5f
+        val hy = sy * 0.5f
+        val hz = sz * 0.5f
+        val b = minOf(hx, hz) * 0.14f
+        val crown = hy * 0.24f
+        // Main plump chamfered cushion body
+        addChamferedBox(cx, cy, cz, sx, sy, sz, bevel = minOf(b, hy * 0.45f), uScale = uScale, vScale = vScale)
+        // Crown loft pillow dome on top face
+        addFrustumBox(cx, cy + hy + crown * 0.35f, cz, sx * 0.88f, sz * 0.88f, sx * 0.66f, sz * 0.66f, crown * 0.7f, uScale = uScale, vScale = vScale)
+    }
+
+    /**
+     * Pointed Gothic ogive arch casing frame curving smoothly overhead (ZERO crossbars).
+     */
+    fun addGothicArchFrame(
+        cx: Float,
+        ySpring: Float,
+        cz: Float,
+        halfSpan: Float,
+        archRise: Float,
+        frameThick: Float,
+        depth: Float,
+        segsPerSide: Int = 5
+    ) {
+        val hz = depth * 0.5f
+        val innerSpan = (halfSpan - frameThick).coerceAtLeast(0.05f)
+        val innerRise = (archRise - frameThick).coerceAtLeast(0.05f)
+        for (side in intArrayOf(-1, 1)) {
+            for (i in 0 until segsPerSide) {
+                val t0 = i.toFloat() / segsPerSide
+                val t1 = (i + 1).toFloat() / segsPerSide
+                val ix0 = side * innerSpan * (1f - t0 * t0)
+                val iy0 = ySpring + innerRise * sin(t0 * PI.toFloat() * 0.5f)
+                val ix1 = side * innerSpan * (1f - t1 * t1)
+                val iy1 = ySpring + innerRise * sin(t1 * PI.toFloat() * 0.5f)
+
+                val ox0 = side * halfSpan * (1f - t0 * t0)
+                val oy0 = ySpring + archRise * sin(t0 * PI.toFloat() * 0.5f)
+                val ox1 = side * halfSpan * (1f - t1 * t1)
+                val oy1 = ySpring + archRise * sin(t1 * PI.toFloat() * 0.5f)
+
+                val u0 = t0; val u1 = t1
+                if (side > 0) {
+                    // Front (+Z) & Back (-Z) arch faces
+                    addAutoQuad(ix0, iy0, cz + hz, u0, 1f, ox0, oy0, cz + hz, u0, 0f, ox1, oy1, cz + hz, u1, 0f, ix1, iy1, cz + hz, u1, 1f)
+                    addAutoQuad(ox0, oy0, cz - hz, u0, 0f, ix0, iy0, cz - hz, u0, 1f, ix1, iy1, cz - hz, u1, 1f, ox1, oy1, cz - hz, u1, 0f)
+                    // Outer & Inner extrados/intrados arch soffit
+                    addAutoQuad(ox0, oy0, cz - hz, u0, 0f, ox1, oy1, cz - hz, u1, 0f, ox1, oy1, cz + hz, u1, 1f, ox0, oy0, cz + hz, u0, 1f)
+                    addAutoQuad(ix0, iy0, cz + hz, u0, 0f, ix1, iy1, cz + hz, u1, 0f, ix1, iy1, cz - hz, u1, 1f, ix0, iy0, cz - hz, u0, 1f)
+                } else {
+                    addAutoQuad(ox0, oy0, cz + hz, u0, 0f, ix0, iy0, cz + hz, u0, 1f, ix1, iy1, cz + hz, u1, 1f, ox1, oy1, cz + hz, u1, 0f)
+                    addAutoQuad(ix0, iy0, cz - hz, u0, 1f, ox0, oy0, cz - hz, u0, 0f, ox1, oy1, cz - hz, u1, 0f, ix1, iy1, cz - hz, u1, 1f)
+                    addAutoQuad(ox0, oy0, cz + hz, u0, 1f, ox1, oy1, cz + hz, u1, 1f, ox1, oy1, cz - hz, u1, 0f, ox0, oy0, cz - hz, u0, 0f)
+                    addAutoQuad(ix0, iy0, cz - hz, u0, 1f, ix1, iy1, cz - hz, u1, 1f, ix1, iy1, cz + hz, u1, 0f, ix0, iy0, cz + hz, u0, 0f)
+                }
+            }
+        }
+    }
+
+    /**
+     * Tailored Nosferatu aristocrat Victorian frock coat torso: sculpted flared coattails skirt + broad
+     * muscular chest + tailored curved notch lapels integrated cleanly without boxy seam clipping.
+     */
+    fun addNosferatuCoatTorsoMesh() {
+        // Upper sculptural aristocratic chest (waist y=0 to neck y=0.66f)
+        addSculptedTorsoMesh(chestW = 0.56f, waistW = 0.36f, height = 0.66f, chestD = 0.31f, waistD = 0.24f, sides = 18)
+        // Curved shoulder epaulets blending smoothly into upper sleeves
+        for (side in intArrayOf(-1, 1)) {
+            addSphere(side * 0.26f, 0.54f, 0.0f, 0.095f, 0.080f, 0.125f, stacks = 5, slices = 10)
+        }
+        // Tailored flared Victorian coat skirt wrapping back & sides around the hips (y = -0.34f..0.06f) with open front slit
+        val cols = 12
+        val rows = 4
+        val arcStart = 0.16f * PI.toFloat() // leaves dramatic open front V-slit at +Z center (PI/2)
+        // Sweep from front-right (PI/2 - 0.16*PI = 0.34*PI) around the back (PI -> 3PI/2 -> 2PI -> 0) to front-left (0.66*PI)!
+        val angMin = 0.66f * PI.toFloat()
+        val angMax = 2.34f * PI.toFloat()
+        val thick = 0.022f
+        for (r in 0 until rows) {
+            val t0 = r.toFloat() / rows
+            val t1 = (r + 1).toFloat() / rows
+            val y0 = 0.06f - t0 * 0.42f
+            val y1 = 0.06f - t1 * 0.42f
+            val flare0 = 1.0f + t0 * 0.44f
+            val flare1 = 1.0f + t1 * 0.44f
+            val rx0 = 0.185f * flare0; val rz0 = 0.125f * flare0
+            val rx1 = 0.185f * flare1; val rz1 = 0.125f * flare1
+            for (c in 0 until cols) {
+                val u0 = c.toFloat() / cols; val u1 = (c + 1).toFloat() / cols
+                val a0 = angMin + (angMax - angMin) * u0
+                val a1 = angMin + (angMax - angMin) * u1
+                val pleat0 = sin(u0 * PI.toFloat() * 6f) * (0.004f + 0.014f * t0)
+                val pleat1 = sin(u1 * PI.toFloat() * 6f) * (0.004f + 0.014f * t0)
+                val pleat0b = sin(u0 * PI.toFloat() * 6f) * (0.004f + 0.014f * t1)
+                val pleat1b = sin(u1 * PI.toFloat() * 6f) * (0.004f + 0.014f * t1)
+                val ox00 = cos(a0) * (rx0 + pleat0); val oz00 = sin(a0) * (rz0 + pleat0)
+                val ox10 = cos(a1) * (rx0 + pleat1); val oz10 = sin(a1) * (rz0 + pleat1)
+                val ox01 = cos(a0) * (rx1 + pleat0b); val oz01 = sin(a0) * (rz1 + pleat0b)
+                val ox11 = cos(a1) * (rx1 + pleat1b); val oz11 = sin(a1) * (rz1 + pleat1b)
+                // Outer skirt faces
+                addAutoQuad(ox00, y0, oz00, u0, t0, ox01, y1, oz01, u0, t1, ox11, y1, oz11, u1, t1, ox10, y0, oz10, u1, t0)
+                // Inner skirt lining
+                val ix00 = cos(a0) * (rx0 - thick); val iz00 = sin(a0) * (rz0 - thick)
+                val ix10 = cos(a1) * (rx0 - thick); val iz10 = sin(a1) * (rz0 - thick)
+                val ix01 = cos(a0) * (rx1 - thick); val iz01 = sin(a0) * (rz1 - thick)
+                val ix11 = cos(a1) * (rx1 - thick); val iz11 = sin(a1) * (rz1 - thick)
+                addAutoQuad(ix10, y0, iz10, u1, t0, ix11, y1, iz11, u1, t1, ix01, y1, iz01, u0, t1, ix00, y0, iz00, u0, t0)
+            }
+        }
+    }
+
+    /**
+     * Sculpted curved high gothic bat-wing coat collar wrapping behind the neck (y=0..0.24f) with front + back faces.
+     */
+    fun addNosferatuCollarMesh(cols: Int = 10) {
+        val angMin = 0.72f * PI.toFloat()
+        val angMax = 2.28f * PI.toFloat()
+        val thick = 0.018f
+        for (c in 0 until cols) {
+            val u0 = c.toFloat() / cols; val u1 = (c + 1).toFloat() / cols
+            val a0 = angMin + (angMax - angMin) * u0
+            val a1 = angMin + (angMax - angMin) * u1
+            // Height peaks at shoulders/temples and sweeps steeply at the back
+            val tip0 = sin(u0 * PI.toFloat())
+            val tip1 = sin(u1 * PI.toFloat())
+            val h0 = 0.14f + tip0 * 0.11f
+            val h1 = 0.14f + tip1 * 0.11f
+            val bx0 = cos(a0) * 0.155f; val bz0 = sin(a0) * 0.145f - 0.015f
+            val bx1 = cos(a1) * 0.155f; val bz1 = sin(a1) * 0.145f - 0.015f
+            val tx0 = cos(a0) * 0.215f; val tz0 = sin(a0) * 0.195f - 0.035f
+            val tx1 = cos(a1) * 0.215f; val tz1 = sin(a1) * 0.195f - 0.035f
+            addAutoQuad(bx0, 0f, bz0, u0, 1f, bx1, 0f, bz1, u1, 1f, tx1, h1, tz1, u1, 0f, tx0, h0, tz0, u0, 0f)
+            addAutoQuad(tx0, h0, tz0 + thick, u0, 0f, tx1, h1, tz1 + thick, u1, 0f, bx1, 0f, bz1 + thick, u1, 1f, bx0, 0f, bz0 + thick, u0, 1f)
+            addAutoQuad(tx0, h0, tz0, u0, 0f, tx1, h1, tz1, u1, 0f, tx1, h1, tz1 + thick, u1, 1f, tx0, h0, tz0 + thick, u0, 1f)
+        }
+    }
+
+    /**
+     * Articulated anatomical lower mandible jaw anchored at TMJ hinge (0,0,0), extending forward (+Z) for snarl/roar animations.
+     */
+    fun addSculptedJawMesh(width: Float, height: Float, depth: Float) {
+        addFrustumBox(0f, -height * 0.45f, depth * 0.46f, width * 0.62f, depth * 0.72f, width * 0.94f, depth * 0.88f, height, topZOffset = -depth * 0.12f)
+        addSphere(0f, -height * 0.78f, depth * 0.74f, width * 0.26f, height * 0.28f, depth * 0.22f, stacks = 4, slices = 8)
+    }
+
+    /**
+     * Sculpted anatomical bat wing anchored at shoulder (0,0,0), extending toward +X with wing-arm bones & scalloped membranes.
+     */
+    fun addBatWingMesh(span: Float = 0.26f, chord: Float = 0.14f) {
+        val x0 = 0f; val x1 = span * 0.42f; val x2 = span * 0.78f; val x3 = span
+        val y0 = 0f; val y1 = chord * 0.34f; val y2 = chord * 0.18f; val y3 = -chord * 0.06f
+        // Leading wing-arm spar & elbow along +X
+        addFrustumBox(x1 * 0.5f, y1 * 0.45f, 0f, x1, 0.018f, x1, 0.014f, 0.018f)
+        addFrustumBox((x1 + x2) * 0.5f, (y1 + y2) * 0.5f, 0f, x2 - x1, 0.014f, x2 - x1, 0.010f, 0.014f)
+        // Three scalloped membrane panels (double-sided so visible from above and below in flight)
+        val pts = arrayOf(
+            floatArrayOf(x0, y0, 0f, x1, y1, 0f, x1 * 0.75f, -chord * 0.42f, -0.01f, x0, -chord * 0.36f, 0f),
+            floatArrayOf(x1, y1, 0f, x2, y2, 0f, x2 * 0.82f, -chord * 0.48f, -0.01f, x1 * 0.75f, -chord * 0.42f, -0.01f),
+            floatArrayOf(x2, y2, 0f, x3, y3, -0.01f, x2 * 0.96f, -chord * 0.32f, -0.015f, x2 * 0.82f, -chord * 0.48f, -0.01f)
+        )
+        for (p in pts) {
+            addAutoQuad(p[0], p[1], p[2], 0f, 0f, p[3], p[4], p[5], 1f, 0f, p[6], p[7], p[8], 1f, 1f, p[9], p[10], p[11], 0f, 1f)
+            addAutoQuad(p[9], p[10], p[11] - 0.004f, 0f, 1f, p[6], p[7], p[8] - 0.004f, 1f, 1f, p[3], p[4], p[5] - 0.004f, 1f, 0f, p[0], p[1], p[2] - 0.004f, 0f, 0f)
+        }
+    }
+
+    /**
+     * Carved anatomical pelvis / iliac girdle anchored at hip center y=0 for Skeletons.
+     */
+    fun addSkeletonPelvisMesh() {
+        addFrustumBox(0f, 0.03f, -0.01f, 0.24f, 0.14f, 0.33f, 0.18f, 0.15f)
+        addSphere(-0.145f, 0.04f, 0.01f, 0.075f, 0.088f, 0.075f, stacks = 5, slices = 8)
+        addSphere(0.145f, 0.04f, 0.01f, 0.075f, 0.088f, 0.075f, stacks = 5, slices = 8)
+        addCylinder(0f, 0.02f, -0.055f, 0.042f, 0.050f, 0.16f, sides = 8)
     }
 
     /**

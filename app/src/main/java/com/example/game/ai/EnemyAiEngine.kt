@@ -34,7 +34,8 @@ data class AiTickResult(
     val ambientVoiceSfxEnemies: List<Pair<EnemyType, Float>>,
     val batAmbushTriggered: Boolean,
     val emittedBatNoises: List<NoiseEvent>,
-    val ghostDamageHit: Boolean = false
+    val ghostDamageHit: Boolean = false,
+    val spotSfxEnemies: List<EnemyType> = emptyList()
 )
 
 /**
@@ -126,6 +127,7 @@ object EnemyAiEngine {
     ): AiTickResult {
         val doorsOpened = mutableListOf<DoorId>()
         val alertSfx = mutableListOf<EnemyType>()
+        val spotSfx = mutableListOf<EnemyType>()
         val stepSfx = mutableListOf<Pair<EnemyType, Float>>()
         val ambientVoiceSfx = mutableListOf<Pair<EnemyType, Float>>()
         val emittedBatNoises = mutableListOf<NoiseEvent>()
@@ -214,6 +216,7 @@ object EnemyAiEngine {
                 var gyaw = e.yaw
                 var gAlert = (e.alertCooldown - dt).coerceAtLeast(0f)
                 var gState = e.aiState
+                var gSpotPlayed = e.hasSpottedScreamPlayed
                 val hoverY: Float
 
                 if (remBanish > 0f) {
@@ -224,12 +227,14 @@ object EnemyAiEngine {
                     gyaw = lerpAngle(gyaw, atan2(-dx, -dz), (dt * 6f).coerceAtMost(1f))
                     hoverY = 2.65f + sin(nextPhase * 1.4f) * 0.45f
                     gState = EnemyAiState.STUNNED
+                    gSpotPlayed = false
                 } else {
                     val aggro = player.spawnGraceTimer <= 0f && dist < 24.0f
                     val moveSpd = if (aggro) chaseSpd else patrolSpd
                     if (aggro) {
-                        if (gState != EnemyAiState.CHASE && gAlert <= 0f) {
-                            alertSfx += EnemyType.NOSFERATU_GHOST
+                        if (gState != EnemyAiState.CHASE && !gSpotPlayed) {
+                            spotSfx += EnemyType.NOSFERATU_GHOST
+                            gSpotPlayed = true
                             gAlert = 5.5f
                         }
                         gState = EnemyAiState.CHASE
@@ -243,11 +248,9 @@ object EnemyAiEngine {
                         gx = (gx + (dirX / dm) * moveSpd * dt).coerceIn(3f, ManorMap.MAP_WIDTH * ManorMap.TILE_SIZE - 3f)
                         gz = (gz + (dirZ / dm) * moveSpd * dt).coerceIn(3f, ManorMap.MAP_HEIGHT * ManorMap.TILE_SIZE - 3f)
                         gyaw = lerpAngle(gyaw, atan2(dx, dz), (dt * 7.5f).coerceAtMost(1f))
-                        if (dist < 14f && ((nextPhase / (PI.toFloat() * 4f)).toInt() != (e.animPhase / (PI.toFloat() * 4f)).toInt())) {
-                            ambientVoiceSfx += EnemyType.NOSFERATU_GHOST to ((1f - dist / 14f).coerceIn(0.2f, 0.9f))
-                        }
                     } else {
                         gState = EnemyAiState.PATROL
+                        gSpotPlayed = false
                         val orbitAng = nextPhase * 0.25f + e.id.hashCode() * 0.7f
                         gx = (gx + cos(orbitAng) * moveSpd * dt).coerceIn(4f, ManorMap.MAP_WIDTH * ManorMap.TILE_SIZE - 4f)
                         gz = (gz + sin(orbitAng) * moveSpd * dt).coerceIn(4f, ManorMap.MAP_HEIGHT * ManorMap.TILE_SIZE - 4f)
@@ -272,7 +275,8 @@ object EnemyAiEngine {
                     ghostBanishTimer = remBanish,
                     alertCooldown = gAlert,
                     animPhase = nextPhase,
-                    alertLevel = if (gState == EnemyAiState.CHASE) 1f else 0.25f
+                    alertLevel = if (gState == EnemyAiState.CHASE) 1f else 0.25f,
+                    hasSpottedScreamPlayed = gSpotPlayed
                 )
             }
 
@@ -291,7 +295,8 @@ object EnemyAiEngine {
                         headYaw = 0f,
                         witnessedHidingSpotId = null,
                         checkWardrobeTimer = 0f,
-                        path = emptyList()
+                        path = emptyList(),
+                        hasSpottedScreamPlayed = false
                     )
                 } else {
                     e.copy(
@@ -305,7 +310,8 @@ object EnemyAiEngine {
                         headYaw = 0f,
                         witnessedHidingSpotId = null,
                         checkWardrobeTimer = 0f,
-                        pathRecalcTimer = 0f
+                        pathRecalcTimer = 0f,
+                        hasSpottedScreamPlayed = false
                     )
                 }
             }
@@ -324,8 +330,14 @@ object EnemyAiEngine {
             }
 
             val sameFloor = e.floor == player.floor
+            val onSharedStair = !sameFloor && abs(e.floor - player.floor) == 1 &&
+                ManorMap.isInSharedStairZone(e.floor, e.x, e.z, player.floor, player.x, player.z)
             val horizDist = hypot(player.x - e.x, player.z - e.z)
-            val effectiveDist = if (sameFloor) horizDist else horizDist + abs(e.floor - player.floor) * 10f
+            val effectiveDist = when {
+                sameFloor -> horizDist
+                onSharedStair -> hypot(horizDist, abs(ManorMap.groundElevationAt(player.floor, player.x, player.z) - ManorMap.groundElevationAt(e.floor, e.x, e.z)))
+                else -> horizDist + abs(e.floor - player.floor) * 10f
+            }
 
             if (effectiveDist < nearestDist && !(e.requiresProvocation && !e.isProvoked)) {
                 nearestDist = effectiveDist
@@ -358,6 +370,7 @@ object EnemyAiEngine {
             var workActivityTimer = (e.workActivityTimer - dt).coerceAtLeast(0f)
             var witnessedHidingSpotId = if (player.isHiding) e.witnessedHidingSpotId else null
             var checkWardrobeTimer = (e.checkWardrobeTimer - dt).coerceAtLeast(0f)
+            var hasSpottedScreamPlayed = e.hasSpottedScreamPlayed
             val graceActive = player.spawnGraceTimer > 0f
 
             // --- SPECIAL RULE: OLD MAD SCIENTIST (Passive conducting chemical reactions until provoked!) ---
@@ -381,14 +394,18 @@ object EnemyAiEngine {
                     alertLevel = 1f
                     pathTimer = 0f
                     workActivityTimer = 0f
-                    alertSfx += EnemyType.MAD_SCIENTIST
+                    if (!hasSpottedScreamPlayed) {
+                        spotSfx += EnemyType.MAD_SCIENTIST
+                        hasSpottedScreamPlayed = true
+                    }
+                    spottedBy = EnemyType.MAD_SCIENTIST
                     alertCooldown = 4.5f
                 }
             }
 
-            // --- RELIABLE VISION CHECK (Guaranteed close-range detection; never fails when standing right next to enemy!) ---
+            // --- RELIABLE VISION CHECK (Includes Same-Floor & Shared Staircase A/B/C Sightlines!) ---
             var canSeePlayer = false
-            if (!graceActive && !e.isBlind && (!e.requiresProvocation || isProvoked) && sameFloor && !player.isHiding) {
+            if (!graceActive && !e.isBlind && (!e.requiresProvocation || isProvoked) && (sameFloor || onSharedStair) && !player.isHiding) {
                 val playerAllowedForCook = !isCook || run {
                     val (ptx, ptz) = ManorMap.worldToTile(player.x, player.z)
                     ManorMap.isInCookZone(player.floor, ptx, ptz)
@@ -403,9 +420,14 @@ object EnemyAiEngine {
                         val angleDiffBody = abs(normalizeAngle(angleToPlayer - e.yaw))
                         val angleDiffHead = abs(normalizeAngle(angleToPlayer - lookYaw))
                         val bestAngleDiff = minOf(angleDiffBody, angleDiffHead)
-                        // Within 3.85m, enemy has 360-degree close-proximity awareness so standing near them is ALWAYS spotted!
-                        val fovLimit = if (horizDist <= 3.85f) PI.toFloat() else 1.24f
-                        if (bestAngleDiff <= fovLimit && hasReliableLineOfSight(e.floor, e.x, e.z, player.x, player.z, horizDist, doors, puzzle)) {
+                        // Within 3.85m (or on shared stairwell), enemy has full awareness so stair encounters never feel blind!
+                        val fovLimit = if (horizDist <= 3.85f || onSharedStair) PI.toFloat() else 1.24f
+                        val clearSight = if (sameFloor) {
+                            hasReliableLineOfSight(e.floor, e.x, e.z, player.x, player.z, horizDist, doors, puzzle)
+                        } else {
+                            hasStairLineOfSight(e.floor, e.x, e.z, player.floor, player.x, player.z, doors, puzzle)
+                        }
+                        if (bestAngleDiff <= fovLimit && clearSight) {
                             canSeePlayer = true
                         }
                     }
@@ -482,8 +504,9 @@ object EnemyAiEngine {
 
                 if (reactionTimer >= difficulty.reactionDelaySec) {
                     if (aiState != EnemyAiState.CHASE) {
-                        if (alertCooldown <= 0f) {
-                            alertSfx += e.type
+                        if (!hasSpottedScreamPlayed) {
+                            spotSfx += e.type
+                            hasSpottedScreamPlayed = true
                             alertCooldown = 4.0f
                         }
                         spottedBy = e.type
@@ -532,8 +555,9 @@ object EnemyAiEngine {
                         targetZ = heardNoise.z
                         memoryTimer = 9.0f
                         pathTimer = 0f
-                        if (wasPassive && alertCooldown <= 0f) {
-                            alertSfx += e.type
+                        if (wasPassive && !hasSpottedScreamPlayed) {
+                            spotSfx += e.type
+                            hasSpottedScreamPlayed = true
                             alertCooldown = 3.5f
                         }
                     } else if (aiState != EnemyAiState.CHASE) {
@@ -558,6 +582,7 @@ object EnemyAiEngine {
                     }
                     if (cookTargetOutside || memoryTimer <= 0f || (e.floor == lastSeenFloor && hypot(lastSeenX - e.x, lastSeenZ - e.z) < 0.90f)) {
                         aiState = EnemyAiState.INSPECTING
+                        hasSpottedScreamPlayed = false
                         inspectionVariant = (inspectionVariant + 1) % 4
                         inspectionTimer = if (e.type == EnemyType.NOSFERATU) 4.0f else 3.6f
                         searchSweep = 0f
@@ -565,6 +590,7 @@ object EnemyAiEngine {
                 } else if (aiState == EnemyAiState.SUSPICIOUS) {
                     if (memoryTimer <= 0f || (e.floor == targetFloor && hypot(targetX - e.x, targetZ - e.z) < 1.0f)) {
                         aiState = EnemyAiState.INSPECTING
+                        hasSpottedScreamPlayed = false
                         inspectionVariant = (inspectionVariant + 1) % 4
                         inspectionTimer = 3.0f
                         searchSweep = 0f
@@ -573,12 +599,14 @@ object EnemyAiEngine {
                     if (memoryTimer <= 0f || (e.floor == targetFloor && hypot(targetX - e.x, targetZ - e.z) < 0.95f)) {
                         // Reached the heard sound -> stop & inspect right, left, and behind!
                         aiState = EnemyAiState.INSPECTING
+                        hasSpottedScreamPlayed = false
                         inspectionVariant = (inspectionVariant + 1) % 4
                         inspectionTimer = if (e.type == EnemyType.NOSFERATU) 4.0f else 3.4f
                         searchSweep = 0f
                     }
                 } else if (aiState == EnemyAiState.INSPECTING || aiState == EnemyAiState.SEARCH) {
                     if (inspectionTimer <= 0f && memoryTimer <= 0f) {
+                        hasSpottedScreamPlayed = false
                         if (e.requiresProvocation) {
                             isProvoked = false
                             aiState = EnemyAiState.PASSIVE_WORK
@@ -587,6 +615,8 @@ object EnemyAiEngine {
                         }
                         pathTimer = 0f
                     }
+                } else {
+                    hasSpottedScreamPlayed = false
                 }
             }
 
@@ -767,20 +797,29 @@ object EnemyAiEngine {
                 val steerX: Float
                 val steerZ: Float
                 if (nextNode != null) {
+                    val (nx, nz) = ManorMap.subCellCenter(nextNode.tx, nextNode.tz)
                     if (nextNode.floor != newFloor) {
-                        val (nx, nz) = ManorMap.subCellCenter(nextNode.tx, nextNode.tz)
-                        newFloor = nextNode.floor
-                        newX = nx
-                        newZ = nz
-                        path = path.drop(1)
-                        steerX = nx
-                        steerZ = nz
+                        val dPortal = hypot(nx - newX, nz - newZ)
+                        if (dPortal <= 1.25f) {
+                            // Cross cleanly once physically at the staircase portal landing (no jarring teleports!)
+                            newFloor = nextNode.floor
+                            path = path.drop(1)
+                            val follow = path.firstOrNull()
+                            if (follow != null && follow.floor == newFloor) {
+                                val (fx2, fz2) = ManorMap.subCellCenter(follow.tx, follow.tz)
+                                steerX = fx2; steerZ = fz2
+                            } else {
+                                steerX = nx; steerZ = nz
+                            }
+                        } else {
+                            steerX = nx
+                            steerZ = nz
+                        }
                     } else {
-                        val (nx, nz) = ManorMap.subCellCenter(nextNode.tx, nextNode.tz)
                         steerX = nx
                         steerZ = nz
                     }
-                } else if (e.floor == targetFloor) {
+                } else if (e.floor == targetFloor || onSharedStair) {
                     steerX = targetX
                     steerZ = targetZ
                 } else {
@@ -815,6 +854,7 @@ object EnemyAiEngine {
                     val candX = newX + (dx / dirMag) * stepDist
                     val candZ = newZ + (dz / dirMag) * stepDist
                     val radius = if (mineOnly) 0.44f else 0.36f
+                    val ignoreUnlocked = !mineOnly && e.type != EnemyType.MAZE_SPIDER
 
                     // Auto-open unlocked closed doors along enemy's path
                     if (!mineOnly && e.type != EnemyType.MAZE_SPIDER) {
@@ -848,21 +888,23 @@ object EnemyAiEngine {
                         }
                         return ManorMap.isWalkable(
                             newFloor, fx, fz, radius, doors, puzzle,
-                            ignoreUnlockedDoors = !mineOnly && e.type != EnemyType.MAZE_SPIDER,
+                            ignoreUnlockedDoors = ignoreUnlocked,
                             isCrouching = false,
                             isEnemy = true
                         )
                     }
 
+                    // Iterative Circle-vs-Tile+AABB collision sliding first, then angular fallback
+                    val (slidX, slidZ) = ManorMap.moveWithSlide(
+                        newFloor, newX, newZ, candX, candZ, radius, doors, puzzle,
+                        ignoreUnlockedDoors = ignoreUnlocked,
+                        isCrouching = false,
+                        isEnemy = true
+                    )
                     var moved = false
-                    if (isAllowedStep(candX, candZ)) {
-                        newX = candX; newZ = candZ; moved = true
-                    } else if (isAllowedStep(candX, newZ)) {
-                        newX = candX; moved = true
-                    } else if (isAllowedStep(newX, candZ)) {
-                        newZ = candZ; moved = true
+                    if (hypot(slidX - newX, slidZ - newZ) > 0.004f && isAllowedStep(slidX, slidZ)) {
+                        newX = slidX; newZ = slidZ; moved = true
                     } else {
-                        // Multi-angle corner sliding (±45° and ±75°) so enemies glide effortlessly around table corners!
                         val ux = dx / dirMag
                         val uz = dz / dirMag
                         val slideAngles = floatArrayOf(0.785f, -0.785f, 1.31f, -1.31f)
@@ -892,7 +934,7 @@ object EnemyAiEngine {
                         val prevHalf = (walkPhase / PI.toFloat()).toInt()
                         walkPhase += stepDist * (if (mineOnly) 2.2f else 3.1f)
                         val curHalf = (walkPhase / PI.toFloat()).toInt()
-                        if (curHalf != prevHalf && sameFloor && horizDist < 18f) {
+                        if (curHalf != prevHalf && (sameFloor || onSharedStair) && horizDist < 18f) {
                             val vol = (1f - horizDist / 18f).coerceIn(0.08f, 0.85f)
                             stepSfx += e.type to vol
                         }
@@ -941,7 +983,7 @@ object EnemyAiEngine {
             }
 
             // --- AMBIENT CHARACTER VOICES & WORKSTATION SOUNDS (distance-attenuated) ---
-            if (sameFloor && horizDist < 17.5f) {
+            if ((sameFloor || onSharedStair) && horizDist < 17.5f) {
                 val voiceVol = (1f - horizDist / 17.5f).coerceIn(0.10f, 0.85f)
                 when {
                     shouldPauseAtWorkstation && e.type == EnemyType.FAT_COOK -> {
@@ -958,15 +1000,15 @@ object EnemyAiEngine {
                         // Emit eerie signature voice cue when stopping to inspect!
                         ambientVoiceSfx += e.type to (voiceVol * 0.92f)
                     }
-                    aiState == EnemyAiState.CHASE && ((walkPhase / (PI.toFloat() * 5.0f)).toInt() != (e.animPhase / (PI.toFloat() * 5.0f)).toInt()) -> {
-                        // Menacing periodic pursuit vocalization!
-                        ambientVoiceSfx += e.type to (voiceVol * 0.96f)
-                    }
                 }
             }
 
-            // --- CATCH / GRAB CHECK (including pulling player out of a WITNESSED wardrobe!) ---
-            val postDist = if (newFloor == player.floor) hypot(player.x - newX, player.z - newZ) else 99f
+            // --- CATCH / GRAB CHECK (including shared staircases & pulling player out of a WITNESSED wardrobe!) ---
+            val sameOrStairCatchFloor = newFloor == player.floor ||
+                (abs(newFloor - player.floor) == 1 &&
+                    ManorMap.isInSharedStairZone(newFloor, newX, newZ, player.floor, player.x, player.z) &&
+                    abs(ManorMap.groundElevationAt(newFloor, newX, newZ) - ManorMap.groundElevationAt(player.floor, player.x, player.z)) < 1.35f)
+            val postDist = if (sameOrStairCatchFloor) hypot(player.x - newX, player.z - newZ) else 99f
             val wardrobePullOut = player.isHiding && witnessedHidingSpotId != null &&
                 witnessedHidingSpotId == player.hidingSpotId && postDist < 1.70f
             val canCatch = !graceActive && (!e.requiresProvocation || isProvoked) &&
@@ -1004,7 +1046,8 @@ object EnemyAiEngine {
                 inspectionTimer = inspectionTimer,
                 workActivityTimer = workActivityTimer,
                 witnessedHidingSpotId = witnessedHidingSpotId,
-                checkWardrobeTimer = checkWardrobeTimer
+                checkWardrobeTimer = checkWardrobeTimer,
+                hasSpottedScreamPlayed = hasSpottedScreamPlayed
             )
         }
 
@@ -1023,7 +1066,8 @@ object EnemyAiEngine {
             ambientVoiceSfxEnemies = ambientVoiceSfx,
             batAmbushTriggered = batAmbushTriggered,
             emittedBatNoises = emittedBatNoises,
-            ghostDamageHit = ghostDamageHit
+            ghostDamageHit = ghostDamageHit,
+            spotSfxEnemies = spotSfx
         )
     }
 
@@ -1048,6 +1092,49 @@ object EnemyAiEngine {
         val perpZ = (px - ex) / dist.coerceAtLeast(0.01f) * 0.24f
         return ManorMap.hasLineOfSight(floor, ex + perpX, ez + perpZ, px, pz, doors, puzzle) ||
             ManorMap.hasLineOfSight(floor, ex - perpX, ez - perpZ, px, pz, doors, puzzle)
+    }
+
+    /**
+     * Cross-floor stairwell sightline check: succeeds when the vertical elevation difference between the
+     * enemy and player lies within open stairwell headroom (<= 3.65m) and every segment sample is open
+     * (walkable or stairwell tile, not solid masonry on both floors or a closed opaque door).
+     */
+    private fun hasStairLineOfSight(
+        eFloor: Int,
+        ex: Float,
+        ez: Float,
+        pFloor: Int,
+        px: Float,
+        pz: Float,
+        doors: List<DoorState>,
+        puzzle: PuzzleProgress
+    ): Boolean {
+        val eY = ManorMap.groundElevationAt(eFloor, ex, ez)
+        val pY = ManorMap.groundElevationAt(pFloor, px, pz)
+        if (abs(pY - eY) > 3.65f) return false
+        val dist = hypot(px - ex, pz - ez)
+        if (dist < 0.25f) return true
+        val steps = (dist / 0.40f).toInt().coerceIn(2, 32)
+
+        fun isFloorTransparent(f: Int, tx: Int, tz: Int): Boolean {
+            val ch = ManorMap.tileAt(f, tx, tz)
+            if (ManorMap.isSolidStaticTile(ch)) return false
+            if (ch == 'W' && !puzzle.mineWallBreached) return false
+            if (ch == 'D') {
+                val door = doors.firstOrNull { it.floor == f && it.gridX == tx && it.gridZ == tz }
+                if (door != null && !door.isIronBars && door.openProgress < 0.45f) return false
+            }
+            return true
+        }
+
+        for (i in 1 until steps) {
+            val t = i.toFloat() / steps
+            val (tx, tz) = ManorMap.worldToTile(ex + (px - ex) * t, ez + (pz - ez) * t)
+            if (!isFloorTransparent(eFloor, tx, tz) && !isFloorTransparent(pFloor, tx, tz)) {
+                return false
+            }
+        }
+        return true
     }
 
     private fun normalizeAngle(a: Float): Float {

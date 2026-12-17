@@ -198,7 +198,7 @@ object GameWorldLocalization {
         FloorLevel.BASEMENT -> pick(lang, "الطابق السفلي", "Basement", "Sous-sol", "Bodrum Kat", "زیرزمین", "Sótano", "地下室", "Подвал", "지하실", "地下室", "Seminterrato", "तहखाना", "تہہ خانہ", "Keller", "Porão", "Ruang Bawah Tanah")
         FloorLevel.MAIN_FLOOR -> pick(lang, "الطابق الرئيسي", "Main Floor", "Rez-de-chaussée", "Ana Kat", "طبقه اصلی", "Planta Principal", "一楼大厅", "Главный этаж", "1층 메인홀", "1階メインフロア", "Piano Principale", "मुख्य मंजिल", "مرکزی منزل", "Erdgeschoss", "Andar Principal", "Lantai Utama")
         FloorLevel.KINGS_FLOOR -> pick(lang, "طابق الملوك", "Kings' Floor", "Étage des Rois", "Krallar Katı", "طبقه شاهان", "Piso de Reyes", "王者之层", "Этаж Королей", "왕의 층", "王の階", "Piano dei Re", "राजाओं की मंजिल", "شاہی منزل", "Königsetage", "Andar dos Reis", "Lantai Raja")
-        FloorLevel.THIRD_FLOOR -> pick(lang, "الطابق الثالث — صالة الأسطوانات", "Third Floor — Music Hall", "3e Étage — Salle Musique", "3. Kat — Müzik Salonu", "طبقه سوم — تالار موسیقی", "Tercer Piso — Sala Música", "三楼 — 唱片大厅", "3-й этаж — Зал пластинок", "3층 — 음반 홀", "3階 — レコード広間", "Terzo Piano — Sala Musica", "तीसरी मंजिल — संगीत कक्ष", "تیسری منزل — موسیقی ہال", "3. Stock — Musiksaal", "3º Andar — Salão Musical", "Lantai 3 — Aula Musik")
+        FloorLevel.THIRD_FLOOR -> pick(lang, "الطابق الثالث — صالة الأسطوانات", "Third Floor — Disc Hall", "3e Étage — Salle des Disques", "3. Kat — Plak Salonu", "طبقه سوم — تالار صفحه‌ها", "Tercer Piso — Sala de Discos", "三楼 — 唱片大厅", "3-й этаж — Зал пластинок", "3층 — 음반 홀", "3階 — レコード広間", "Terzo Piano — Sala Dischi", "तीसरी मंजिल — डिस्क कक्ष", "تیسری منزل — ریکارڈ ہال", "3. Stock — Plattensaal", "3º Andar — Salão de Discos", "Lantai 3 — Aula Piringan")
         FloorLevel.YELLOW_MAZE -> pick(lang, "متاهة المصابيح الصفراء", "Yellow Lamp Maze", "Labyrinthe Jaune", "Sarı Lamba Labirenti", "هزارتوی زرد چراغ‌ها", "Laberinto Amarillo", "黄色明灯迷宫", "Жёлтый лабиринт", "노란 램프 미로", "黄色いランプ迷路", "Labirinto Giallo", "पीली लैम्प भूलभुलैया", "پیلی لیمپ بھول بھلیاں", "Gelbes Lampenlabyrinth", "Labirinto Amarelo", "Labirin Lampu Kuning")
         FloorLevel.DARK_FOREST -> pick(lang, "الجزء الثاني — الغابة المظلمة", "Part 2 — The Dark Forest", "Partie 2 — La Forêt Sombre", "Bölüm 2 — Karanlık Orman", "بخش ۲ — جنگل تاریک", "Parte 2 — El Bosque Oscuro", "第二部 — 黑暗森林", "Часть 2 — Тёмный лес", "파트 2 — 어두운 숲", "パート2 — 暗黒の森", "Parte 2 — La Foresta Oscura", "भाग 2 — अंधेरा जंगल", "حصہ 2 — تاریک جنگل", "Teil 2 — Der Dunkle Wald", "Parte 2 — A Floresta Sombria", "Bagian 2 — Hutan Gelap")
     }
@@ -241,13 +241,13 @@ object GameWorldLocalization {
         ItemId.DEFENSE_KEY -> pick(lang, "مفتاح الدفاع", "Defense Key", "Clé de Défense", "Savunma Anahtarı", "کلید دفاع", "Llave de Defensa", "防御钥匙", "Ключ защиты", "방어실 열쇠", "防衛室の鍵", "Chiave Difesa", "रक्षा चाबी", "دفاعی چابی", "Verteidigungsschlüssel", "Chave de Defesa", "Kunci Pertahanan")
         ItemId.WOODEN_TRANQ_GUN -> pick(lang, "مسدس التخدير الخشبي", "Wooden Tranq Gun", "Pistolet Tranquillisant", "Ahşap Bayıltıcı Silah", "تفنگ بیهوشی چوبی", "Pistola Sedante", "木刺麻醉枪", "Транквилизатор", "나무 마취총", "木製麻酔銃", "Pistola Sedativa", "लकड़ी की बेहोशी गन", "لکڑی کی بے ہوشی گن", "Betäubungspistole", "Pistola Tranquilizante", "Pistol Bius Kayu")
         ItemId.WOODEN_DART -> pick(lang, "إبرة تخدير خشبية", "Wooden Dart", "Fléchette en Bois", "Ahşap İğne", "سوزن چوبی", "Dardo de Madera", "木制麻醉针", "Деревянный дротик", "나무 마취침", "木製麻酔針", "Dardo di Legno", "लकड़ी की सुई", "لکڑی کی سوئی", "Holzpfeil", "Dardo de Madeira", "Jarum Kayu")
-        ItemId.MUSIC_DISC_1 -> pick(lang, "الأسطوانة الحمراء #1", "Red Music Disc #1", "Disque Rouge #1", "Kırmızı Plak #1", "صفحه قرمز #1", "Disco Rojo #1", "红色唱片 #1", "Красная пластинка #1", "빨간 음반 #1", "赤いレコード #1", "Disco Rosso #1", "लाल डिस्क #1", "سرخ ڈسک #1", "Rote Schallplatte #1", "Disco Vermelho #1", "Piringan Merah #1")
-        ItemId.MUSIC_DISC_2 -> pick(lang, "الأسطوانة الزرقاء #2", "Blue Music Disc #2", "Disque Bleu #2", "Mavi Plak #2", "صفحه آبی #2", "Disco Azul #2", "蓝色唱片 #2", "Синяя пластинка #2", "파란 음반 #2", "青いレコード #2", "Disco Blu #2", "नीली डिस्क #2", "نیلی ڈسک #2", "Blaue Schallplatte #2", "Disco Azul #2", "Piringan Biru #2")
-        ItemId.MUSIC_DISC_3 -> pick(lang, "الأسطوانة الخضراء #3", "Green Music Disc #3", "Disque Vert #3", "Yeşil Plak #3", "صفحه سبز #3", "Disco Verde #3", "绿色唱片 #3", "Зелёная пластинка #3", "초록 음반 #3", "緑のレコード #3", "Disco Verde #3", "हरी डिस्क #3", "سبز ڈسک #3", "Grüne Schallplatte #3", "Disco Verde #3", "Piringan Hijau #3")
-        ItemId.MUSIC_DISC_4 -> pick(lang, "الأسطوانة الذهبية #4", "Gold Music Disc #4", "Disque Or #4", "Altın Plak #4", "صفحه طلایی #4", "Disco Dorado #4", "金色唱片 #4", "Золотая пластинка #4", "황금 음반 #4", "金のレコード #4", "Disco Oro #4", "सुनहरी डिस्क #4", "سنہری ڈسک #4", "Goldene Schallplatte #4", "Disco Dourado #4", "Piringan Emas #4")
+        ItemId.MUSIC_DISC_1 -> pick(lang, "الأسطوانة الحمراء #1", "Red Gramophone Disc #1", "Disque Rouge #1", "Kırmızı Plak #1", "صفحه قرمز #1", "Disco Rojo #1", "红色唱片 #1", "Красная пластинка #1", "빨간 음반 #1", "赤いレコード #1", "Disco Rosso #1", "लाल डिस्क #1", "سرخ ڈسک #1", "Rote Schallplatte #1", "Disco Vermelho #1", "Piringan Merah #1")
+        ItemId.MUSIC_DISC_2 -> pick(lang, "الأسطوانة الزرقاء #2", "Blue Gramophone Disc #2", "Disque Bleu #2", "Mavi Plak #2", "صفحه آبی #2", "Disco Azul #2", "蓝色唱片 #2", "Синяя пластинка #2", "파란 음반 #2", "青いレコード #2", "Disco Blu #2", "नीली डिस्क #2", "نیلی ڈسک #2", "Blaue Schallplatte #2", "Disco Azul #2", "Piringan Biru #2")
+        ItemId.MUSIC_DISC_3 -> pick(lang, "الأسطوانة الخضراء #3", "Green Gramophone Disc #3", "Disque Vert #3", "Yeşil Plak #3", "صفحه سبز #3", "Disco Verde #3", "绿色唱片 #3", "Зелёная пластинка #3", "초록 음반 #3", "緑のレコード #3", "Disco Verde #3", "हरी डिस्क #3", "سبز ڈسک #3", "Grüne Schallplatte #3", "Disco Verde #3", "Piringan Hijau #3")
+        ItemId.MUSIC_DISC_4 -> pick(lang, "الأسطوانة الذهبية #4", "Gold Gramophone Disc #4", "Disque Or #4", "Altın Plak #4", "صفحه طلایی #4", "Disco Dorado #4", "金色唱片 #4", "Золотая пластинка #4", "황금 음반 #4", "金のレコード #4", "Disco Oro #4", "सुनहरी डिस्क #4", "سنہری ڈسک #4", "Goldene Schallplatte #4", "Disco Dourado #4", "Piringan Emas #4")
         ItemId.LAB_SAFE_KEY -> pick(lang, "مفتاح خزنة المعمل", "Lab Safe Key", "Clé Coffre Labo", "Lab Kasa Anahtarı", "کلید گاوصندوق آزمایشگاه", "Llave Caja Lab", "实验室保险箱钥匙", "Ключ от сейфа лаб.", "실험실 금고 열쇠", "実験室金庫の鍵", "Chiave Cassaforte Lab", "लैब तिजोरी चाबी", "لیب تجوری چابی", "Labortresor-Schlüssel", "Chave Cofre Lab", "Kunci Brankas Lab")
         ItemId.ANCIENT_LANTERN -> pick(lang, "الفانوس القديم", "Ancient Lantern", "Lanterne Ancienne", "Antik Fener", "فانوس کهن", "Linterna Antigua", "古老神灯", "Древний фонарь", "고대 랜턴", "古のランタン", "Lanterna Antica", "प्राचीन लालटेन", "قدیم فانوس", "Antike Laterne", "Lanterna Antiga", "Lentera Kuno")
-        ItemId.LOWER_CORRIDOR_KEY -> pick(lang, "مفتاح الممر السفلي", "Lower Corridor Key", "Clé Couloir Bas", "Alt Koridor Anahtarı", "کلید راهروی زیرین", "Llave Pasillo Bajo", "下层走廊钥匙", "Ключ нижнего коридора", "하층 복도 열쇠", "下層廊下の鍵", "Chiave Corridoio Basso", "निचले गलियारे की चाबी", "نچلی راہداری کی چابی", "Untergang-Schlüssel", "Chave Corredor Baixo", "Kunci Lorong Bawah")
+        ItemId.LOWER_CORRIDOR_KEY -> pick(lang, "مفتاح الممر السفلي", "Lower Corridor Key", "Clé Couloir Bas", "Alt Koridor Anahtarı", "کلید راهروی زیرین", "Llave Pasillo Bajo", "下层走廊钥匙", "Ключ нижнего коридора", "하층 복도 열쇠", "下層廊下の鍵", "Chiave Corridoio Basso", "निचले गलियारे की चाबी", "نچلی راہداری کی چابی", "Unterer-Gang-Schlüssel", "Chave Corredor Baixo", "Kunci Lorong Bawah")
         ItemId.SMALL_LAMP -> pick(lang, "مصباح صغير", "Small Lamp", "Petite Lampe", "Küçük Lamba", "چراغ کوچک", "Lámpara Pequeña", "小灯", "Маленькая лампа", "작은 램프", "小さなランプ", "Piccola Lampada", "छोटा लैम्प", "چھوٹا لیمپ", "Kleine Lampe", "Pequena Lâmpada", "Lampu Kecil")
         ItemId.GENIE_ESCAPE_KEY -> pick(lang, "مفتاح هروب المارد", "Genie Escape Key", "Clé d'Évasion du Génie", "Cin Kaçış Anahtarı", "کلید فرار غول", "Llave Escape Genio", "灯神逃生钥匙", "Ключ побега Джинна", "지니 탈출 열쇠", "魔人の脱出鍵", "Chiave Fuga Genio", "जिन्न निकास चाबी", "جن فرار چابی", "Flaschengeist-Schlüssel", "Chave Fuga do Gênio", "Kunci Kabur Jin")
         ItemId.FOREST_KNIFE -> pick(lang, "السكين", "Forest Knife", "Couteau", "Bıçak", "چاقو", "Cuchillo", "猎刀", "Нож", "나이프", "ナイフ", "Coltello", "चाकू", "چاقو", "Messer", "Faca", "Pisau")
@@ -313,7 +313,7 @@ object GameWorldLocalization {
         DoorId.NOSFERATU_CHAMBER_DOOR -> pick(lang, "باب غرفة نوسفراتو", "Nosferatu's Chamber", "Chambre Nosferatu", "Nosferatu Odası", "اتاق نوسفراتو", "Cámara Nosferatu", "诺斯费拉图寝室", "Покои Носферату", "노스페라투 침실", "ノスフェラトゥの部屋", "Camera Nosferatu", "नोस्फेरातु कक्ष", "نوسفراتو کا کمرہ", "Nosferatus Kammer", "Quarto Nosferatu", "Kamar Nosferatu")
         DoorId.ASSISTANT_CHAMBER_DOOR -> pick(lang, "باب غرفة مساعد نوسفراتو", "Assistant's Chamber", "Chambre Assistant", "Yardımcı Odası", "اتاق دستیار", "Cámara Asistente", "助手房间", "Комната помощника", "조수의 방", "助手の部屋", "Camera Assistente", "सहायक कक्ष", "معاون کا کمرہ", "Gehilfenkammer", "Quarto Assistente", "Kamar Asisten")
         DoorId.DEFENSE_ROOM_DOOR -> pick(lang, "باب غرفة الدفاع", "Defense Room Door", "Salle de Défense", "Savunma Odası", "اتاق دفاع", "Sala de Defensa", "防御室门", "Комната защиты", "방어실 문", "防衛室の扉", "Sala Difesa", "रक्षा कक्ष", "دفاعی کمرہ", "Verteidigungsraum", "Sala de Defesa", "Ruang Pertahanan")
-        DoorId.LOWER_CORRIDOR_DOOR -> pick(lang, "باب الممر السفلي السري", "Lower Corridor Door", "Porte Couloir Bas", "Alt Koridor Kapısı", "در راهروی زیرین", "Puerta Pasillo Bajo", "秘密下层走廊门", "Дверь нижнего коридора", "비밀 하층 복도 문", "秘密の下層扉", "Porta Corridoio Basso", "गुप्त निचला गलियारा", "خفیہ نچلی راہداری", "Geheimer Untergang", "Porta Corredor Baixo", "Pintu Lorong Bawah")
+        DoorId.LOWER_CORRIDOR_DOOR -> pick(lang, "باب الممر السفلي السري", "Lower Corridor Door", "Porte Couloir Bas", "Alt Koridor Kapısı", "در راهروی زیرین", "Puerta Pasillo Bajo", "秘密下层走廊门", "Дверь нижнего коридора", "비밀 하층 복도 문", "秘密の下層扉", "Porta Corridoio Basso", "गुप्त निचला गलियारा", "خفیہ نچلی راہداری", "Geheimer Unterer Gang", "Porta Corredor Baixo", "Pintu Lorong Bawah")
         DoorId.GENIE_MAZE_PORTAL_DOOR -> pick(lang, "بوابة المتاهة الصفراء", "Yellow Maze Portal", "Portail Labyrinthe Jaune", "Sarı Labirent Kapısı", "دروازه هزارتوی زرد", "Portal Laberinto Amarillo", "黄色迷宫传送门", "Портал Жёлтого лабиринта", "노란 미로 포털", "黄色い迷路の扉", "Portale Labirinto Giallo", "पीली भूलभुलैया द्वार", "پیلی بھول بھلیاں دروازہ", "Gelbes Labyrinth-Tor", "Portal Labirinto Amarelo", "Gerbang Labirin Kuning")
         DoorId.GENIE_ESCAPE_DOOR -> pick(lang, "باب الهروب الثالث (المارد)", "Third Escape Door (Genie)", "3e Porte d'Évasion", "3. Kaçış Kapısı (Cin)", "در فرار سوم (غول)", "3.ª Puerta de Escape", "第三逃生门（灯神）", "Третья дверь побега", "제3 탈출문 (지니)", "第3の脱出扉（魔人）", "Terza Porta di Fuga", "तीसरा निकास द्वार", "تیسرا فرار دروازہ", "Drittes Fluchttor", "3ª Porta de Fuga", "Pintu Kabur Ketiga")
         DoorId.BETA_DOOR_1 -> pick(lang, "بوابة الجناح العلوي الغربي", "West Beta Wing Door", "Porte Aile Bêta Ouest", "Batı Beta Kanadı", "در بخش بتای غربی", "Puerta Ala Beta Oeste", "西侧测试翼门", "Дверь Бета-крыла (Запад)", "서쪽 베타 구역 문", "西ベータ翼の扉", "Porta Ala Beta Ovest", "पश्चिमी बीटा द्वार", "مغربی بیٹا دروازہ", "West-Beta-Flügel", "Porta Ala Beta Oeste", "Pintu Sayap Beta Barat")
@@ -331,7 +331,7 @@ object GameWorldLocalization {
         FurnitureKind.LAB_APPARATUS -> pick(lang, "أجهزة المعمل", "Lab Apparatus", "Appareil Labo", "Lab Cihazları", "تجهیزات آزمایشگاه", "Aparatos de Lab", "实验装置", "Приборы лаб.", "실험 장치", "実験器具", "Strumenti Lab", "प्रयोगशाला उपकरण", "لیب کے آلات", "Laborgeräte", "Aparelhos Lab", "Alat Lab")
         FurnitureKind.NOTE_STAND -> pick(lang, "مخطوطة القصر", "Palace Note", "Manuscrit", "Not", "یادداشت قصر", "Nota", "宫殿笔记", "Записка", "저택 기록", "屋敷の手記", "Nota", "नोट", "تحریر", "Notiz", "Nota", "Catatan")
         FurnitureKind.ALPHA2_SIGN -> pick(lang, "لافتة الطابق الثالث", "Third Floor Plaque", "Plaque 3e Étage", "3. Kat Tabelası", "تابلوی طبقه سوم", "Placa 3er Piso", "三楼告示牌", "Табличка 3-го этажа", "3층 안내판", "3階プレート", "Targa 3° Piano", "तीसरी मंजिल पट्टिका", "تیسری منزل تختی", "3.-Stock-Schild", "Placa 3º Andar", "Papan Lantai 3")
-        FurnitureKind.RECORD_PLAYER -> pick(lang, "جهاز تشغيل الأغاني", "Record Player", "Tourne-disque", "Pikap / Müzik Çalar", "گرامافون پخش آهنگ", "Tocadiscos", "留声机唱片播放器", "Проигрыватель пластинок", "레코드 플레이어", "レコードプレーヤー", "Giradischi", "रिकॉर्ड प्लेयर", "ریکارڈ پلیئر", "Plattenspieler", "Toca-discos", "Pemutar Piringan")
+        FurnitureKind.RECORD_PLAYER -> pick(lang, "جهاز تشغيل الأسطوانات", "Gramophone Player", "Gramophone", "Gramofon", "گرامافون قدیمی", "Gramófono", "留声机装置", "Граммофон", "축음기 장치", "蓄音機プレーヤー", "Grammofono", "ग्रामोफोन प्लेयर", "گراموفون پلیئر", "Grammophon", "Gramofone", "Pemutar Piringan")
         FurnitureKind.CLUE_PAINTING -> pick(lang, "لوحة جدارية معلّقة", "Wall Painting", "Tableau Mural", "Duvar Tablosu", "تابلوی دیواری", "Cuadro de Pared", "壁画", "Картина на стене", "벽화 액자", "壁の絵画", "Dipinto Murale", "दीवार की पेंटिंग", "دیوار کی تصویر", "Wandgemälde", "Quadro na Parede", "Lukisan Dinding")
         FurnitureKind.LAB_SAFE -> pick(lang, "خزنة معمل العالم", "Lab Iron Safe", "Coffre du Labo", "Lab Kasası", "گاوصندوق آزمایشگاه", "Caja Fuerte Lab", "实验室铁保险箱", "Сейф лаборатории", "실험실 철제 금고", "実験室の金庫", "Cassaforte del Lab", "प्रयोगशाला तिजोरी", "لیب کی تجوری", "Labortresor", "Cofre do Laboratório", "Brankas Lab")
         FurnitureKind.LANTERN_TABLE -> pick(lang, "طاولة استدعاء الفانوس", "Lantern Altar Table", "Table de la Lanterne", "Fener Masası", "میز فانوس", "Mesa de la Linterna", "神灯召唤桌", "Стол фонаря", "랜턴 제단 테이블", "ランタンの台座", "Tavolo della Lanterna", "लालटेन मेज़", "فانوس کی میز", "Laternentisch", "Mesa da Lanterna", "Meja Lentera")
@@ -374,8 +374,8 @@ object GameWorldLocalization {
         "defense_room" -> pick(lang, "غرفة الدفاع (الخزنة الحمراء)", "Defense Room (Red Safe)", "Salle Défense (Coffre Rouge)", "Savunma Odası (Kırmızı Kasa)", "اتاق دفاع (گاوصندوق قرمز)", "Sala Defensa (Caja Roja)", "防御室（红保险箱）", "Комната защиты (Сейф)", "방어실 (붉은 금고)", "防衛室（赤い金庫）", "Sala Difesa (Rossa)", "रक्षा कक्ष (लाल तिजोरी)", "دفاعی کمرہ (سرخ تجوری)", "Verteidigungsraum (Roter Tresor)", "Sala Defesa (Cofre)", "Ruang Pertahanan")
         "kings_gallery" -> pick(lang, "رواق الملوك الجنوبي", "South Royal Gallery", "Galerie Royale Sud", "Güney Kraliyet Galerisi", "رواق جنوبی شاهان", "Galería Real Sur", "南王者画廊", "Южная галерея", "남쪽 왕실 갤러리", "南王室ギャラリー", "Galleria Reale Sud", "दक्षिणी शाही गैलरी", "جنوبی شاہی گیلری", "Südliche Königsgalerie", "Galeria Real Sul", "Galeri Raja Selatan")
         "alpha2_stairs" -> pick(lang, "درج الطابق الثالث", "Third Floor Stairs", "Escalier 3e Étage", "3. Kat Merdiveni", "پله طبقه سوم", "Escaleras 3er Piso", "三楼楼梯", "Лестница на 3 этаж", "3층 계단", "3階への階段", "Scale 3° Piano", "तीसरी मंजिल सीढ़ियाँ", "تیسری منزل سیڑھیاں", "Treppe 3. Stock", "Escada 3º Andar", "Tangga Lantai 3")
-        "third_floor_hall" -> pick(lang, "قاعة الأسطوانات (الطابق الثالث)", "Third Floor Music Hall", "Salle Musique (3e)", "Müzik Salonu (3. Kat)", "تالار موسیقی (طبقه ۳)", "Sala Música (3er Piso)", "三楼音乐厅", "Музыкальный зал (3 эт.)", "3층 음악 홀", "3階レコード広間", "Sala Musica (3°)", "संगीत हॉल (3 मंजिल)", "موسیقی ہال (تیسری منزل)", "Musiksaal (3. Stock)", "Salão Musical (3º)", "Aula Musik (Lantai 3)")
-        "lower_genie_corridor" -> pick(lang, "الممر السفلي — قاعة المارد", "Lower Corridor — Genie Chamber", "Couloir Bas — Salle du Génie", "Alt Koridor — Cin Odası", "راهروی زیرین — تالار غول", "Pasillo Bajo — Cámara Genio", "下层密道 — 神灯殿", "Нижний коридор — Зал Джинна", "하층 복도 — 지니의 방", "下層廊下 — 魔人の間", "Corridoio Basso — Genio", "निचला गलियारा — जिन्न कक्ष", "نچلی راہداری — جن کا کمرہ", "Untergang — Geistkammer", "Corredor Baixo — Gênio", "Lorong Bawah — Ruang Jin")
+        "third_floor_hall" -> pick(lang, "قاعة الأسطوانات (الطابق الثالث)", "Third Floor Disc Hall", "Salle des Disques (3e)", "Plak Salonu (3. Kat)", "تالار صفحه‌ها (طبقه ۳)", "Sala de Discos (3er Piso)", "三楼唱片厅", "Зал пластинок (3 эт.)", "3층 음반 홀", "3階レコード広間", "Sala Dischi (3°)", "डिस्क कक्ष (3 मंजिल)", "ریکارڈ ہال (تیسری منزل)", "Plattensaal (3. Stock)", "Salão de Discos (3º)", "Aula Piringan (Lantai 3)")
+        "lower_genie_corridor" -> pick(lang, "الممر السفلي — قاعة المارد", "Lower Corridor — Genie Chamber", "Couloir Bas — Salle du Génie", "Alt Koridor — Cin Odası", "راهروی زیرین — تالار غول", "Pasillo Bajo — Cámara Genio", "下层密道 — 神灯殿", "Нижний коридор — Зал Джинна", "하층 복도 — 지니의 방", "下層廊下 — 魔人の間", "Corridoio Basso — Genio", "निचला गलियारा — जिन्न कक्ष", "نچلی راہداری — جن کا کمرہ", "Unterer Gang — Geistkammer", "Corredor Baixo — Gênio", "Lorong Bawah — Ruang Jin")
         "yellow_maze" -> pick(lang, "متاهة المصابيح الصفراء", "Yellow Lamp Maze", "Labyrinthe Jaune", "Sarı Lamba Labirenti", "هزارتوی زرد", "Laberinto Amarillo", "黄色明灯迷宫", "Жёлтый лабиринт", "노란 램프 미로", "黄色いランプ迷路", "Labirinto Giallo", "पीली भूलभुलैया", "پیلی بھول بھلیاں", "Gelbes Labyrinth", "Labirinto Amarelo", "Labirin Kuning")
         "dark_forest" -> pick(lang, "الغابة المظلمة (الجزء الثاني)", "The Dark Forest (Part 2)", "La Forêt Sombre (Partie 2)", "Karanlık Orman (Bölüm 2)", "جنگل تاریک (بخش ۲)", "El Bosque Oscuro (Parte 2)", "黑暗森林（第二部）", "Тёмный лес (Часть 2)", "어두운 숲 (파트 2)", "暗黒の森（パート2）", "Foresta Oscura (Parte 2)", "अंधेरा जंगल (भाग 2)", "تاریک جنگل (حصہ 2)", "Dunkler Wald (Teil 2)", "Floresta Sombria (Parte 2)", "Hutan Gelap (Bagian 2)")
         "garden_statues" -> pick(lang, "ساحة تماثيل نوسفراتو (الحديقة)", "Nosferatu Statue Courtyard", "Cour des Statues", "Nosferatu Heykel Bahçesi", "حیاط مجسمه‌های نوسفراتو", "Patio de Estatuas", "诺斯费拉图雕像花园", "Двор статуй Носферату", "노스페라투 석상 정원", "ノスフェラトゥ石像の庭", "Cortile delle Statue", "नोस्फेरातु प्रतिमा उद्यान", "نوسفراتو مجسمہ باغ", "Statuenhof", "Pátio das Estátuas", "Taman Patung Nosferatu")
@@ -643,7 +643,7 @@ object GameWorldLocalization {
         EscapeEndingKind.GENIE -> listOf(
             pick(lang, "تشغيل الأسطوانات الـ4 بالترتيب (الطابق الثالث)", "Play 4 Discs in order (3rd Floor)", "Jouer les 4 disques (3e étage)", "4 Plağı sırayla çal (3. Kat)", "پخش ۴ صفحه به ترتیب (طبقه ۳)", "Tocar 4 discos en orden", "按顺序播放4张唱片（三楼）", "Включить 4 пластинки по порядку", "4개 음반 순서대로 재생 (3층)", "4枚のレコードを順に再生 (3階)", "Suona i 4 dischi in ordine", "4 डिस्क क्रम से चलाएं", "4 ڈسک ترتیب سے چلائیں", "4 Platten der Reihe nach abspielen", "Tocar os 4 discos em ordem", "Putar 4 piringan berurutan") to p.recordPlayerSolved,
             pick(lang, "فتح خزنة المعمل وأخذ الفانوس القديم", "Open Lab Safe for Ancient Lantern", "Ouvrir coffre labo (Lanterne)", "Lab kasasından Feneri al", "گرفتن فانوس از گاوصندوق آزمایشگاه", "Abrir caja lab por la Linterna", "打开实验室保险箱获得神灯", "Открыть сейф лаб. ради фонаря", "실험실 금고에서 고대 랜턴 획득", "実験室金庫からランタン入手", "Apri cassaforte lab per Lanterna", "लैब तिजोरी से लालटेन लें", "لیب تجوری سے فانوس لیں", "Labortresor für Laterne öffnen", "Abrir cofre lab pela Lanterna", "Buka brankas lab untuk Lentera") to p.labSafeOpened,
-            pick(lang, "فتح الممر السفلي السري بالقبو", "Unlock Basement Lower Corridor", "Ouvrir le couloir bas du sous-sol", "Bodrum alt koridorunu aç", "باز کردن راهروی زیرین زیرزمین", "Abrir pasillo bajo del sótano", "打开地下室秘密下层走廊", "Открыть нижний коридор", "지하실 비밀 하층 복도 열기", "地下の秘密下層廊下を開錠", "Apri corridoio basso", "तहखाने का निचला गलियारा खोलें", "تہہ خانے کی نچلی راہداری کھولیں", "Keller-Untergang öffnen", "Abrir corredor baixo", "Buka lorong bawah") to p.lowerCorridorUnlocked,
+            pick(lang, "فتح الممر السفلي السري بالقبو", "Unlock Basement Lower Corridor", "Ouvrir le couloir bas du sous-sol", "Bodrum alt koridorunu aç", "باز کردن راهروی زیرین زیرزمین", "Abrir pasillo bajo del sótano", "打开地下室秘密下层走廊", "Открыть нижний коридор", "지하실 비밀 하층 복도 열기", "地下の秘密下層廊下を開錠", "Apri corridoio basso", "तहखाने का निचला गलियारा खोलें", "تہہ خانے کی نچلی راہداری کھولیں", "Unteren Kellergang öffnen", "Abrir corredor baixo", "Buka lorong bawah") to p.lowerCorridorUnlocked,
             pick(lang, "وضع الفانوس على الطاولة واستدعاء المارد", "Place & rub Lantern to summon Genie", "Poser la lanterne et invoquer le Génie", "Feneri masaya koy ve Cini çağır", "قرار دادن فانوس و احضار غول", "Invocar al Genio de la Linterna", "放置并擦拭神灯召唤灯神", "Поставить фонарь и призвать Джинна", "랜턴을 올려 지니 소환", "ランタンを置いて魔人を召喚", "Evoca il Genio della Lanterna", "लालटेन रखकर जिन्न बुलाएं", "فانوس رکھ کر جن کو بلائیں", "Laterne reiben & Geist rufen", "Invocar o Gênio da Lanterna", "Panggil Jin Lentera") to p.genieSummoned,
             pick(lang, "جمع 8 مصابيح في المتاهة الصفراء (${p.lampsCollected}/8)", "Collect 8 Lamps in Yellow Maze (${p.lampsCollected}/8)", "Collecter 8 lampes (${p.lampsCollected}/8)", "Sarı labirentte 8 lamba topla (${p.lampsCollected}/8)", "جمع‌آوری ۸ چراغ در هزارتوی زرد (${p.lampsCollected}/8)", "Reunir 8 lámparas (${p.lampsCollected}/8)", "在黄色迷宫收集8盏小灯 (${p.lampsCollected}/8)", "Собрать 8 ламп в лабиринте (${p.lampsCollected}/8)", "노란 미로에서 램프 8개 수집 (${p.lampsCollected}/8)", "黄色い迷路でランプ8個回収 (${p.lampsCollected}/8)", "Raccogli 8 lampade (${p.lampsCollected}/8)", "पीली भूलभुलैया में 8 लैम्प चुनें (${p.lampsCollected}/8)", "پیلی بھول بھلیاں میں 8 لیمپ جمع کریں (${p.lampsCollected}/8)", "8 Lampen im Labyrinth sammeln (${p.lampsCollected}/8)", "Coletar 8 lâmpadas (${p.lampsCollected}/8)", "Kumpulkan 8 lampu (${p.lampsCollected}/8)") to (p.lampsCollected >= 8),
             pick(lang, "فتح باب الهروب الثالث بمفتاح المارد", "Unlock Third Escape Door with Genie Key", "Ouvrir la 3e porte avec la clé", "Cin anahtarıyla 3. kapıyı aç", "باز کردن در فرار سوم با کلید غول", "Abrir 3.ª puerta con llave del Genio", "用灯神钥匙打开第三逃生门", "Открыть третью дверь ключом Джинна", "지니 열쇠로 제3 탈출문 열기", "魔人の鍵で第3の扉を開ける", "Apri la 3ª porta col Genio", "जिन्न चाबी से तीसरा द्वार खोलें", "جن چابی سے تیسرا دروازہ کھولیں", "Drittes Tor mit Geist-Schlüssel öffnen", "Abrir 3ª porta com chave do Gênio", "Buka pintu ketiga dengan Kunci Jin") to p.genieDoorUnlocked
@@ -746,7 +746,7 @@ object GameWorldLocalization {
         ToastKey.BAT_AMBUSH -> pick(lang, "سرب خفافيش! صراخها يجذب الأعداء!", "Bat swarm! Their screech alerts enemies!", "Nuée de chauves-souris !", "Yarasa sürüsü! Çığlıkları düşmanları çeker!", "دسته خفاش‌ها! صدایشان دشمنان را جذب می‌کند!", "¡Bandada de murciélagos!", "蝙蝠群！它们的尖叫会引来敌人！", "Стая летучих мышей! Их крик приманит врагов!", "박쥐 떼! 울음소리가 적을 부릅니다!", "コウモリの群れ！鳴き声が敵を呼ぶ！", "Sciame di pipistrelli!", "चमगादड़ों का झुंड! उनकी चीख दुश्मनों को बुलाती है!", "چمگادڑوں کا غول! ان کی چیخ دشمنوں کو بلاتی ہے!", "Fledermäuse! Ihr Kreischen lockt Gegner an!", "Enxame de morcegos!", "Kawanan kelelawar! Teriakan mereka memanggil musuh!")
         ToastKey.NOISE_TRAP_TRIGGERED -> pick(lang, "أصدرت صوتاً على الأرضية! انتبه ممن يسمع!", "Loud floor noise! Hearing enemies alerted!", "Bruit au sol ! Les ennemis à l'écoute arrivent !", "Yerden ses çıktı! Duyan düşmanlar geliyor!", "صدای بلند روی زمین! دشمنان شنیدند!", "¡Ruido en el suelo! ¡Te oyeron!", "踩到声响陷阱！附近敌人听见了！", "Шум на полу! Слышащие враги идут сюда!", "바닥 소음 발생! 소리를 들은 적이 옵니다!", "床から大きな音！敵が聞きつけた！", "Rumore sul pavimento! Ti hanno sentito!", "फर्श पर तेज आवाज! सुनने वाले दुश्मन आ रहे हैं!", "فرش پر تیز آواز! سننے والے دشمن آ رہے ہیں!", "Lauter Boden! Hörende Gegner kommen!", "Barulho no chão! Inimigos ouviram!", "Suara lantai keras! Musuh mendengarmu!")
         ToastKey.BETA_DOOR_SEALED -> betaComingMessage(lang)
-        ToastKey.DISC_PLACED -> pick(lang, "تم تشغيل الأسطوانة #$arg1 في الجهاز! ($arg2/4)", "Music Disc #$arg1 playing! ($arg2/4)", "Disque #$arg1 en lecture ! ($arg2/4)", "Plak #$arg1 çalıyor! ($arg2/4)", "صفحه #$arg1 در حال پخش است! ($arg2/4)", "¡Disco #$arg1 reproduciendo! ($arg2/4)", "正在播放第 #$arg1 张唱片！（$arg2/4）", "Пластинка #$arg1 играет! ($arg2/4)", "음반 #$arg1 재생 중! ($arg2/4)", "レコード #$arg1 再生中！($arg2/4)", "Disco #$arg1 in riproduzione! ($arg2/4)", "डिस्क #$arg1 चल रही है! ($arg2/4)", "ڈسک #$arg1 چل رہی ہے! ($arg2/4)", "Schallplatte #$arg1 läuft! ($arg2/4)", "Disco #$arg1 tocando! ($arg2/4)", "Piringan #$arg1 diputar! ($arg2/4)")
+        ToastKey.DISC_PLACED -> pick(lang, "تم تشغيل الأسطوانة #$arg1 في الجهاز! ($arg2/4)", "Disc #$arg1 activated! ($arg2/4)", "Disque #$arg1 activé ! ($arg2/4)", "Plak #$arg1 takıldı! ($arg2/4)", "صفحه #$arg1 فعال شد! ($arg2/4)", "¡Disco #$arg1 activado! ($arg2/4)", "正在运行第 #$arg1 张唱片！（$arg2/4）", "Пластинка #$arg1 запущена! ($arg2/4)", "음반 #$arg1 작동 중! ($arg2/4)", "レコード #$arg1 作動中！($arg2/4)", "Disco #$arg1 attivato! ($arg2/4)", "डिस्क #$arg1 सक्रिय! ($arg2/4)", "ڈسک #$arg1 فعال! ($arg2/4)", "Schallplatte #$arg1 läuft! ($arg2/4)", "Disco #$arg1 ativado! ($arg2/4)", "Piringan #$arg1 dipasang! ($arg2/4)")
         ToastKey.DISC_WRONG_ORDER -> pick(lang, "ترتيب خاطئ! تحتاج الأسطوانة #$arg1 أولاً (انظر لوحات الدليل)", "Wrong order! Insert Disc #$arg1 next (check clue signs)", "Mauvais ordre ! Insérez le disque #$arg1 d'abord", "Yanlış sıra! Önce #$arg1 numaralı plağı tak", "ترتیب اشتباه! ابتدا صفحه #$arg1 را بگذارید", "¡Orden incorrecto! Inserta el disco #$arg1 primero", "顺序错误！请先放入第 #$arg1 张唱片", "Неверный порядок! Сначала нужна пластинка #$arg1", "잘못된 순서! #${arg1}번 음반이 먼저입니다", "順番が違います！先に #$arg1 のレコードを入れて", "Ordine errato! Inserisci prima il disco #$arg1", "गलत क्रम! पहले डिस्क #$arg1 डालें", "غلط ترتیب! پہلے ڈسک #$arg1 ڈالیں", "Falsche Reihenfolge! Erst Platte #$arg1 einlegen", "Ordem errada! Insira o disco #$arg1 primeiro", "Urutan salah! Masukkan piringan #$arg1 dulu")
         ToastKey.RECORD_PLAYER_SOLVED -> pick(lang, "اكتملت الأسطوانات الأربع! حصلت على مفتاح خزنة المعمل!", "All 4 discs played in order! Lab Safe Key revealed!", "Les 4 disques sont complets ! Clé du coffre labo révélée !", "4 plak tamamlandı! Lab Kasa Anahtarı açığa çıktı!", "هر ۴ صفحه کامل شد! کلید گاوصندوق آزمایشگاه ظاهر شد!", "¡4 discos completos! ¡Llave de la caja del lab revelada!", "4张唱片顺序全部正确！实验室保险箱钥匙出现！", "Все 4 пластинки сыграны! Ключ от сейфа лаборатории появился!", "4개 음반 완료! 실험실 금고 열쇠가 나타났습니다!", "4枚すべて再生完了！実験室金庫の鍵が出現！", "Tutti e 4 i dischi suonati! Chiave del lab rivelata!", "सभी 4 डिस्क पूरी! लैब तिजोरी की चाबी मिल गई!", "تمام 4 ڈسک مکمل! لیب تجوری کی چابی مل گئی!", "Alle 4 Platten komplett! Labortresor-Schlüssel erschienen!", "Todos os 4 discos tocados! Chave do cofre lab revelada!", "Semua 4 piringan selesai! Kunci Brankas Lab muncul!")
         ToastKey.PAINTING_MOVED -> pick(lang, "أزحت اللوحة وكشفت: $arg1", "Moved painting and uncovered: $arg1", "Tableau déplacé : $arg1 trouvé !", "Tablo kaydırıldı: $arg1 bulundu!", "تابلو کنار رفت: $arg1 پیدا شد!", "¡Cuadro movido: encontraste $arg1!", "移开壁画，发现了：$arg1", "Картина сдвинута: найдено $arg1", "그림을 치워 $arg1 발견!", "絵画を動かして $arg1 を発見！", "Dipinto spostato: trovato $arg1!", "पेंटिंग हटाई और मिला: $arg1", "تصویر ہٹائی اور ملا: $arg1", "Gemälde bewegt: $arg1 entdeckt!", "Quadro movido: $arg1 encontrado!", "Lukisan digeser: menemukan $arg1!")
@@ -940,82 +940,82 @@ object GameWorldLocalization {
 
     fun initialSetupSubtitle(lang: GameLanguage): String = pick(
         lang,
-        "اختر لغة اللعبة وإعداد الموسيقى قبل البدء — تُحفظ اختياراتك تلقائياً.",
-        "Choose your language and music preference before entering — saved automatically.",
-        "Choisissez la langue et la musique avant de commencer — sauvegardé automatiquement.",
-        "Başlamadan önce dil ve müzik ayarını seç — otomatik kaydedilir.",
-        "پیش از شروع زبان و موسیقی را انتخاب کنید — به‌صورت خودکار ذخیره می‌شود.",
-        "Elige tu idioma y música antes de empezar — se guarda automáticamente.",
-        "开始前请选择语言和音乐设置——将自动保存。",
-        "Выберите язык и музыку перед началом — настройки сохранятся автоматически.",
-        "시작하기 전에 언어와 음악 설정을 선택하세요 — 자동 저장됩니다.",
-        "開始前に言語と音楽設定を選んでください — 自動保存されます。",
-        "Scegli lingua e musica prima di iniziare — salvato automaticamente.",
-        "शुरू करने से पहले भाषा और संगीत चुनें — अपने आप सहेजा जाएगा।",
-        "شروع کرنے سے پہلے زبان اور موسیقی منتخب کریں — خودکار محفوظ ہوگا۔",
-        "Wähle Sprache und Musik vor dem Start — wird automatisch gespeichert.",
-        "Escolha o idioma e a música antes de entrar — salvo automaticamente.",
-        "Pilih bahasa dan musik sebelum mulai — tersimpan otomatis."
+        "اختر لغة اللعبة والأجواء الصوتية (رياح وأصوات محيطية بدون معازف) قبل البدء — تُحفظ تلقائياً.",
+        "Choose your language and ambient horror audio (wind & atmosphere, zero musical instruments) — saved automatically.",
+        "Choisissez la langue et l'ambiance sonore (vent et atmosphère, sans instruments) — sauvegardé automatiquement.",
+        "Başlamadan önce dil ve ortam seslerini (rüzgar ve atmosfer, çalgısız) seç — otomatik kaydedilir.",
+        "پیش از شروع زبان و صدای محیطی (باد و فضای ترسناک بدون ساز موسیقی) را انتخاب کنید — خودکار ذخیره می‌شود.",
+        "Elige tu idioma y audio ambiental (viento y atmósfera, sin instrumentos) — se guarda automáticamente.",
+        "开始前请选择语言和环境氛围音效（风声与环境音，无乐器）——将自动保存。",
+        "Выберите язык и атмосферный звук (ветер и окружение, без музыки) — настройки сохранятся.",
+        "시작하기 전에 언어와 환경 음향(바람과 분위기, 악기 없음)을 선택하세요 — 자동 저장됩니다.",
+        "開始前に言語と環境サウンド（風と空気感、楽器なし）を選んでください — 自動保存されます。",
+        "Scegli lingua e audio ambientale (vento e atmosfera, senza strumenti) — salvato automaticamente.",
+        "शुरू करने से पहले भाषा और परिवेश ध्वनि (हवा और माहौल, बिना संगीत वाद्य) चुनें — अपने आप सहेजा जाएगा।",
+        "شروع کرنے سے پہلے زبان اور ماحولیاتی آواز (ہوا اور ماحول، بغیر ساز) منتخب کریں — خودکار محفوظ ہوگا۔",
+        "Wähle Sprache und Umgebungston (Wind & Atmosphäre, ohne Instrumente) — wird automatisch gespeichert.",
+        "Escolha o idioma e o áudio ambiente (vento e atmosfera, sem instrumentos) — salvo automaticamente.",
+        "Pilih bahasa dan suara suasana (angin & atmosfer, tanpa alat musik) — tersimpan otomatis."
     )
 
     fun musicSettingLabel(lang: GameLanguage): String = pick(
         lang,
-        "الموسيقى",
-        "Music",
-        "Musique",
-        "Müzik",
-        "موسیقی",
-        "Música",
-        "音乐",
-        "Музыка",
-        "음악",
-        "音楽",
-        "Musica",
-        "संगीत",
-        "موسیقی",
-        "Musik",
-        "Música",
-        "Musik"
+        "الأجواء الصوتية",
+        "Ambient Audio",
+        "Ambiance sonore",
+        "Ortam Sesi",
+        "صدای محیطی",
+        "Audio ambiental",
+        "环境氛围音",
+        "Атмосфера",
+        "배경 음향",
+        "環境サウンド",
+        "Audio ambientale",
+        "परिवेश ध्वनि",
+        "ماحول کی آواز",
+        "Umgebungston",
+        "Áudio ambiente",
+        "Suara Suasana"
     )
 
     fun musicOnLabel(lang: GameLanguage): String = pick(
         lang,
-        "تشغيل الموسيقى",
-        "Music On",
-        "Musique activée",
-        "Müzik Açık",
-        "موسیقی روشن",
-        "Música activada",
-        "开启音乐",
-        "Музыка вкл.",
-        "음악 켜기",
-        "音楽オン",
-        "Musica attiva",
-        "संगीत चालू",
-        "موسیقی آن",
-        "Musik an",
-        "Música ligada",
-        "Musik Aktif"
+        "تشغيل الأجواء",
+        "Ambience On",
+        "Ambiance activée",
+        "Ortam Açık",
+        "محیط روشن",
+        "Ambiente activado",
+        "开启氛围音",
+        "Атмосфера вкл.",
+        "음향 켜기",
+        "環境音オン",
+        "Ambiente attivo",
+        "परिवेश चालू",
+        "ماحول آن",
+        "Umgebung an",
+        "Ambiente ligado",
+        "Suasana Aktif"
     )
 
     fun musicOffLabel(lang: GameLanguage): String = pick(
         lang,
-        "إخفاء الموسيقى",
-        "Music Off",
-        "Musique désactivée",
-        "Müzik Kapalı",
-        "موسیقی خاموش",
-        "Música desactivada",
-        "关闭音乐",
-        "Музыка выкл.",
-        "음악 끄기",
-        "音楽オフ",
-        "Musica spenta",
-        "संगीत बंद",
-        "موسیقی بند",
-        "Musik aus",
-        "Música desligada",
-        "Musik Mati"
+        "إخفاء الأجواء",
+        "Ambience Off",
+        "Ambiance désactivée",
+        "Ortam Kapalı",
+        "محیط خاموش",
+        "Ambiente desactivado",
+        "关闭氛围音",
+        "Атмосфера выкл.",
+        "음향 끄기",
+        "環境音オフ",
+        "Ambiente spento",
+        "परिवेश बंद",
+        "ماحول بند",
+        "Umgebung aus",
+        "Ambiente desligado",
+        "Suasana Mati"
     )
 
     fun musicSfxPreservedHint(lang: GameLanguage): String = pick(
@@ -1208,10 +1208,10 @@ object GameWorldLocalization {
 
     fun musicVolumeLabel(lang: GameLanguage): String = pick(
         lang,
-        "صوت الموسيقى", "Music Volume", "Volume Musique", "Müzik Sesi",
-        "صدای موسیقی", "Volumen Música", "音乐音量", "Громкость музыки",
-        "음악 볼륨", "音楽音量", "Volume Musica", "संगीत वॉल्यूम",
-        "موسیقی کی آواز", "Musiklautstärke", "Volume da Música", "Volume Musik"
+        "صوت الأجواء", "Ambience Volume", "Volume Ambiance", "Ortam Sesi",
+        "صدای محیط", "Volumen Ambiente", "氛围音量", "Громкость фона",
+        "배경 음량", "環境音量", "Volume Ambiente", "परिवेश वॉल्यूम",
+        "ماحول کی آواز", "Umgebungslautstärke", "Volume Ambiente", "Volume Suasana"
     )
 
     fun sfxVolumeLabel(lang: GameLanguage): String = pick(
@@ -1409,7 +1409,7 @@ object GameWorldLocalization {
     fun genieEscapeDesc(lang: GameLanguage): String = pick(
         lang,
         "حرّرت مارد الفانوس وجمعت المصابيح الـ8 وفتحت باب الهروب الثالث!",
-        "You solved the musical discs, aided the Genie of the Lantern, and unlocked the Third Escape Door!",
+        "You solved the gramophone discs, aided the Genie of the Lantern, and unlocked the Third Escape Door!",
         "Vous avez aidé le Génie de la Lanterne et ouvert la troisième porte d'évasion !",
         "Fener Cinine yardım edip 3. kaçış kapısını açtın!",
         "به غول فانوس کمک کردی و در فرار سوم را گشودی!",
