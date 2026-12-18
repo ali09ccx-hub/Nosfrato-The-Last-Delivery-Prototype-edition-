@@ -251,6 +251,7 @@ final class GameEngine: ObservableObject {
             }
             return
         }
+        audio.inMenu = (screen == .title || screen == .lobby || screen == .openingCutscene || screen == .settings)
         guard screen == .playing else {
             audio.inChase = false
             return

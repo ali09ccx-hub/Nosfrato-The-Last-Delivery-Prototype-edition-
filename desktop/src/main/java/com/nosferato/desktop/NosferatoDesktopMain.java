@@ -20,6 +20,9 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -34,11 +37,26 @@ public final class NosferatoDesktopMain extends JPanel {
     private final Set<Integer> keys = new HashSet<>();
     private final List<ClickableRect> hitBoxes = new ArrayList<>();
     private Point lastDrag = null;
+    private Point lastMouseMove = null;
+    private Point pressOrigin = null;
+    private boolean freeMouseLook = true;
     private long lastNs = System.nanoTime();
+    private final BufferedImage titleArt;
+    private final BufferedImage logoArt;
 
     private record ClickableRect(Rectangle rect, Runnable action) {}
 
+    private static BufferedImage loadAsset(String path) {
+        try (InputStream in = NosferatoDesktopMain.class.getResourceAsStream(path)) {
+            return in != null ? ImageIO.read(in) : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     public NosferatoDesktopMain() {
+        titleArt = loadAsset("/assets/img_manor_title_1796981845055.jpg");
+        logoArt = loadAsset("/assets/ic_nosferato_logo_black_1797327927448.jpg");
         setBackground(new Color(0x09, 0x07, 0x0E));
         setPreferredSize(new Dimension(1280, 720));
         setFocusable(true);
@@ -61,6 +79,7 @@ public final class NosferatoDesktopMain extends JPanel {
             public void mousePressed(MouseEvent e) {
                 requestFocusInWindow();
                 lastDrag = e.getPoint();
+                pressOrigin = e.getPoint();
                 for (int i = hitBoxes.size() - 1; i >= 0; i--) {
                     ClickableRect cr = hitBoxes.get(i);
                     if (cr.rect.contains(e.getPoint())) {
@@ -68,11 +87,29 @@ public final class NosferatoDesktopMain extends JPanel {
                         return;
                     }
                 }
+                if (e.getButton() == MouseEvent.BUTTON2) {
+                    freeMouseLook = !freeMouseLook;
+                    lastMouseMove = e.getPoint();
+                    return;
+                }
                 if (engine.screen == DesktopGameEngine.Screen.OPENING_CUTSCENE) {
                     engine.skipIntro();
-                } else if (engine.screen == DesktopGameEngine.Screen.PLAYING && e.getButton() == MouseEvent.BUTTON3) {
-                    engine.interact();
+                } else if (engine.screen == DesktopGameEngine.Screen.PLAYING) {
+                    if (e.getButton() == MouseEvent.BUTTON3) {
+                        engine.fireTranquilizer();
+                    }
                 }
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (engine.screen == DesktopGameEngine.Screen.PLAYING && pressOrigin != null && e.getButton() == MouseEvent.BUTTON1) {
+                    double moved = pressOrigin.distance(e.getPoint());
+                    if (moved < 8.0) {
+                        engine.interact();
+                    }
+                }
+                pressOrigin = null;
             }
 
             @Override
@@ -81,6 +118,22 @@ public final class NosferatoDesktopMain extends JPanel {
                     int dx = e.getX() - lastDrag.x;
                     engine.playerYaw += dx * 0.0055f;
                     lastDrag = e.getPoint();
+                    lastMouseMove = e.getPoint();
+                }
+            }
+
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                if (freeMouseLook && engine.screen == DesktopGameEngine.Screen.PLAYING) {
+                    if (lastMouseMove != null) {
+                        int dx = e.getX() - lastMouseMove.x;
+                        if (Math.abs(dx) < 120) {
+                            engine.playerYaw += dx * 0.0045f;
+                        }
+                    }
+                    lastMouseMove = e.getPoint();
+                } else {
+                    lastMouseMove = e.getPoint();
                 }
             }
         };
@@ -126,14 +179,18 @@ public final class NosferatoDesktopMain extends JPanel {
             engine.skipIntro();
             return;
         }
+        if (code == KeyEvent.VK_M) {
+            freeMouseLook = !freeMouseLook;
+            return;
+        }
         if (engine.screen != DesktopGameEngine.Screen.PLAYING) return;
         switch (code) {
-            case KeyEvent.VK_C -> engine.crouching = !engine.crouching;
+            case KeyEvent.VK_C, KeyEvent.VK_CONTROL -> engine.crouching = !engine.crouching;
             case KeyEvent.VK_F -> {
                 engine.flashlightOn = !engine.flashlightOn;
                 engine.audio.play(DesktopAudio.Sfx.MENU_CLICK, 0.5f);
             }
-            case KeyEvent.VK_E, KeyEvent.VK_SPACE -> engine.interact();
+            case KeyEvent.VK_E, KeyEvent.VK_SPACE, KeyEvent.VK_ENTER -> engine.interact();
             case KeyEvent.VK_G -> engine.dropOrThrow();
             case KeyEvent.VK_R -> engine.fireTranquilizer();
             default -> {}
@@ -236,19 +293,27 @@ public final class NosferatoDesktopMain extends JPanel {
         g2.setColor(new Color(0x09, 0x07, 0x0E));
         g2.fillRect(0, 0, w, h);
 
-        // Gothic moon & manor silhouette
-        g2.setColor(new Color(0xAA, 0x18, 0x28, 70));
-        g2.fillOval(w / 2 - 140, 60, 280, 280);
-        g2.setColor(new Color(0x14, 0x0F, 0x1C));
-        g2.fillPolygon(new int[]{w / 2 - 220, w / 2, w / 2 + 220}, new int[]{400, 170, 400}, 3);
+        if (titleArt != null) {
+            g2.drawImage(titleArt, 0, 0, w, h, null);
+            g2.setColor(new Color(0x09, 0x06, 0x0E, 145));
+            g2.fillRect(0, 0, w, h);
+        } else {
+            g2.setColor(new Color(0xAA, 0x18, 0x28, 70));
+            g2.fillOval(w / 2 - 140, 60, 280, 280);
+            g2.setColor(new Color(0x14, 0x0F, 0x1C));
+            g2.fillPolygon(new int[]{w / 2 - 220, w / 2, w / 2 + 220}, new int[]{400, 170, 400}, 3);
+        }
+        if (logoArt != null) {
+            g2.drawImage(logoArt, w / 2 - 72, 46, 144, 144, null);
+        }
 
         g2.setColor(new Color(0xF0, 0x3B, 0x4C));
         g2.setFont(new Font(Font.SERIF, Font.BOLD, 44));
-        g2.drawString(b.gameTitle(), (w - g2.getFontMetrics().stringWidth(b.gameTitle())) / 2, 230);
+        g2.drawString(b.gameTitle(), (w - g2.getFontMetrics().stringWidth(b.gameTitle())) / 2, 236);
 
         g2.setColor(new Color(0xD5, 0xC8, 0xBE));
         g2.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 18));
-        g2.drawString(b.subtitle(), (w - g2.getFontMetrics().stringWidth(b.subtitle())) / 2, 272);
+        g2.drawString(b.subtitle(), (w - g2.getFontMetrics().stringWidth(b.subtitle())) / 2, 276);
 
         drawButton(g2, w / 2 - 130, 340, 260, 52, b.play(),
                 new Color(0x88, 0x19, 0x26), new Color(0xFF, 0x7A, 0x88),

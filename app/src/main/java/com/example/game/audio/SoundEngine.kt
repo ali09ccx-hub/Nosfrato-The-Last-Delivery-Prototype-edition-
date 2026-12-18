@@ -105,15 +105,15 @@ enum class SoundEffect {
  * Click-Free Unified Software-Mixed Procedural Gothic Horror Audio & Dynamic Music Engine.
  *
  * Architecture:
- * - ONE single persistent streaming AudioTrack (22050 Hz, MODE_STREAM, generous 4x DMA buffer)
- *   mixing both the multi-track dynamic gothic horror music AND up to 12 polyphonic SFX voices.
+ * - ONE single persistent streaming AudioTrack (44100 Hz, MODE_STREAM, generous 4x DMA buffer)
+ *   mixing both the multi-track dynamic gothic horror music (Menu, Exploration, Chase, Endings)
+ *   AND up to 12 polyphonic SFX voices.
  * - Eliminates Android AudioFlinger per-SFX AudioTrack creation/stop/release hardware clicks & pops!
  * - Uses continuous phase accumulators + linearly interpolated sine wavetable + smooth attack/release
- *   envelopes + DC blocker + unified soft-clip limiter so ZERO sudden crackling, zipper noise, or
- *   chord-boundary pops can ever occur.
+ *   envelopes + anti-chirp lowpass smoothing + DC blocker + unified soft-clip limiter.
  */
 class SoundEngine {
-    private val sampleRate = 22050
+    private val sampleRate = 44100
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clips = ConcurrentHashMap<SoundEffect, ShortArray>()
     private val lastPlayedMs = ConcurrentHashMap<SoundEffect, Long>()
@@ -228,17 +228,32 @@ class SoundEngine {
     }
 
     /**
-     * Triggers atmospheric antique record-player clockwork crackle & spectral wind on the Third Floor
-     * gramophone without entertainment/tarab musical instruments.
+     * Plays the vintage gramophone vinyl disc on the Third Floor using the bundled raw MP3 tracks
+     * cleanly via MediaPlayer (Disc 1/3 -> disc_track_1, Disc 2/4 -> disc_track_2).
      */
     fun playDiscTrack(context: Context, discNumber: Int) {
-        @Suppress("UNUSED_EXPRESSION")
-        context
-        @Suppress("UNUSED_EXPRESSION")
-        discNumber
         play(SoundEffect.DISC_INSERT, 0.88f, minIntervalMs = 0L)
         if (released || isMuted || masterVolume <= 0.01f) return
-        if (musicEnabled) {
+        val resId = when (discNumber) {
+            1, 3 -> R.raw.disc_track_1
+            else -> R.raw.disc_track_2
+        }
+        runCatching {
+            synchronized(discPlayerLock) {
+                discPlayer?.runCatching {
+                    if (isPlaying) stop()
+                    release()
+                }
+                discPlayer = null
+                val mp = MediaPlayer.create(context.applicationContext, resId) ?: return@synchronized
+                val vol = if (isMuted || masterVolume <= 0.01f) 0f
+                else (masterVolume * maxOf(musicVolume, 0.35f)).coerceIn(0f, 1f)
+                mp.isLooping = true
+                mp.setVolume(vol, vol)
+                mp.start()
+                discPlayer = mp
+            }
+        }.onFailure {
             play(SoundEffect.GRAMOPHONE_PLAY, 0.82f, minIntervalMs = 120L)
         }
     }
@@ -315,9 +330,8 @@ class SoundEngine {
     }
 
     // =========================================================================
-    // SINGLE UNIFIED STREAMING MIXER (HALAL ATMOSPHERIC HORROR SOUNDSCAPES + 12 SFX VOICES)
-    // Pure natural/cinematic horror ambiance: nocturnal wind, stone drafts, water drips,
-    // storm thunder & panic heartbeat — zero entertainment/tarab musical instruments!
+    // SINGLE UNIFIED STREAMING MIXER (GOTHIC MENU, EXPLORATION & CHASE MUSIC + 12 SFX VOICES)
+    // Continuous-phase 44.1 kHz synthesis with anti-chirp lowpass smoothing & DC blocker.
     // =========================================================================
     private fun startUnifiedAudioStream() {
         audioStreamJob = scope.launch(Dispatchers.IO) {
@@ -329,14 +343,14 @@ class SoundEngine {
                     AudioFormat.ENCODING_PCM_16BIT
                 )
                 if (minBuf <= 0) return@launch
-                val chunkSamples = 1024
+                val chunkSamples = 2048
                 val bufferBytes = maxOf(minBuf * 4, chunkSamples * 8)
 
                 track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build()
                     )
                     .setAudioFormat(
@@ -367,32 +381,65 @@ class SoundEngine {
 
                 var dcPrevIn = 0f
                 var dcPrevOut = 0f
+                var lpAntiChirp = 0f
 
-                // Filtered wind / draft / storm / water-drip state (zero musical oscillators!)
                 val windBpLow = BandpassFilter(sampleRate.toFloat())
-                val windBpMid = BandpassFilter(sampleRate.toFloat())
-                val draftBp = BandpassFilter(sampleRate.toFloat())
-                val dripBp = BandpassFilter(sampleRate.toFloat())
                 val chaseWindBp = BandpassFilter(sampleRate.toFloat())
                 var lpSubRumble = 0f
                 var lpPink = 0f
                 var heartPh = 0f
                 var lubOscPh = 0f
                 var dubOscPh = 0f
-                var dripOscPh = 0f
+
+                // Musical continuous-phase accumulators (Main Menu, Exploration & Chase themes)
+                var padRootPh = 0f
+                var padFifthPh = 0f
+                var padThirdPh = 0f
+                var bellPh = 0f
+                var bellH2Ph = 0f
+                var exploreBassPh = 0f
+                var exploreLeadPh = 0f
+                var chaseOstPh = 0f
+                var chaseStab1Ph = 0f
+                var chaseStab2Ph = 0f
+                var chasePadPh = 0f
 
                 val invSr = 1f / sampleRate
-                val blockSize = 32
+                val blockSize = 64
                 val blockDt = blockSize * invSr
                 val invBlock = 1f / blockSize
                 val invShortMax = 1f / Short.MAX_VALUE
 
-                var prevWindLowFreq = 180f
-                var prevWindMidFreq = 440f
+                var prevWindLowFreq = 150f
                 var prevSwell = 0.5f
                 var prevLubEnv = 0f
                 var prevDubEnv = 0f
                 var prevSmoothGain = 0f
+                var prevPadFreq = 73.42f
+                var prevThirdFreq = 174.61f
+                var prevBellFreq = 293.66f
+                var prevBellEnv = 0f
+                var prevChaseOstFreq = 73.42f
+                var prevChaseOstEnv = 0f
+                var prevChaseStabEnv = 0f
+
+                // D Harmonic Minor menu arpeggio & chord roots
+                val menuRoots = floatArrayOf(73.42f, 58.27f, 65.41f, 55.00f) // D2, Bb1, C2, A1
+                val menuThirds = floatArrayOf(174.61f, 146.83f, 155.56f, 138.59f) // F3, D3, Eb3, C#3
+                val menuBellSeq = floatArrayOf(
+                    293.66f, 349.23f, 440.00f, 466.16f,
+                    440.00f, 392.00f, 349.23f, 329.63f,
+                    293.66f, 349.23f, 440.00f, 554.37f,
+                    587.33f, 466.16f, 440.00f, 277.18f
+                )
+                val exploreLeadSeq = floatArrayOf(
+                    220.00f, 261.63f, 329.63f, 349.23f,
+                    329.63f, 261.63f, 246.94f, 207.65f
+                )
+                val chaseBassSeq = floatArrayOf(
+                    73.42f, 73.42f, 87.31f, 73.42f,
+                    58.27f, 73.42f, 69.30f, 82.41f
+                )
 
                 val activeVoices = arrayOfNulls<SfxVoice>(MAX_SFX_VOICES)
 
@@ -407,11 +454,11 @@ class SoundEngine {
                     val danger = if (mode == GameScreenMode.PLAYING) musicDanger else 0f
                     val baseVol = masterVolume * musicVolNow
                     val targetGain = if (!musicAllowed) 0f else when (mode) {
-                        GameScreenMode.PAUSED -> baseVol * 0.14f
-                        GameScreenMode.LOADING -> baseVol * 0.18f
-                        GameScreenMode.INTRO, GameScreenMode.PART2_INTRO -> baseVol * 0.28f
-                        GameScreenMode.DEATH_CUTSCENE -> baseVol * 0.34f
-                        else -> baseVol * 0.38f
+                        GameScreenMode.PAUSED -> baseVol * 0.18f
+                        GameScreenMode.LOADING -> baseVol * 0.20f
+                        GameScreenMode.INTRO, GameScreenMode.PART2_INTRO -> baseVol * 0.34f
+                        GameScreenMode.DEATH_CUTSCENE -> baseVol * 0.40f
+                        else -> baseVol * 0.44f
                     }
 
                     val wantTitle = if (musicAllowed && (mode == GameScreenMode.TITLE || mode == GameScreenMode.LOBBY || mode == GameScreenMode.INTRO)) 1f else 0f
@@ -447,25 +494,70 @@ class SoundEngine {
                         val tBlock = (sampleIndex + idx).toDouble() / sampleRate.toDouble()
                         val tfB = tBlock.toFloat()
 
-                        chaseMix += (wantChase - chaseMix) * (if (wantChase > chaseMix) 2.25f else 0.42f) * blockDt
-                        nosfMix += (wantNosf - nosfMix) * (if (wantNosf > nosfMix) 1.8f else 0.45f) * blockDt
-                        titleMix += (wantTitle - titleMix) * 1.4f * blockDt
-                        f0Mix += (wantF0 - f0Mix) * 1.1f * blockDt
-                        f1Mix += (wantF1 - f1Mix) * 1.1f * blockDt
-                        f2Mix += (wantF2 - f2Mix) * 1.1f * blockDt
-                        endMix += (wantEnd - endMix) * 1.2f * blockDt
-                        failMix += (wantFail - failMix) * 1.8f * blockDt
+                        chaseMix += (wantChase - chaseMix) * (if (wantChase > chaseMix) 3.4f else 0.70f) * blockDt
+                        nosfMix += (wantNosf - nosfMix) * (if (wantNosf > nosfMix) 2.6f else 0.65f) * blockDt
+                        titleMix += (wantTitle - titleMix) * 1.8f * blockDt
+                        f0Mix += (wantF0 - f0Mix) * 1.4f * blockDt
+                        f1Mix += (wantF1 - f1Mix) * 1.4f * blockDt
+                        f2Mix += (wantF2 - f2Mix) * 1.4f * blockDt
+                        endMix += (wantEnd - endMix) * 1.6f * blockDt
+                        failMix += (wantFail - failMix) * 2.0f * blockDt
                         prevSmoothGain = smoothGain
-                        smoothGain += (targetGain - smoothGain) * 4.5f * blockDt
+                        smoothGain += (targetGain - smoothGain) * 5.0f * blockDt
 
-                        // Organic slow gusts & wind sweep frequencies (modulated by time & floor mood)
-                        val gustWave = 0.55f + 0.45f * fastSin01(0.11f * tfB) * (0.7f + 0.3f * fastSin01(0.043f * tfB))
-                        val windLowFreq = 140f + 85f * fastSin01(0.07f * tfB) + f2Mix * 75f + failMix * 55f
-                        val windMidFreq = 340f + 220f * fastSin01(0.13f * tfB) + f2Mix * 160f + endMix * 240f
-                        val windSwell = gustWave * (0.65f + danger * 0.45f + failMix * 0.55f)
+                        val gustWave = 0.50f + 0.35f * fastSin01(0.09f * tfB)
+                        val windLowFreq = 125f + 55f * fastSin01(0.06f * tfB) + f2Mix * 45f
+                        val windSwell = gustWave * (0.48f + danger * 0.25f + failMix * 0.40f)
 
-                        // Heartbeat & panic rush envelope during chases (1.35 Hz -> 2.35 Hz)
-                        val heartRateHz = 1.35f + danger * 0.75f + chaseMix * 0.35f
+                        // Main Menu / Mode harmonic progression (4s bars)
+                        val barIdx = ((tBlock / 4.0).toInt()) and 3
+                        val padRootFreq = when {
+                            endMix > 0.5f -> 98.00f // G2 uplifting escape
+                            failMix > 0.5f -> 55.00f // A1 funeral bass
+                            f0Mix > 0.5f -> 65.41f // C2 crypt drone
+                            f2Mix > 0.5f -> 82.41f // E2 tower strings
+                            else -> menuRoots[barIdx]
+                        }
+                        val thirdFreq = when {
+                            endMix > 0.5f -> 246.94f // B3 major
+                            failMix > 0.5f -> 130.81f // C3 somber minor
+                            f0Mix > 0.5f -> 155.56f // Eb3 crypt
+                            f2Mix > 0.5f -> 196.00f // G3 gallery
+                            else -> menuThirds[barIdx]
+                        }
+
+                        // Bell / Celesta arpeggio step (Main Menu = 0.75s, Manor F1/F2 = 1.15s)
+                        val stepDur = if (titleMix > 0.35f) 0.75 else 1.15
+                        val stepPos = tBlock / stepDur
+                        val stepIdx = stepPos.toInt()
+                        val stepFrac = (stepPos - stepIdx).toFloat()
+                        val bellFreq = if (titleMix > 0.35f) {
+                            menuBellSeq[stepIdx and 15]
+                        } else {
+                            exploreLeadSeq[stepIdx and 7]
+                        }
+                        val bellAtk = (stepFrac / 0.04f).coerceIn(0f, 1f)
+                        val bellTail = ((1f - stepFrac) / 0.08f).coerceIn(0f, 1f)
+                        val bellEnv = bellAtk * bellTail * exp(-stepFrac * 3.1f) *
+                            (titleMix * 0.90f + f1Mix * 0.52f + f2Mix * 0.45f + endMix * 0.55f)
+
+                        // Chase music driving 8th-note ostinato & horror stabs (~3.0 to 3.8 notes/sec)
+                        val chaseTempo = 2.95 + (danger * 0.65) + (nosfMix * 0.45)
+                        val chasePos = tBlock * chaseTempo
+                        val chaseIdx = chasePos.toInt()
+                        val chaseFrac = (chasePos - chaseIdx).toFloat()
+                        val chaseOstFreq = chaseBassSeq[chaseIdx and 7] * (1f + nosfMix * 0.06f)
+                        val chaseOstEnv = (chaseFrac / 0.05f).coerceIn(0f, 1f) *
+                            ((1f - chaseFrac) / 0.08f).coerceIn(0f, 1f) * exp(-chaseFrac * 2.4f)
+                        val stabBeat = (chaseIdx and 1) == 0 || nosfMix > 0.45f
+                        val chaseStabEnv = if (stabBeat) {
+                            (chaseFrac / 0.04f).coerceIn(0f, 1f) *
+                                ((1f - chaseFrac) / 0.10f).coerceIn(0f, 1f) * exp(-chaseFrac * 4.0f) *
+                                (0.45f + nosfMix * 0.55f)
+                        } else 0f
+
+                        // Heartbeat & panic rush envelope during chases (1.45 Hz -> 2.35 Hz)
+                        val heartRateHz = 1.45f + danger * 0.65f + chaseMix * 0.35f
                         heartPh += heartRateHz * blockDt
                         if (heartPh >= 1f) heartPh -= 1f
                         val lubEnv = if (heartPh < 0.16f) {
@@ -477,87 +569,122 @@ class SoundEngine {
                             exp(-u * 4.8f) * (u / 0.12f).coerceIn(0f, 1f) * 0.78f
                         } else 0f
 
-                        // Periodic faint water-drip resonance in Basement / Mine (F0)
-                        val dripT = (tBlock % 3.7).toFloat()
-                        val dripEnv = if (dripT < 0.09f) {
-                            exp(-dripT * 42f) * (dripT / 0.005f).coerceIn(0f, 1f) * f0Mix * 0.22f
-                        } else 0f
-                        val dripFreq = 860f + dripT * 1450f
-
-                        val ambientDuck = 1f - chaseMix * 0.72f
+                        val ambientDuck = 1f - chaseMix * 0.78f
 
                         val dWindLow = (windLowFreq - prevWindLowFreq) * invBlock
-                        val dWindMid = (windMidFreq - prevWindMidFreq) * invBlock
                         val dSwell = (windSwell - prevSwell) * invBlock
                         val dLub = (lubEnv - prevLubEnv) * invBlock
                         val dDub = (dubEnv - prevDubEnv) * invBlock
                         val dGain = (smoothGain - prevSmoothGain) * invBlock
+                        val dPadFreq = (padRootFreq - prevPadFreq) * invBlock
+                        val dThirdFreq = (thirdFreq - prevThirdFreq) * invBlock
+                        val dBellFreq = (bellFreq - prevBellFreq) * invBlock
+                        val dBellEnv = (bellEnv - prevBellEnv) * invBlock
+                        val dChaseOstFreq = (chaseOstFreq - prevChaseOstFreq) * invBlock
+                        val dChaseOstEnv = (chaseOstEnv - prevChaseOstEnv) * invBlock
+                        val dChaseStabEnv = (chaseStabEnv - prevChaseStabEnv) * invBlock
 
                         var sWindLow = prevWindLowFreq
-                        var sWindMid = prevWindMidFreq
                         var sSwell = prevSwell
                         var sLub = prevLubEnv
                         var sDub = prevDubEnv
                         var sGain = prevSmoothGain
+                        var sPadFreq = prevPadFreq
+                        var sThirdFreq = prevThirdFreq
+                        var sBellFreq = prevBellFreq
+                        var sBellEnv = prevBellEnv
+                        var sChaseOstFreq = prevChaseOstFreq
+                        var sChaseOstEnv = prevChaseOstEnv
+                        var sChaseStabEnv = prevChaseStabEnv
 
                         for (i in idx until end) {
                             sWindLow += dWindLow
-                            sWindMid += dWindMid
                             sSwell += dSwell
                             sLub += dLub
                             sDub += dDub
                             sGain += dGain
+                            sPadFreq += dPadFreq
+                            sThirdFreq += dThirdFreq
+                            sBellFreq += dBellFreq
+                            sBellEnv += dBellEnv
+                            sChaseOstFreq += dChaseOstFreq
+                            sChaseOstEnv += dChaseOstEnv
+                            sChaseStabEnv += dChaseStabEnv
 
                             rngState = rngState * 1664525 + 1013904223
                             val whiteN = ((rngState ushr 16) and 0xFFFF) * (1f / 32768f) - 1f
-                            lpPink = lpPink * 0.88f + whiteN * 0.12f
-                            lpSubRumble = lpSubRumble * 0.992f + whiteN * 0.008f
+                            lpPink = lpPink * 0.92f + whiteN * 0.08f
+                            lpSubRumble = lpSubRumble * 0.994f + whiteN * 0.006f
 
-                            val airLow = windBpLow.process(lpPink, sWindLow, 2.4f)
-                            val airMid = windBpMid.process(whiteN, sWindMid, 3.2f)
-                            val airDraft = draftBp.process(whiteN, 260f, 4.0f)
+                            val airLow = windBpLow.process(lpPink, sWindLow, 1.5f)
 
-                            var ambientSample = 0f
+                            // Advance warm cathedral organ pad oscillators (soft rich low harmonics)
+                            padRootPh += sPadFreq * invSr; if (padRootPh >= 1f) padRootPh -= 1f
+                            padFifthPh += (sPadFreq * 1.4983f) * invSr; if (padFifthPh >= 1f) padFifthPh -= 1f
+                            padThirdPh += sThirdFreq * invSr; if (padThirdPh >= 1f) padThirdPh -= 1f
+
+                            val organRoot = fastSin01(padRootPh) * 0.44f + fastSin01(padRootPh * 2f) * 0.20f
+                            val organFifth = fastSin01(padFifthPh) * 0.24f
+                            val organThird = fastSin01(padThirdPh) * 0.22f + fastSin01(padThirdPh * 2f) * 0.08f
+                            val cathedralPad = organRoot + organFifth + organThird
+
+                            // Celesta / Music-box bell voice (clean rounded harmonics -> zero chirping!)
+                            bellPh += sBellFreq * invSr; if (bellPh >= 1f) bellPh -= 1f
+                            bellH2Ph += (sBellFreq * 2f) * invSr; if (bellH2Ph >= 1f) bellH2Ph -= 1f
+                            val bellTone = (fastSin01(bellPh) * 0.78f + fastSin01(bellH2Ph) * 0.22f) * sBellEnv * 0.34f
+
+                            var musicSample = 0f
                             if (titleMix > 0.004f) {
-                                // Palace night wind sighing through cold stone archways + faint storm rumble
-                                ambientSample += (airLow * 0.58f + airMid * 0.34f + lpSubRumble * 1.4f) * sSwell * titleMix
+                                // Main Menu Gothic Theme: solemn cathedral organ + celesta arpeggio + distant night wind
+                                val titleWind = (airLow * 0.22f + lpSubRumble * 0.95f) * sSwell
+                                musicSample += (cathedralPad * 0.46f + bellTone * 1.05f + titleWind * 0.55f) * titleMix
                             }
                             if (f0Mix > 0.004f) {
-                                // Deep basement & mine draft + echoing water drops
-                                val dripSig = if (dripEnv > 0.002f) {
-                                    dripOscPh += dripFreq * invSr; if (dripOscPh >= 1f) dripOscPh -= 1f
-                                    fastSin01(dripOscPh) * dripEnv
-                                } else 0f
-                                val dripFilter = dripBp.process(dripSig, 980f, 3.0f)
-                                ambientSample += ((airDraft * 0.48f + lpSubRumble * 1.85f) * sSwell + dripFilter) * f0Mix
+                                // Basement / Mine theme: deep subterranean organ pedal + cold wind
+                                exploreBassPh += 55.0f * invSr; if (exploreBassPh >= 1f) exploreBassPh -= 1f
+                                val mineDrone = fastSin01(exploreBassPh) * 0.38f + fastSin01(exploreBassPh * 1.5f) * 0.16f
+                                musicSample += (mineDrone * 0.50f + cathedralPad * 0.25f + (lpSubRumble * 1.2f + airLow * 0.25f) * sSwell) * f0Mix
                             }
                             if (f1Mix > 0.004f) {
-                                // Haunted quiet indoor manor draft against tall windows
-                                ambientSample += (airLow * 0.42f + airMid * 0.24f + lpPink * 0.12f) * sSwell * f1Mix
+                                // Main Manor F1/F3 theme: shadowed strings + eerie manor music box
+                                exploreLeadPh += (sThirdFreq * 0.5f) * invSr; if (exploreLeadPh >= 1f) exploreLeadPh -= 1f
+                                val manorStrings = fastSin01(exploreLeadPh) * 0.22f + cathedralPad * 0.32f
+                                musicSample += (manorStrings + bellTone * 0.85f + airLow * 0.16f * sSwell) * f1Mix
                             }
                             if (f2Mix > 0.004f) {
-                                // High-altitude castle parapet & dark pine forest howling night wind
-                                ambientSample += (airLow * 0.52f + airMid * 0.48f + lpSubRumble * 1.15f) * sSwell * f2Mix
+                                // Upper Manor / Dark Forest: windswept haunted organ + twilight chime
+                                musicSample += (cathedralPad * 0.36f + bellTone * 0.72f + (airLow * 0.30f + lpSubRumble * 0.85f) * sSwell) * f2Mix
                             }
                             if (endMix > 0.004f) {
-                                // Calm morning mountain breeze & soft foliage air
-                                ambientSample += (airMid * 0.36f + lpPink * 0.18f) * 0.65f * endMix
+                                // Victory sunrise theme
+                                musicSample += (cathedralPad * 0.48f + bellTone * 0.95f + airLow * 0.14f) * endMix
                             }
                             if (failMix > 0.004f) {
-                                // Heavy storm gusts & ominous distant thunder rumble
-                                ambientSample += (airLow * 0.68f + airMid * 0.42f + lpSubRumble * 2.2f) * sSwell * failMix
+                                // Death / Game-Over requiem organ + thunder rumble
+                                musicSample += (cathedralPad * 0.54f + (airLow * 0.34f + lpSubRumble * 1.5f) * sSwell) * failMix
                             }
 
                             var chaseSample = 0f
                             if (chaseMix > 0.004f) {
-                                // Pure physical fear audio: chest heartbeat lub-dub + frantic wind rush + icy hiss
+                                // Intense Horror Chase Music: driving low string ostinato + tritone horror stabs + chest heartbeat!
+                                chaseOstPh += sChaseOstFreq * invSr; if (chaseOstPh >= 1f) chaseOstPh -= 1f
+                                val ost = (fastSin01(chaseOstPh) * 0.52f + fastSin01(chaseOstPh * 2f) * 0.32f +
+                                    fastSin01(chaseOstPh * 3f) * 0.14f) * sChaseOstEnv * 0.62f
+
+                                chaseStab1Ph += (293.66f + nosfMix * 17.46f) * invSr; if (chaseStab1Ph >= 1f) chaseStab1Ph -= 1f
+                                chaseStab2Ph += (415.30f + nosfMix * 24.70f) * invSr; if (chaseStab2Ph >= 1f) chaseStab2Ph -= 1f // Tritone/dim horror interval
+                                val stabs = (fastSin01(chaseStab1Ph) * 0.50f + fastSin01(chaseStab2Ph) * 0.44f) * sChaseStabEnv * 0.34f
+
+                                chasePadPh += 146.83f * invSr; if (chasePadPh >= 1f) chasePadPh -= 1f
+                                val chaseDrone = (fastSin01(chasePadPh) * 0.24f + fastSin01(chasePadPh * 1.414f) * (0.10f + nosfMix * 0.14f))
+
                                 lubOscPh += 46f * invSr; if (lubOscPh >= 1f) lubOscPh -= 1f
                                 dubOscPh += 39f * invSr; if (dubOscPh >= 1f) dubOscPh -= 1f
-                                val heart = fastSin01(lubOscPh) * sLub * 0.72f + fastSin01(dubOscPh) * sDub * 0.60f
-                                val rushWind = chaseWindBp.process(whiteN, 320f + nosfMix * 460f + danger * 220f, 1.8f) *
-                                    (0.24f + nosfMix * 0.24f + danger * 0.18f)
-                                val subPressure = lpSubRumble * (1.8f + nosfMix * 1.2f)
-                                chaseSample = (heart + rushWind + subPressure) * chaseMix
+                                val heart = fastSin01(lubOscPh) * sLub * 0.62f + fastSin01(dubOscPh) * sDub * 0.52f
+                                val rushWind = chaseWindBp.process(lpPink, 280f + nosfMix * 260f + danger * 160f, 1.4f) *
+                                    (0.16f + nosfMix * 0.16f)
+
+                                chaseSample = (ost + stabs + chaseDrone + heart + rushWind) * chaseMix
                             }
 
                             var sfxSum = 0f
@@ -580,19 +707,27 @@ class SoundEngine {
                                 }
                             }
 
-                            val rawMix = (ambientSample * ambientDuck + chaseSample * 1.10f) * sGain + sfxSum * 0.88f
+                            val rawMix = (musicSample * ambientDuck + chaseSample * 1.05f) * sGain + sfxSum * 0.88f
                             val dcBlocked = rawMix - dcPrevIn + 0.996f * dcPrevOut
                             dcPrevIn = rawMix
                             dcPrevOut = dcBlocked
-                            val softLimited = fastSoftClip(dcBlocked).coerceIn(-0.96f, 0.96f)
+                            // Anti-chirp smoothing stage at 44.1 kHz removes harsh upper-band squeaks/whistling cleanly
+                            lpAntiChirp = lpAntiChirp * 0.38f + dcBlocked * 0.62f
+                            val softLimited = fastSoftClip(lpAntiChirp).coerceIn(-0.96f, 0.96f)
                             pcm[i] = (softLimited * Short.MAX_VALUE).toInt().toShort()
                         }
 
                         prevWindLowFreq = windLowFreq
-                        prevWindMidFreq = windMidFreq
                         prevSwell = windSwell
                         prevLubEnv = lubEnv
                         prevDubEnv = dubEnv
+                        prevPadFreq = padRootFreq
+                        prevThirdFreq = thirdFreq
+                        prevBellFreq = bellFreq
+                        prevBellEnv = bellEnv
+                        prevChaseOstFreq = chaseOstFreq
+                        prevChaseOstEnv = chaseOstEnv
+                        prevChaseStabEnv = chaseStabEnv
                         idx = end
                     }
                     sampleIndex += chunkSamples
@@ -611,13 +746,13 @@ class SoundEngine {
         }
     }
 
-    /** Lightweight 2-pole resonant bandpass filter (Chamberlin SVF) for acoustic wood/iron/vocal formants. */
+    /** Stable 2-pole resonant bandpass filter (Chamberlin SVF) clamped safely to prevent high-Q chirping/ringing. */
     private class BandpassFilter(private val sr: Float) {
         private var low = 0f
         private var band = 0f
         fun process(input: Float, freqHz: Float, q: Float): Float {
-            val f = (2f * sin(PI.toFloat() * (freqHz / sr).coerceIn(0.002f, 0.42f)))
-            val damp = (1f / q.coerceAtLeast(0.6f)).coerceIn(0.08f, 1.8f)
+            val f = (2f * sin(PI.toFloat() * (freqHz / sr).coerceIn(0.002f, 0.24f)))
+            val damp = (1f / q.coerceIn(0.6f, 3.6f)).coerceIn(0.28f, 1.8f)
             val high = input - low - damp * band
             band += f * high
             low += f * band
@@ -1033,14 +1168,14 @@ class SoundEngine {
                     (bounce(t, 1.0f) + bounce(t - 0.14f, 0.46f) + bounce(t - 0.26f, 0.22f)) * 0.90f
                 }
                 SoundEffect.KEY_DROP -> {
-                    // Realistic metal skeleton key bouncing on floor with crisp high steel partials
+                    // Realistic metal skeleton key bouncing on floor with crisp damped steel partials
                     fun keyHit(lt: Float, amp: Float, pScale: Float): Float {
                         if (lt < 0f) return 0f
-                        val a = (lt / 0.003f).coerceIn(0f, 1f)
-                        val ring = (sin(twoPi * (1960f * pScale) * lt) * 0.24f +
-                            sin(twoPi * (2890f * pScale) * lt) * 0.18f +
-                            sin(twoPi * (4120f * pScale) * lt) * 0.11f) * exp(-lt * 19f)
-                        val tap = bp1.process(noise, 1450f, 4.5f) * exp(-lt * 40f) * 0.22f
+                        val a = (lt / 0.004f).coerceIn(0f, 1f)
+                        val ring = (sin(twoPi * (1120f * pScale) * lt) * 0.24f +
+                            sin(twoPi * (1680f * pScale) * lt) * 0.16f +
+                            sin(twoPi * (2240f * pScale) * lt) * 0.09f) * exp(-lt * 20f)
+                        val tap = bp1.process(noise, 980f, 2.8f) * exp(-lt * 38f) * 0.24f
                         return (ring + tap) * a * amp
                     }
                     (keyHit(t, 1.0f, 1.0f) + keyHit(t - 0.12f, 0.56f, 1.06f) + keyHit(t - 0.24f, 0.30f, 0.98f) + keyHit(t - 0.34f, 0.16f, 1.12f)) * 0.88f
@@ -1463,12 +1598,12 @@ class SoundEngine {
             effect == SoundEffect.STEP_ASSISTANT || effect == SoundEffect.STEP_COOK ||
             effect == SoundEffect.STEP_SCIENTIST || effect == SoundEffect.STEP_SKELETON ||
             effect == SoundEffect.GIANT_STOMP
-        if (isStep) {
-            var sLp = 0f
-            for (i in 0 until count) {
-                sLp = sLp * 0.64f + dry[i] * 0.36f
-                dry[i] = sLp
-            }
+        var sLp = 0f
+        val lpPrevWeight = if (isStep) 0.72f else 0.36f
+        val lpCurWeight = 1f - lpPrevWeight
+        for (i in 0 until count) {
+            sLp = sLp * lpPrevWeight + dry[i] * lpCurWeight
+            dry[i] = sLp
         }
 
         val reverbDelay = (sampleRate * 0.044f).toInt()

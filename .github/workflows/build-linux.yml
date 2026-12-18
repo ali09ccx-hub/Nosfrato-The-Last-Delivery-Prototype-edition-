@@ -25,6 +25,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Package Linux App (.deb & .tar.gz)
         run: |
@@ -38,3 +40,4 @@ jobs:
           path: |
             desktop/build/dist-linux/*.tar.gz
             desktop/build/dist-linux/*.deb
+          if-no-files-found: error

@@ -7,20 +7,31 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.model.GameScreenMode
+import com.example.game.model.ItemId
 import com.example.game.state.GameViewModel
 import com.example.game.ui.DayTransitionOverlay
 import com.example.game.ui.DeathCutsceneOverlay
@@ -42,6 +53,7 @@ import com.example.game.ui.SettingsModal
 import com.example.game.ui.TitleMenuOverlay
 import com.example.game.world.EscapeEndingKind
 import com.example.ui.theme.NosferatuTheme
+import kotlinx.coroutines.isActive
 
 class MainActivity : ComponentActivity() {
     private val gameViewModel: GameViewModel by viewModels()
@@ -89,6 +101,45 @@ private fun NosferatoAlpha1Root(
     val hudState by viewModel.hudState.collectAsStateWithLifecycle()
     val lang = hudState.settings.language
     var showLanguagePicker by remember { mutableStateOf(false) }
+    var mouseHoverLookEnabled by remember { mutableStateOf(false) }
+
+    val focusRequester = remember { FocusRequester() }
+    val pressedKeys = remember { HashSet<Key>() }
+    var turningKeysMask by remember { mutableStateOf(0) } // bit 1 = left, bit 2 = right
+
+    fun updateMovementFromKeys() {
+        var jx = 0f
+        var jy = 0f
+        if (Key.W in pressedKeys || Key.DirectionUp in pressedKeys) jy += 1f
+        if (Key.S in pressedKeys || Key.DirectionDown in pressedKeys) jy -= 1f
+        if (Key.A in pressedKeys) jx -= 1f
+        if (Key.D in pressedKeys) jx += 1f
+        viewModel.setJoystickInput(jx, jy)
+        var turnMask = 0
+        if (Key.DirectionLeft in pressedKeys || Key.Q in pressedKeys) turnMask = turnMask or 1
+        if (Key.DirectionRight in pressedKeys) turnMask = turnMask or 2
+        turningKeysMask = turnMask
+    }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+
+    LaunchedEffect(hudState.mode, turningKeysMask) {
+        if (hudState.mode != GameScreenMode.PLAYING || turningKeysMask == 0) return@LaunchedEffect
+        var prevNs = 0L
+        while (isActive) {
+            withFrameNanos { ns ->
+                if (prevNs != 0L) {
+                    val dt = ((ns - prevNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    val sens = hudState.settings.lookSensitivity
+                    if ((turningKeysMask and 1) != 0) viewModel.addLookDelta(-2.25f * dt * sens, 0f)
+                    if ((turningKeysMask and 2) != 0) viewModel.addLookDelta(2.25f * dt * sens, 0f)
+                }
+                prevNs = ns
+            }
+        }
+    }
 
     BackHandler(
         enabled = showLanguagePicker ||
@@ -108,7 +159,111 @@ private fun NosferatoAlpha1Root(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF09070E))) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF09070E))
+            .focusRequester(focusRequester)
+            .focusable()
+            .onPreviewKeyEvent { keyEvent ->
+                val k = keyEvent.key
+                if (keyEvent.type == KeyEventType.KeyUp) {
+                    val removed = pressedKeys.remove(k)
+                    if (k == Key.ShiftLeft || k == Key.ShiftRight) {
+                        viewModel.setSprintHeld(false)
+                    }
+                    if (removed) updateMovementFromKeys()
+                    return@onPreviewKeyEvent false
+                }
+                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+
+                val isFirstPress = pressedKeys.add(k)
+                updateMovementFromKeys()
+
+                if (k == Key.ShiftLeft || k == Key.ShiftRight) {
+                    viewModel.setSprintHeld(true)
+                }
+                if (!isFirstPress && keyEvent.nativeKeyEvent.repeatCount > 0) {
+                    return@onPreviewKeyEvent k == Key.W || k == Key.A || k == Key.S || k == Key.D ||
+                        k == Key.DirectionUp || k == Key.DirectionDown || k == Key.DirectionLeft || k == Key.DirectionRight
+                }
+
+                when (k) {
+                    Key.Escape, Key.P -> {
+                        when {
+                            showLanguagePicker -> showLanguagePicker = false
+                            hudState.activeNoteTitleAr != null -> viewModel.dismissNote()
+                            hudState.showSettingsModal -> viewModel.openSettings(false)
+                            hudState.showInventoryModal -> viewModel.toggleInventoryModal()
+                            hudState.mode == GameScreenMode.PAUSED -> viewModel.resumeGame()
+                            hudState.mode == GameScreenMode.PLAYING -> viewModel.pauseGame()
+                            hudState.mode == GameScreenMode.LOBBY -> viewModel.returnToTitle()
+                        }
+                        true
+                    }
+                    Key.E, Key.Spacebar, Key.Enter, Key.NumPadEnter -> {
+                        when (hudState.mode) {
+                            GameScreenMode.INTRO -> viewModel.skipIntro()
+                            GameScreenMode.PART2_INTRO -> viewModel.skipPart2Intro()
+                            GameScreenMode.PLAYING -> {
+                                if (hudState.activeNoteTitleAr != null) {
+                                    viewModel.dismissNote()
+                                } else {
+                                    viewModel.interactWithAimTarget()
+                                }
+                            }
+                            else -> {}
+                        }
+                        hudState.mode == GameScreenMode.PLAYING || hudState.mode == GameScreenMode.INTRO || hudState.mode == GameScreenMode.PART2_INTRO
+                    }
+                    Key.C, Key.CtrlLeft, Key.CtrlRight -> {
+                        if (hudState.mode == GameScreenMode.PLAYING) {
+                            viewModel.toggleCrouch()
+                            true
+                        } else false
+                    }
+                    Key.F -> {
+                        if (hudState.mode == GameScreenMode.PLAYING) {
+                            viewModel.toggleFlashlight()
+                            true
+                        } else false
+                    }
+                    Key.G -> {
+                        if (hudState.mode == GameScreenMode.PLAYING) {
+                            viewModel.throwEquippedItem()
+                            true
+                        } else false
+                    }
+                    Key.R -> {
+                        if (hudState.mode == GameScreenMode.PLAYING) {
+                            when (hudState.activeHeldItem) {
+                                ItemId.FOREST_KNIFE -> viewModel.slashForestKnife()
+                                ItemId.WOODEN_TRANQ_GUN -> viewModel.fireWoodenTranqGun()
+                                else -> viewModel.triggerQuickShove()
+                            }
+                            true
+                        } else false
+                    }
+                    Key.V -> {
+                        if (hudState.mode == GameScreenMode.PLAYING) {
+                            viewModel.triggerQuickShove()
+                            true
+                        } else false
+                    }
+                    Key.Tab, Key.I -> {
+                        if (hudState.mode == GameScreenMode.PLAYING) {
+                            viewModel.toggleInventoryModal()
+                            true
+                        } else false
+                    }
+                    Key.M -> {
+                        mouseHoverLookEnabled = !mouseHoverLookEnabled
+                        true
+                    }
+                    else -> false
+                }
+            }
+    ) {
         // 60 FPS OpenGL ES 2.0 3-Floor Palace Viewport (drives Title Tour, Lobby Lineup, and Gameplay)
         val activeBatTimer = hudState.bats.maxOfOrNull { if (it.active) it.flightTimer else 0f } ?: 0f
         val captureProgress = hudState.captureCutscene?.let {
@@ -121,6 +276,27 @@ private fun NosferatoAlpha1Root(
         }
         val snapshotProvider = remember(viewModel) { { viewModel.latestRenderSnapshot() } }
         val onLookDrag = remember(viewModel) { { dyaw: Float, dpitch: Float -> viewModel.addLookDelta(dyaw, dpitch) } }
+        val onPrimaryMouse = remember(viewModel, hudState.mode) {
+            {
+                when (hudState.mode) {
+                    GameScreenMode.INTRO -> viewModel.skipIntro()
+                    GameScreenMode.PART2_INTRO -> viewModel.skipPart2Intro()
+                    GameScreenMode.PLAYING -> viewModel.interactWithAimTarget()
+                    else -> {}
+                }
+            }
+        }
+        val onSecondaryMouse = remember(viewModel, hudState.mode, hudState.activeHeldItem) {
+            {
+                if (hudState.mode == GameScreenMode.PLAYING) {
+                    when (hudState.activeHeldItem) {
+                        ItemId.FOREST_KNIFE -> viewModel.slashForestKnife()
+                        ItemId.WOODEN_TRANQ_GUN -> viewModel.fireWoodenTranqGun()
+                        else -> viewModel.interactWithAimTarget()
+                    }
+                }
+            }
+        }
         GameViewport(
             snapshotProvider = snapshotProvider,
             onLookDrag = onLookDrag,
@@ -130,7 +306,11 @@ private fun NosferatoAlpha1Root(
             isHiding = hudState.player.isHiding,
             lookSensitivity = hudState.settings.lookSensitivity,
             graphicsQuality = hudState.settings.graphicsQuality,
-            captureProgress = captureProgress
+            captureProgress = captureProgress,
+            onPrimaryMouseClick = onPrimaryMouse,
+            onSecondaryMouseClick = onSecondaryMouse,
+            mouseHoverLookEnabled = mouseHoverLookEnabled,
+            onToggleMouseHoverLook = { mouseHoverLookEnabled = !mouseHoverLookEnabled }
         )
 
         when (hudState.mode) {

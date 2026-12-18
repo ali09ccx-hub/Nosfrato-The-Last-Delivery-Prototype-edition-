@@ -17,8 +17,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -30,6 +35,7 @@ import com.example.game.model.GraphicsQuality
 import com.example.game.render.ManorGlRenderer
 import com.example.game.render.RenderSceneSnapshot
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -44,6 +50,10 @@ fun GameViewport(
     lookSensitivity: Float = 1.0f,
     graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
     captureProgress: Float? = null,
+    onPrimaryMouseClick: () -> Unit = {},
+    onSecondaryMouseClick: () -> Unit = {},
+    mouseHoverLookEnabled: Boolean = false,
+    onToggleMouseHoverLook: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val appContext = LocalContext.current.applicationContext
@@ -51,6 +61,10 @@ fun GameViewport(
     val renderer = remember { ManorGlRenderer(appContext, snapshotProvider) }
     val latestSensitivity by rememberUpdatedState(lookSensitivity)
     val latestOnLookDrag by rememberUpdatedState(onLookDrag)
+    val latestOnPrimaryClick by rememberUpdatedState(onPrimaryMouseClick)
+    val latestOnSecondaryClick by rememberUpdatedState(onSecondaryMouseClick)
+    val latestHoverLook by rememberUpdatedState(mouseHoverLookEnabled)
+    val latestToggleHover by rememberUpdatedState(onToggleMouseHoverLook)
     var surfaceW by remember { mutableIntStateOf(0) }
     var surfaceH by remember { mutableIntStateOf(0) }
     var glSurfaceViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
@@ -120,7 +134,7 @@ fun GameViewport(
             modifier = Modifier.fillMaxSize()
         )
 
-        // True multi-touch look surface: tracks any free unconsumed finger cleanly without colliding with left joystick
+        // Unified multi-touch & PC mouse look/action surface (supports touch drag, mouse drag, hover-look & right-click)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -128,8 +142,49 @@ fun GameViewport(
                     awaitPointerEventScope {
                         var activeLookPointerId: PointerId? = null
                         var lastPos = Offset.Zero
+                        var downPos = Offset.Zero
+                        var movedDist = 0f
+                        var wasMousePointer = false
+                        var lastHoverPos: Offset? = null
+                        var prevSecondaryDown = false
+                        var prevTertiaryDown = false
+
                         while (true) {
                             val event = awaitPointerEvent()
+                            val firstChange = event.changes.firstOrNull()
+
+                            // Handle mouse secondary (right-click interact/attack) & tertiary (middle-click hover toggle)
+                            if (firstChange?.type == PointerType.Mouse) {
+                                val secDown = event.buttons.isSecondaryPressed
+                                if (secDown && !prevSecondaryDown) {
+                                    latestOnSecondaryClick()
+                                }
+                                prevSecondaryDown = secDown
+
+                                val tertDown = event.buttons.isTertiaryPressed
+                                if (tertDown && !prevTertiaryDown) {
+                                    latestToggleHover()
+                                }
+                                prevTertiaryDown = tertDown
+
+                                // Optional free-move PC mouse look when enabled via M key or middle-click
+                                if (event.type == PointerEventType.Move && activeLookPointerId == null) {
+                                    val pos = firstChange.position
+                                    val prevH = lastHoverPos
+                                    lastHoverPos = pos
+                                    if (latestHoverLook && prevH != null && !firstChange.isConsumed) {
+                                        val delta = pos - prevH
+                                        if (abs(delta.x) <= 95f && abs(delta.y) <= 95f) {
+                                            val sens = latestSensitivity
+                                            latestOnLookDrag(delta.x * 0.0048f * sens, -delta.y * 0.0032f * sens)
+                                        }
+                                    }
+                                    continue
+                                } else if (event.type == PointerEventType.Exit) {
+                                    lastHoverPos = null
+                                }
+                            }
+
                             val active = activeLookPointerId?.let { id ->
                                 event.changes.firstOrNull { it.id == id }
                             }
@@ -137,6 +192,8 @@ fun GameViewport(
                                 if (!active.isConsumed) {
                                     val delta = active.position - lastPos
                                     lastPos = active.position
+                                    lastHoverPos = active.position
+                                    movedDist += hypot(delta.x, delta.y)
                                     active.consume()
                                     if (abs(delta.x) <= 130f && abs(delta.y) <= 130f) {
                                         val dx = delta.x.coerceIn(-85f, 85f)
@@ -150,6 +207,12 @@ fun GameViewport(
                                     activeLookPointerId = null
                                 }
                             } else {
+                                if (active != null && active.changedToUpIgnoreConsumed()) {
+                                    val totalShift = hypot(active.position.x - downPos.x, active.position.y - downPos.y)
+                                    if (wasMousePointer && totalShift < 12f && movedDist < 14f) {
+                                        latestOnPrimaryClick()
+                                    }
+                                }
                                 activeLookPointerId = null
                                 val nextDown = event.changes.firstOrNull {
                                     it.pressed && !it.isConsumed && it.changedToDownIgnoreConsumed()
@@ -157,6 +220,10 @@ fun GameViewport(
                                 if (nextDown != null) {
                                     activeLookPointerId = nextDown.id
                                     lastPos = nextDown.position
+                                    downPos = nextDown.position
+                                    lastHoverPos = nextDown.position
+                                    movedDist = 0f
+                                    wasMousePointer = nextDown.type == PointerType.Mouse
                                     nextDown.consume()
                                 }
                             }

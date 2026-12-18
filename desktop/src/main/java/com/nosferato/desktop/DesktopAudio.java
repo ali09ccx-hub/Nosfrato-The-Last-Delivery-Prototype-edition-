@@ -9,9 +9,9 @@ import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Procedural Gothic Horror Audio & SFX Mixer for Windows / Linux / macOS.
- * Uses pure wind, stone draft, water drips, chest heartbeat, and realistic SFX —
- * zero entertainment/tarab music or musical instruments.
+ * 44.1 kHz Click-Free Gothic Horror Music & SFX Mixer for Windows / Linux / macOS.
+ * Synthesizes Main Menu D-Harmonic-Minor cathedral organ + celesta bells, exploration atmosphere,
+ * intense Horror Chase ostinato + tritone stabs + chest heartbeat, and anti-chirp smoothed SFX.
  */
 public final class DesktopAudio {
 
@@ -30,7 +30,20 @@ public final class DesktopAudio {
         ESCAPE_WHOOSH
     }
 
-    private static final int SAMPLE_RATE = 22050;
+    private static final int SAMPLE_RATE = 44100;
+    private static final double[] MENU_ROOTS = {73.42, 58.27, 65.41, 55.00};
+    private static final double[] MENU_THIRDS = {174.61, 146.83, 155.56, 138.59};
+    private static final double[] MENU_BELLS = {
+        293.66, 349.23, 440.00, 466.16,
+        440.00, 392.00, 349.23, 329.63,
+        293.66, 349.23, 440.00, 554.37,
+        587.33, 466.16, 440.00, 277.18
+    };
+    private static final double[] CHASE_BASS = {
+        73.42, 73.42, 87.31, 73.42,
+        58.27, 73.42, 69.30, 82.41
+    };
+
     private static final class Voice {
         final short[] pcm;
         int pos = 0;
@@ -44,6 +57,7 @@ public final class DesktopAudio {
     public volatile boolean ambianceEnabled = false;
     public volatile boolean muted = false;
     public volatile boolean setupConfirmed = false;
+    public volatile boolean inMenu = true;
     public volatile boolean inChase = false;
     public volatile boolean released = false;
 
@@ -80,37 +94,94 @@ public final class DesktopAudio {
             try {
                 AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
                 line = AudioSystem.getSourceDataLine(format);
-                line.open(format, 4096);
+                line.open(format, 8192);
                 line.start();
 
-                byte[] buf = new byte[1024 * 2];
+                final int chunk = 1024;
+                byte[] buf = new byte[chunk * 2];
                 long rng = 19220304L;
                 float lpWind = 0f;
                 float lpSub = 0f;
+                float lpAntiChirp = 0f;
+                float chaseMix = 0f;
+                float menuMix = 1f;
                 float heartPh = 0f;
                 float lubPh = 0f;
+                double padRootPh = 0.0;
+                double padFifthPh = 0.0;
+                double padThirdPh = 0.0;
+                double bellPh = 0.0;
+                double chaseOstPh = 0.0;
+                double stabPh1 = 0.0;
+                double stabPh2 = 0.0;
                 double t = 0.0;
                 double dt = 1.0 / SAMPLE_RATE;
 
                 while (!released && !Thread.currentThread().isInterrupted()) {
-                    boolean playAmb = !muted && setupConfirmed && ambianceEnabled;
-                    for (int i = 0; i < 1024; i++) {
+                    boolean playMusic = !muted && setupConfirmed && ambianceEnabled;
+                    float targetChase = (playMusic && inChase && !inMenu) ? 1f : 0f;
+                    float targetMenu = (playMusic && inMenu) ? 1f : 0f;
+
+                    for (int i = 0; i < chunk; i++) {
                         rng = rng * 6364136223846793005L + 1L;
                         float white = ((int) (rng >> 32)) / (float) Integer.MAX_VALUE;
                         lpWind = lpWind * 0.96f + white * 0.04f;
-                        lpSub = lpSub * 0.992f + white * 0.008f;
+                        lpSub = lpSub * 0.994f + white * 0.006f;
+
+                        chaseMix += (targetChase - chaseMix) * 0.00018f;
+                        menuMix += (targetMenu - menuMix) * 0.00012f;
 
                         float mix = 0f;
-                        if (playAmb) {
-                            float gust = 0.55f + 0.45f * (float) Math.sin(t * 0.72);
-                            mix += (lpWind * 0.40f + lpSub * 1.4f) * gust * 0.35f;
-                            if (inChase) {
+                        if (playMusic) {
+                            int bar = ((int) (t / 4.0)) & 3;
+                            double rootFreq = MENU_ROOTS[bar];
+                            double thirdFreq = MENU_THIRDS[bar];
+                            padRootPh = (padRootPh + rootFreq * dt) % 1.0;
+                            padFifthPh = (padFifthPh + rootFreq * 1.4983 * dt) % 1.0;
+                            padThirdPh = (padThirdPh + thirdFreq * dt) % 1.0;
+
+                            float organ = (float) (Math.sin(2.0 * Math.PI * padRootPh) * 0.42
+                                + Math.sin(4.0 * Math.PI * padRootPh) * 0.16
+                                + Math.sin(2.0 * Math.PI * padFifthPh) * 0.22
+                                + Math.sin(2.0 * Math.PI * padThirdPh) * 0.20);
+
+                            double stepDur = (menuMix > 0.35f) ? 0.75 : 1.15;
+                            double stepPos = t / stepDur;
+                            int stepIdx = (int) stepPos;
+                            float stepFrac = (float) (stepPos - stepIdx);
+                            double bellFreq = MENU_BELLS[stepIdx & 15];
+                            bellPh = (bellPh + bellFreq * dt) % 1.0;
+                            float bellEnv = Math.min(1f, stepFrac / 0.04f)
+                                * Math.min(1f, (1f - stepFrac) / 0.08f)
+                                * (float) Math.exp(-stepFrac * 3.1f)
+                                * (0.28f + 0.58f * menuMix);
+                            float bell = (float) (Math.sin(2.0 * Math.PI * bellPh) * 0.78
+                                + Math.sin(4.0 * Math.PI * bellPh) * 0.22) * bellEnv * 0.30f;
+
+                            float gust = 0.52f + 0.35f * (float) Math.sin(t * 0.58);
+                            float music = (organ * 0.32f + bell + (lpWind * 0.22f + lpSub * 0.85f) * gust * 0.35f) * (1f - chaseMix * 0.76f);
+                            mix += music * 0.36f;
+
+                            if (chaseMix > 0.005f) {
+                                double chasePos = t * 3.1;
+                                int cIdx = (int) chasePos;
+                                float cFrac = (float) (chasePos - cIdx);
+                                double ostFreq = CHASE_BASS[cIdx & 7];
+                                chaseOstPh = (chaseOstPh + ostFreq * dt) % 1.0;
+                                float ostEnv = Math.min(1f, cFrac / 0.05f) * Math.min(1f, (1f - cFrac) / 0.08f) * (float) Math.exp(-cFrac * 2.5f);
+                                float ost = (float) (Math.sin(2.0 * Math.PI * chaseOstPh) * 0.52 + Math.sin(4.0 * Math.PI * chaseOstPh) * 0.28) * ostEnv * 0.52f;
+
+                                stabPh1 = (stabPh1 + 293.66 * dt) % 1.0;
+                                stabPh2 = (stabPh2 + 415.30 * dt) % 1.0;
+                                float stab = (float) (Math.sin(2.0 * Math.PI * stabPh1) * 0.45 + Math.sin(2.0 * Math.PI * stabPh2) * 0.40) * ostEnv * 0.22f;
+
                                 heartPh += 1.85f * (float) dt;
                                 if (heartPh >= 1f) heartPh -= 1f;
                                 float lub = (heartPh < 0.16f) ? (float) Math.exp(-heartPh * 24f) : 0f;
                                 lubPh += 46f * (float) dt;
                                 if (lubPh >= 1f) lubPh -= 1f;
-                                mix += (float) Math.sin(2 * Math.PI * lubPh) * lub * 0.42f;
+                                float heart = (float) Math.sin(2 * Math.PI * lubPh) * lub * 0.48f;
+                                mix += (ost + stab + heart) * chaseMix * 0.42f;
                             }
                         }
 
@@ -121,7 +192,8 @@ public final class DesktopAudio {
                         }
                         activeVoices.removeIf(v -> v.pos >= v.pcm.length);
 
-                        float clipped = mix / (1f + Math.abs(mix) * 0.6f);
+                        lpAntiChirp = lpAntiChirp * 0.36f + mix * 0.64f;
+                        float clipped = lpAntiChirp / (1f + Math.abs(lpAntiChirp) * 0.6f);
                         short s = (short) Math.max(-32000, Math.min(32000, (int) (clipped * 32767f)));
                         buf[i * 2] = (byte) (s & 0xFF);
                         buf[i * 2 + 1] = (byte) ((s >> 8) & 0xFF);
@@ -161,7 +233,7 @@ public final class DesktopAudio {
             case ESCAPE_WHOOSH -> 1.15f;
         };
         int n = (int) (SAMPLE_RATE * dur);
-        short[] out = new short[n];
+        float[] dry = new float[n];
         Random rng = new Random(sfx.ordinal() * 997L + 17L);
         float lp = 0f;
         float ph = 0f;
@@ -170,7 +242,7 @@ public final class DesktopAudio {
             float t = i / (float) SAMPLE_RATE;
             float u = t / dur;
             float noise = rng.nextFloat() * 2f - 1f;
-            lp = lp * 0.88f + noise * 0.12f;
+            lp = lp * 0.92f + noise * 0.08f;
             float sample = switch (sfx) {
                 case MENU_CLICK -> (float) Math.sin(2 * Math.PI * 320 * t) * (float) Math.exp(-t * 40f) * 0.45f;
                 case STEP -> ((float) Math.sin(2 * Math.PI * 72 * t) * 0.42f + lp * 0.35f) * (float) Math.exp(-t * 25f);
@@ -199,13 +271,19 @@ public final class DesktopAudio {
                     ph2 += (pitch * 1.48f) / SAMPLE_RATE;
                     if (ph >= 1f) ph -= 1f;
                     if (ph2 >= 1f) ph2 -= 1f;
-                    float shriek = (ph * 2f - 1f) * 0.46f + (float) Math.sin(2 * Math.PI * ph2) * 0.24f + lp * 0.38f;
+                    float shriek = (float) (Math.sin(2 * Math.PI * ph) * 0.46 + Math.sin(2 * Math.PI * ph2) * 0.24) + lp * 0.38f;
                     yield shriek * (float) Math.sin(Math.PI * u) * 0.92f;
                 }
                 case ESCAPE_WHOOSH -> lp * (float) Math.sin(Math.PI * u) * 0.75f;
             };
+            dry[i] = sample;
+        }
+        short[] out = new short[n];
+        float sLp = 0f;
+        for (int i = 0; i < n; i++) {
+            sLp = sLp * 0.36f + dry[i] * 0.64f;
             float edge = Math.min(1f, i / (SAMPLE_RATE * 0.012f)) * Math.min(1f, (n - 1 - i) / (SAMPLE_RATE * 0.018f));
-            out[i] = (short) Math.max(-32000, Math.min(32000, (int) (sample * edge * 24000f)));
+            out[i] = (short) Math.max(-32000, Math.min(32000, (int) (sLp * edge * 24000f)));
         }
         return out;
     }

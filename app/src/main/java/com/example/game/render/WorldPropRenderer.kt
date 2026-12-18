@@ -1263,7 +1263,6 @@ class WorldPropRenderer(
                 bakeGothicWindow(builders, wx(12), baseY, 2.0f * s, rotYDeg = 0f)
                 bakeGothicWindow(builders, wx(17), baseY, 2.0f * s, rotYDeg = 0f)
                 bakeGothicWindow(builders, wx(19), baseY, 2.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, wx(18), baseY, 9.0f * s, rotYDeg = 0f)
                 bakeGothicWindow(builders, 22.0f * s, baseY, wz(10), rotYDeg = -90f)
                 bakeGothicWindow(builders, 22.0f * s, baseY, wz(12), rotYDeg = -90f)
 

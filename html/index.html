@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+<title>NOSFERATO: LAST DELIVERY — HTML5 Alpha 2</title>
+<style>
+  :root {
+    --bg: #08060c;
+    --panel: rgba(16, 12, 24, 0.92);
+    --crimson: #8f1c2a;
+    --crimson-hi: #f03b4c;
+    --gold: #d6b36a;
+    --bone: #e8ddd3;
+    --muted: #9b92a8;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--bone);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  #gameCanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #07050a; }
+  .overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 18px; background: radial-gradient(circle at 50% 30%, rgba(70,12,24,0.38), rgba(6,4,10,0.92));
+    z-index: 10;
+  }
+  .hidden { display: none !important; }
+  .card {
+    width: min(820px, 96vw); max-height: 92vh; overflow-y: auto;
+    background: var(--panel); border: 1.5px solid rgba(214,179,106,0.42);
+    border-radius: 16px; padding: 22px 24px; box-shadow: 0 24px 60px rgba(0,0,0,0.85);
+    text-align: center;
+  }
+  h1 { margin: 0 0 6px; font-family: Georgia, serif; color: var(--crimson-hi); font-size: clamp(26px,4vw,42px); letter-spacing: 1px; text-shadow: 0 4px 18px rgba(240,59,76,0.35); }
+  h2 { margin: 0 0 8px; font-family: Georgia, serif; color: var(--gold); font-size: clamp(20px,3vw,30px); }
+  p.sub { margin: 0 0 16px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+  .lang-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px; margin-bottom: 16px;
+  }
+  .btn {
+    cursor: pointer; border: 1px solid rgba(255,255,255,0.18); background: #191423;
+    color: var(--bone); border-radius: 10px; padding: 11px 14px; font-size: 14px; font-weight: 700;
+    min-height: 48px; transition: transform 0.1s, border-color 0.15s, background 0.15s;
+  }
+  .btn:hover { transform: translateY(-1px); border-color: var(--gold); }
+  .btn.active { background: #6b1622; border-color: #ff6e7c; color: #fff; }
+  .btn.primary { background: var(--crimson); border-color: var(--gold); font-size: 16px; min-width: 220px; }
+  .btn.good { background: #1e4631; border-color: #77e6a3; color: #d6ffe6; }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 12px 0; }
+  .col-stack { display: flex; flex-direction: column; gap: 10px; align-items: center; margin-top: 12px; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none; z-index: 6;
+  }
+  .hud-box {
+    pointer-events: auto; background: rgba(10,8,16,0.78);
+    border: 1px solid rgba(214,179,106,0.35); border-radius: 12px; padding: 10px 14px;
+    backdrop-filter: blur(4px);
+  }
+  #hudTop { position: absolute; top: 14px; left: 14px; min-width: 240px; }
+  #hudTitle { font-weight: 800; font-size: 15px; color: #fff; }
+  #hudItem { font-size: 13px; color: var(--gold); margin-top: 4px; }
+  #hudPauseBtn { position: absolute; top: 14px; right: 14px; pointer-events: auto; min-width: 48px; min-height: 48px; }
+  #hudToast {
+    position: absolute; top: 76px; left: 50%; transform: translateX(-50%);
+    background: rgba(34,12,20,0.9); border: 1px solid var(--gold);
+    border-radius: 10px; padding: 8px 18px; color: #ffe7bf; font-weight: 700; font-size: 14px;
+  }
+  #crosshair {
+    position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
+    margin-left: -4px; margin-top: -4px; background: rgba(255,255,255,0.88);
+    border: 1px solid rgba(0,0,0,0.75);
+  }
+  #controlsBar {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(8,6,14,0.76); border-radius: 10px; padding: 6px 14px;
+    font-size: 12px; color: #d5cfc8; white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis;
+  }
+  #touchControls {
+    position: absolute; bottom: 48px; inset-inline: 14px; display: none;
+    justify-content: space-between; align-items: flex-end; pointer-events: none;
+  }
+  @media (pointer: coarse) {
+    #touchControls { display: flex; }
+  }
+  .touch-cluster { pointer-events: auto; display: grid; grid-template-columns: repeat(3, 52px); gap: 6px; }
+  .tbtn {
+    pointer-events: auto; min-width: 52px; min-height: 52px; border-radius: 12px;
+    background: rgba(20,16,28,0.82); border: 1px solid rgba(255,255,255,0.28);
+    color: #fff; font-weight: 800; font-size: 13px;
+  }
+  #dangerVignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 4;
+    background: radial-gradient(circle, transparent 48%, rgba(165,12,24,0.72) 100%);
+    opacity: 0; transition: opacity 0.12s linear;
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="dangerVignette"></div>
+
+<!-- FIRST-LAUNCH SETUP -->
+<div id="setupOverlay" class="overlay hidden">
+  <div class="card">
+    <h2 id="setupTitle">Initial Setup</h2>
+    <p class="sub" id="setupSub">Choose your language and horror music (Main Menu &amp; Chase) before playing.</p>
+    <div id="setupLangGrid" class="lang-grid"></div>
+    <div class="btn-row">
+      <button id="setupMusicOn" class="btn">Music On</button>
+      <button id="setupMusicOff" class="btn">Music Off</button>
+    </div>
+    <p class="sub" id="setupSfxHint" style="font-size:12px;">Sound effects (footsteps, doors, voices) stay active.</p>
+    <button id="setupConfirmBtn" class="btn primary">Confirm &amp; Continue</button>
+  </div>
+</div>
+
+<!-- TITLE MENU -->
+<div id="titleOverlay" class="overlay hidden">
+  <div class="card" style="max-width:540px;">
+    <h1>NOSFERATO: LAST DELIVERY</h1>
+    <p class="sub" id="titleSub">Five nights trapped inside the cursed gothic manor. Deliver nothing—survive everything.</p>
+    <div class="col-stack">
+      <button id="titlePlayBtn" class="btn primary">Play</button>
+      <button id="titleSettingsBtn" class="btn" style="min-width:220px;">Settings</button>
+    </div>
+    <p class="sub" style="margin-top:16px;font-size:12px;" id="pcControlsHint">PC: Click screen to lock mouse • WASD / Arrows Move • E / Space / Click Interact • R / Right-Click Tranq • G Drop • C Crouch • F Light • Shift Sprint • Esc Pause</p>
+  </div>
+</div>
+
+<!-- LOBBY -->
+<div id="lobbyOverlay" class="overlay hidden">
+  <div class="card" style="max-width:620px;">
+    <h2>NOSFERATO: LAST DELIVERY</h2>
+    <p class="sub" id="lobbyDiffLabel">Select Difficulty</p>
+    <div id="diffRow" class="btn-row"></div>
+    <div class="col-stack">
+      <button id="lobbyStartBtn" class="btn primary">Start Night 1</button>
+      <button id="lobbyBackBtn" class="btn" style="min-width:180px;">Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS -->
+<div id="settingsOverlay" class="overlay hidden">
+  <div class="card">
+    <h2 id="settingsTitle">Settings</h2>
+    <div id="settingsLangGrid" class="lang-grid"></div>
+    <div class="btn-row">
+      <button id="settingsMusicBtn" class="btn"></button>
+    </div>
+    <button id="settingsBackBtn" class="btn primary" style="margin-top:10px;">Back</button>
+  </div>
+</div>
+
+<!-- OPENING CUTSCENE -->
+<div id="introOverlay" class="overlay hidden">
+  <div class="card" style="max-width:640px;">
+    <p id="introText" style="font-size:20px;font-family:Georgia,serif;line-height:1.5;"></p>
+    <button id="introSkipBtn" class="btn primary" style="margin-top:14px;">Skip [Space]</button>
+  </div>
+</div>
+
+<!-- PAUSE -->
+<div id="pauseOverlay" class="overlay hidden">
+  <div class="card" style="max-width:420px;">
+    <h2 id="pauseTitle">Paused</h2>
+    <div class="col-stack">
+      <button id="pauseResumeBtn" class="btn primary">Resume</button>
+      <button id="pauseSettingsBtn" class="btn" style="min-width:220px;">Settings</button>
+      <button id="pauseRestartBtn" class="btn" style="min-width:220px;">Restart</button>
+      <button id="pauseTitleBtn" class="btn" style="min-width:220px;">Main Menu</button>
+    </div>
+  </div>
+</div>
+
+<!-- CAPTURED / ENDING -->
+<div id="endOverlay" class="overlay hidden">
+  <div class="card" style="max-width:520px;">
+    <h1 id="endTitle">Game Over</h1>
+    <p class="sub" id="endBody"></p>
+    <div class="btn-row">
+      <button id="endRetryBtn" class="btn primary">Play Again</button>
+      <button id="endHomeBtn" class="btn">Main Menu</button>
+    </div>
+  </div>
+</div>
+
+<!-- GAMEPLAY HUD -->
+<div id="hud" class="hidden">
+  <div id="hudTop" class="hud-box">
+    <div id="hudTitle">Day 1/5 • Main Floor</div>
+    <div id="hudItem">Hand: --- | Darts: 2</div>
+  </div>
+  <button id="hudPauseBtn" class="btn">❚❚</button>
+  <div id="hudToast" class="hidden"></div>
+  <div id="crosshair"></div>
+  <div id="controlsBar">Click canvas for Mouse Look • WASD Move • E / Space / Click Interact • R / Right-Click Shoot • G Drop • C Crouch • F Light • Shift Sprint • Esc Pause</div>
+  <div id="touchControls">
+    <div class="touch-cluster">
+      <span></span><button class="tbtn" data-key="KeyW">▲</button><span></span>
+      <button class="tbtn" data-key="KeyA">◀</button><button class="tbtn" data-key="KeyS">▼</button><button class="tbtn" data-key="KeyD">▶</button>
+    </div>
+    <div class="btn-row" style="pointer-events:auto;">
+      <button class="tbtn" id="tAct">USE</button>
+      <button class="tbtn" id="tFire">SHOT</button>
+      <button class="tbtn" id="tCrouch">CR</button>
+      <button class="tbtn" id="tDrop">DRP</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const LANGS = [
+    { code:'AR', name:'العربية', rtl:true },
+    { code:'EN', name:'English', rtl:false },
+    { code:'FR', name:'Français', rtl:false },
+    { code:'TR', name:'Türkçe', rtl:false },
+    { code:'FA', name:'فارسی', rtl:true },
+    { code:'ES', name:'Español', rtl:false },
+    { code:'ZH', name:'中文', rtl:false },
+    { code:'RU', name:'Русский', rtl:false },
+    { code:'KO', name:'한국어', rtl:false },
+    { code:'JA', name:'日本語', rtl:false },
+    { code:'IT', name:'Italiano', rtl:false },
+    { code:'HI', name:'हिन्दी', rtl:false },
+    { code:'UR', name:'اردو', rtl:true },
+    { code:'DE', name:'Deutsch', rtl:false },
+    { code:'PT', name:'Português', rtl:false },
+    { code:'ID', name:'Indonesia', rtl:false }
+  ];
+
+  const I18N = {
+    AR: {
+      setupTitle:'الإعداد الأولي', setupSub:'اختر اللغة وموسيقى الرعب (القائمة والمطاردة) قبل اللعب.',
+      musicOn:'تشغيل الموسيقى', musicOff:'إيقاف الموسيقى', sfxHint:'تبقى مؤثرات الخطوات والأبواب والشخصيات فعالة.',
+      confirm:'تأكيد والمتابعة', play:'لعب', settings:'الإعدادات', start:'ابدأ الليلة ١', back:'رجوع',
+      diff:['سهل','عادي','صعب','مستحيل'], day:'اليوم', hand:'في اليد', darts:'الأسهم',
+      floors:['القبو والمنجم','الطابق الرئيسي','طابق الملوك','الطابق الثالث'],
+      paused:'إيقاف مؤقت', resume:'استئناف', restart:'إعادة البدء', home:'القائمة الرئيسية',
+      caught:'أمسك بك:', victory:'هربت من قصر نوسفراتو!', gameOver:'انتهت الأيام الخمسة',
+      skip:'تخطي [Space]', again:'العب مجدداً',
+      intro:['وصلت سيارتك ليلاً إلى بوابة قصر نوسفراتو...','بعد ثلاث طرقات ثقيلة على الباب، فتح القصر مصراعيه في الظلام...','ساعات الليل تبدأ الآن. ابحث عن المفاتيح واهرب قبل الفجر الخامس!']
+    },
+    EN: {
+      setupTitle:'Initial Setup', setupSub:'Choose your language and horror music (Main Menu & Chase) before playing.',
+      musicOn:'Music On', musicOff:'Music Off', sfxHint:'Footsteps, doors, and creature screams remain active.',
+      confirm:'Confirm & Continue', play:'Play', settings:'Settings', start:'Start Night 1', back:'Back',
+      diff:['Easy','Normal','Hard','Impossible'], day:'Day', hand:'Hand', darts:'Darts',
+      floors:['Basement & Mine','Main Floor','Kings\' Floor','Third Floor'],
+      paused:'Paused', resume:'Resume', restart:'Restart', home:'Main Menu',
+      caught:'Caught by:', victory:'You Escaped Nosferatu\'s Manor!', gameOver:'5 Days Over — Game Over',
+      skip:'Skip [Space]', again:'Play Again',
+      intro:['Your delivery car arrives at Nosferatu\'s manor under the cold moon...','Three heavy knocks echo across the stone foyer before darkness swallows you...','Survive 5 nights, gather the escape keys, and outrun the vampire!']
+    }
+  };
+
+  function tr(code) {
+    return I18N[code] || I18N.EN;
+  }
+
+  // 4-Floor Manor Maps: '#' wall, '.' floor, 'S' stairs, 'W' wardrobe, 'D' door, 'M' mountain gate, 'E' mine exit
+  const MAPS = [
+    [
+      '################',
+      '#..#....#...E..#',
+      '#..D....D......#',
+      '#..#....#..##..#',
+      '#..###D##..#...#',
+      '#.......S..D...#',
+      '#..W....#..#...#',
+      '#..........#...#',
+      '#..#####D###...#',
+      '#..#...........#',
+      '#..#.....W.....#',
+      '################'
+    ],
+    [
+      '################',
+      '#......#.....M.#',
+      '#..W...D.......#',
+      '#......#..###..#',
+      '###D####..#....#',
+      '#......S..D....#',
+      '#.........#....#',
+      '#..###D####....#',
+      '#..#......#..W.#',
+      '#..#......D....#',
+      '#.........#....#',
+      '################'
+    ],
+    [
+      '################',
+      '#......#.......#',
+      '#..W...D.......#',
+      '#......#...W...#',
+      '#..##D##.......#',
+      '#......S.......#',
+      '#......#...##D##',
+      '#......D.......#',
+      '#......#.......#',
+      '#..###D###.....#',
+      '#..............#',
+      '################'
+    ],
+    [
+      '################',
+      '#..............#',
+      '#..####D####...#',
+      '#..#.......#...#',
+      '#..#...W...#...#',
+      '#..#...S...#...#',
+      '#..#.......#...#',
+      '#..####D####...#',
+      '#..............#',
+      '#...W......W...#',
+      '#..............#',
+      '################'
+    ]
+  ];
+
+  // =========================================================================
+  // WEB AUDIO ENGINE (Main Menu Music, Chase Music, Anti-Chirp Filtered SFX)
+  // =========================================================================
+  class AudioEngine {
+    constructor() {
+      this.ctx = null;
+      this.master = null;
+      this.lpf = null;
+      this.musicEnabled = false;
+      this.setupConfirmed = false;
+      this.inMenu = true;
+      this.inChase = false;
+      this.stepIdx = 0;
+      this.timerId = null;
+    }
+    ensure() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.lpf = this.ctx.createBiquadFilter();
+      this.lpf.type = 'lowpass';
+      this.lpf.frequency.value = 5200; // anti-chirp gentle rolloff
+      this.lpf.Q.value = 0.7;
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.45;
+      this.lpf.connect(this.master);
+      this.master.connect(this.ctx.destination);
+
+      const menuNotes = [293.66, 349.23, 440.00, 466.16, 440.00, 392.00, 349.23, 329.63, 293.66, 349.23, 440.00, 554.37];
+      const chaseNotes = [73.42, 73.42, 87.31, 73.42, 58.27, 73.42, 69.30, 82.41];
+      this.timerId = setInterval(() => {
+        if (!this.ctx || !this.setupConfirmed || !this.musicEnabled || this.ctx.state !== 'running') return;
+        const now = this.ctx.currentTime;
+        if (this.inChase && !this.inMenu) {
+          const f = chaseNotes[this.stepIdx % chaseNotes.length];
+          this.tone(f, 'sawtooth', now, 0.24, 0.16);
+          if ((this.stepIdx % 2) === 0) this.tone(f * 4, 'triangle', now, 0.14, 0.08);
+          this.tone(46, 'sine', now, 0.12, 0.22); // heartbeat
+        } else if (this.inMenu) {
+          const f = menuNotes[this.stepIdx % menuNotes.length];
+          this.tone(f, 'triangle', now, 0.62, 0.11);
+          if ((this.stepIdx % 4) === 0) this.tone(f * 0.25, 'sine', now, 1.8, 0.14);
+        } else {
+          const f = menuNotes[this.stepIdx % menuNotes.length] * 0.5;
+          if ((this.stepIdx % 2) === 0) this.tone(f, 'sine', now, 0.9, 0.08);
+        }
+        this.stepIdx++;
+      }, 360);
+    }
+    tone(freq, type, t, dur, vol) {
+      if (!this.ctx || !this.lpf) return;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g); g.connect(this.lpf);
+      osc.start(t); osc.stop(t + dur + 0.02);
+    }
+    playSfx(kind) {
+      this.ensure();
+      if (!this.ctx || !this.lpf) return;
+      const t = this.ctx.currentTime;
+      if (kind === 'click') this.tone(360, 'sine', t, 0.08, 0.18);
+      else if (kind === 'door') this.tone(140, 'triangle', t, 0.42, 0.22);
+      else if (kind === 'slam') this.tone(62, 'sine', t, 0.40, 0.35);
+      else if (kind === 'lock') { this.tone(240, 'triangle', t, 0.10, 0.18); this.tone(210, 'triangle', t + 0.11, 0.10, 0.18); }
+      else if (kind === 'pickup') { this.tone(420, 'sine', t, 0.14, 0.18); this.tone(580, 'sine', t + 0.06, 0.16, 0.14); }
+      else if (kind === 'shot') this.tone(190, 'sawtooth', t, 0.22, 0.22);
+      else if (kind === 'step') this.tone(75, 'sine', t, 0.10, 0.16);
+      else if (kind === 'vampire') {
+        const osc = this.ctx.createOscillator(), g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(520, t);
+        osc.frequency.linearRampToValueAtTime(340, t + 0.9);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.28, t + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+        osc.connect(g); g.connect(this.lpf);
+        osc.start(t); osc.stop(t + 1.2);
+      }
+    }
+  }
+
+  const audio = new AudioEngine();
+  const state = {
+    screen: localStorage.getItem('nosf_setup') === '1' ? 'TITLE' : 'SETUP',
+    lang: localStorage.getItem('nosf_lang') || 'EN',
+    music: localStorage.getItem('nosf_music') === '1',
+    diffIdx: 1,
+    returnScreen: 'TITLE',
+    day: 1, floor: 1,
+    px: 2.5, pz: 5.5, yaw: 0,
+    crouch: false, light: true, hiding: false,
+    carried: null, darts: 2,
+    introTimer: 0, toast: '', toastTimer: 0, stepAccum: 0,
+    doors: [], items: [], enemies: [],
+    caughtBy: '', won: false
+  };
+  audio.setupConfirmed = localStorage.getItem('nosf_setup') === '1';
+  audio.musicEnabled = state.music;
+
+  function tileAt(f, gx, gz) {
+    if (f < 0 || f >= MAPS.length || gz < 0 || gz >= 12 || gx < 0 || gx >= 16) return '#';
+    return MAPS[f][gz][gx];
+  }
+  function doorAt(f, gx, gz) {
+    return state.doors.find(d => d.f === f && d.gx === gx && d.gz === gz);
+  }
+  function isSolid(f, wx, wz) {
+    const gx = Math.floor(wx), gz = Math.floor(wz);
+    const c = tileAt(f, gx, gz);
+    if (c === '#') return true;
+    if (c === 'D' || c === 'M' || c === 'E') {
+      const d = doorAt(f, gx, gz);
+      return d ? !d.open : true;
+    }
+    return false;
+  }
+  function hasLOS(f, x0, z0, x1, z1) {
+    for (let i = 1; i < 16; i++) {
+      const u = i / 16;
+      if (isSolid(f, x0 + (x1 - x0) * u, z0 + (z1 - z0) * u)) return false;
+    }
+    return true;
+  }
+
+  function resetWorld(dayNum) {
+    state.day = dayNum;
+    state.floor = 1; state.px = 2.5; state.pz = 5.5; state.yaw = 0;
+    state.crouch = false; state.hiding = false;
+    if (dayNum === 1) {
+      state.doors = [];
+      for (let f = 0; f < MAPS.length; f++) {
+        for (let gz = 0; gz < 12; gz++) {
+          for (let gx = 0; gx < 16; gx++) {
+            const c = tileAt(f, gx, gz);
+            if (c === 'D' || c === 'M' || c === 'E') {
+              let req = null;
+              if (f === 1 && gx === 7 && gz === 2) req = 'RED_KEY';
+              if (f === 0 && gx === 11 && gz === 5) req = 'MINE_KEY';
+              if (c === 'M') req = 'MOUNTAIN_KEY';
+              if (c === 'E') req = 'MINE_KEY';
+              state.doors.push({ f, gx, gz, req, locked: !!req, open: false, gate: c === 'M', mine: c === 'E' });
+            }
+          }
+        }
+      }
+      state.items = [
+        { id:'RED_KEY', f:2, x:11.5, z:7.5, picked:false },
+        { id:'MOUNTAIN_KEY', f:3, x:11.5, z:5.5, picked:false },
+        { id:'MINE_KEY', f:1, x:13.5, z:6.5, picked:false },
+        { id:'TRANQ_DART', f:2, x:3.5, z:2.5, picked:false }
+      ];
+    }
+    state.enemies = [
+      { id:'NOSFERATU', f:1, x:12.5, z:9.5, hx:12.5, hz:9.5, blind:false, chase:false, screamPlayed:false, mem:0, tranq:0, ph:0 },
+      { id:'ASSISTANT', f:2, x:4.5, z:7.5, hx:4.5, hz:7.5, blind:false, chase:false, screamPlayed:false, mem:0, tranq:0, ph:1 },
+      { id:'COOK', f:2, x:11.5, z:2.5, hx:11.5, hz:2.5, blind:false, chase:false, screamPlayed:false, mem:0, tranq:0, ph:2 },
+      { id:'SCIENTIST', f:0, x:13.5, z:9.5, hx:13.5, hz:9.5, blind:false, chase:false, screamPlayed:false, mem:0, tranq:0, ph:3 },
+      { id:'GIANT', f:0, x:6.5, z:6.5, hx:6.5, hz:6.5, blind:true, chase:false, screamPlayed:false, mem:0, tranq:0, ph:4 }
+    ];
+  }
+
+  function showToast(msg) {
+    state.toast = msg; state.toastTimer = 2.4;
+  }
+
+  function interact() {
+    if (state.screen !== 'PLAYING') return;
+    if (state.hiding) { state.hiding = false; audio.playSfx('door'); return; }
+    for (const it of state.items) {
+      if (!it.picked && it.f === state.floor && Math.hypot(it.x - state.px, it.z - state.pz) < 1.35) {
+        it.picked = true;
+        audio.playSfx('pickup');
+        if (it.id === 'TRANQ_DART') { state.darts++; showToast('+1 Tranq Dart'); return; }
+        if (state.carried) state.items.push({ id:state.carried, f:state.floor, x:state.px, z:state.pz, picked:false });
+        state.carried = it.id;
+        showToast(it.id);
+        return;
+      }
+    }
+    const lx = state.px + Math.cos(state.yaw) * 1.15;
+    const lz = state.pz + Math.sin(state.yaw) * 1.15;
+    const gx = Math.floor(lx), gz = Math.floor(lz);
+    const ch = tileAt(state.floor, gx, gz);
+    if (ch === 'W') { state.hiding = true; audio.playSfx('door'); return; }
+    if (ch === 'S' || tileAt(state.floor, Math.floor(state.px), Math.floor(state.pz)) === 'S') {
+      state.floor = (state.floor + 1) % MAPS.length;
+      audio.playSfx('step');
+      showToast(tr(state.lang).floors[state.floor]);
+      return;
+    }
+    const d = doorAt(state.floor, gx, gz);
+    if (d) {
+      if (d.locked) {
+        if (state.carried === d.req) {
+          d.locked = false; d.open = true; state.carried = null;
+          if (d.gate || d.mine) {
+            state.won = true; state.screen = 'END'; renderUI(); return;
+          }
+          audio.playSfx('door');
+        } else {
+          audio.playSfx('lock'); showToast('Requires: ' + d.req);
+        }
+      } else {
+        d.open = !d.open; audio.playSfx(d.open ? 'door' : 'slam');
+      }
+    }
+  }
+
+  function shootTranq() {
+    if (state.screen !== 'PLAYING' || state.darts <= 0) return;
+    state.darts--;
+    audio.playSfx('shot');
+    for (const e of state.enemies) {
+      if (e.f === state.floor && Math.hypot(e.x - state.px, e.z - state.pz) < 10 && hasLOS(state.floor, state.px, state.pz, e.x, e.z)) {
+        e.tranq = [22,16,12,8][state.diffIdx];
+        e.chase = false; e.screamPlayed = false;
+        showToast(e.id + ' asleep!');
+        break;
+      }
+    }
+  }
+
+  function dropItem() {
+    if (state.screen !== 'PLAYING' || !state.carried) return;
+    state.items.push({ id:state.carried, f:state.floor, x:state.px + Math.cos(state.yaw)*0.55, z:state.pz + Math.sin(state.yaw)*0.55, picked:false });
+    state.carried = null;
+    audio.playSfx('click');
+  }
+
+  // UI Sync
+  const els = id => document.getElementById(id);
+  function renderUI() {
+    const t = tr(state.lang);
+    const dir = LANGS.find(l => l.code === state.lang)?.rtl ? 'rtl' : 'ltr';
+    document.body.dir = dir;
+
+    els('setupOverlay').classList.toggle('hidden', state.screen !== 'SETUP');
+    els('titleOverlay').classList.toggle('hidden', state.screen !== 'TITLE');
+    els('lobbyOverlay').classList.toggle('hidden', state.screen !== 'LOBBY');
+    els('settingsOverlay').classList.toggle('hidden', state.screen !== 'SETTINGS');
+    els('introOverlay').classList.toggle('hidden', state.screen !== 'INTRO');
+    els('pauseOverlay').classList.toggle('hidden', state.screen !== 'PAUSED');
+    els('endOverlay').classList.toggle('hidden', state.screen !== 'END');
+    els('hud').classList.toggle('hidden', state.screen !== 'PLAYING');
+
+    audio.inMenu = (state.screen === 'TITLE' || state.screen === 'LOBBY' || state.screen === 'INTRO' || state.screen === 'SETTINGS');
+
+    els('setupTitle').textContent = t.setupTitle;
+    els('setupSub').textContent = t.setupSub;
+    els('setupMusicOn').textContent = t.musicOn;
+    els('setupMusicOff').textContent = t.musicOff;
+    els('setupMusicOn').className = 'btn ' + (state.music ? 'good' : '');
+    els('setupMusicOff').className = 'btn ' + (!state.music ? 'active' : '');
+    els('setupSfxHint').textContent = t.sfxHint;
+    els('setupConfirmBtn').textContent = t.confirm;
+    els('titlePlayBtn').textContent = t.play;
+    els('titleSettingsBtn').textContent = t.settings;
+    els('lobbyStartBtn').textContent = t.start;
+    els('lobbyBackBtn').textContent = t.back;
+    els('settingsTitle').textContent = t.settings;
+    els('settingsMusicBtn').textContent = state.music ? t.musicOn : t.musicOff;
+    els('settingsMusicBtn').className = 'btn ' + (state.music ? 'good' : 'active');
+    els('settingsBackBtn').textContent = t.back;
+    els('introSkipBtn').textContent = t.skip;
+    els('pauseTitle').textContent = t.paused;
+    els('pauseResumeBtn').textContent = t.resume;
+    els('pauseSettingsBtn').textContent = t.settings;
+    els('pauseRestartBtn').textContent = t.restart;
+    els('pauseTitleBtn').textContent = t.home;
+    els('endRetryBtn').textContent = t.again;
+    els('endHomeBtn').textContent = t.home;
+    if (state.screen === 'END') {
+      els('endTitle').textContent = state.won ? t.victory : t.gameOver;
+      els('endBody').textContent = state.won ? '' : (t.caught + ' ' + state.caughtBy);
+    }
+
+    const buildLangs = (hostId) => {
+      const h = els(hostId); h.innerHTML = '';
+      for (const l of LANGS) {
+        const b = document.createElement('button');
+        b.className = 'btn ' + (state.lang === l.code ? 'active' : '');
+        b.textContent = l.name;
+        b.onclick = () => { audio.ensure(); audio.playSfx('click'); state.lang = l.code; localStorage.setItem('nosf_lang', l.code); renderUI(); };
+        h.appendChild(b);
+      }
+    };
+    buildLangs('setupLangGrid');
+    buildLangs('settingsLangGrid');
+
+    const dr = els('diffRow'); dr.innerHTML = '';
+    t.diff.forEach((lbl, idx) => {
+      const b = document.createElement('button');
+      b.className = 'btn ' + (state.diffIdx === idx ? 'active' : '');
+      b.textContent = lbl;
+      b.onclick = () => { state.diffIdx = idx; audio.playSfx('click'); renderUI(); };
+      dr.appendChild(b);
+    });
+  }
+
+  // Button bindings
+  els('setupMusicOn').onclick = () => { audio.ensure(); state.music = true; audio.musicEnabled = true; renderUI(); };
+  els('setupMusicOff').onclick = () => { audio.ensure(); state.music = false; audio.musicEnabled = false; renderUI(); };
+  els('setupConfirmBtn').onclick = () => {
+    audio.ensure(); audio.setupConfirmed = true; audio.musicEnabled = state.music;
+    localStorage.setItem('nosf_setup', '1');
+    localStorage.setItem('nosf_music', state.music ? '1' : '0');
+    audio.playSfx('click'); state.screen = 'TITLE'; renderUI();
+  };
+  els('titlePlayBtn').onclick = () => { audio.ensure(); audio.playSfx('click'); state.screen = 'LOBBY'; renderUI(); };
+  els('titleSettingsBtn').onclick = () => { audio.ensure(); state.returnScreen = 'TITLE'; state.screen = 'SETTINGS'; renderUI(); };
+  els('lobbyStartBtn').onclick = () => {
+    audio.ensure(); resetWorld(1); state.darts = 2; state.carried = null;
+    state.introTimer = 0; audio.playSfx('door'); state.screen = 'INTRO'; renderUI();
+  };
+  els('lobbyBackBtn').onclick = () => { state.screen = 'TITLE'; renderUI(); };
+  els('settingsMusicBtn').onclick = () => {
+    audio.ensure(); state.music = !state.music; audio.musicEnabled = state.music;
+    localStorage.setItem('nosf_music', state.music ? '1' : '0'); audio.playSfx('click'); renderUI();
+  };
+  els('settingsBackBtn').onclick = () => { state.screen = state.returnScreen; renderUI(); };
+  els('introSkipBtn').onclick = () => { audio.playSfx('slam'); state.screen = 'PLAYING'; renderUI(); };
+  els('hudPauseBtn').onclick = () => { state.screen = 'PAUSED'; document.exitPointerLock?.(); renderUI(); };
+  els('pauseResumeBtn').onclick = () => { state.screen = 'PLAYING'; renderUI(); };
+  els('pauseSettingsBtn').onclick = () => { state.returnScreen = 'PAUSED'; state.screen = 'SETTINGS'; renderUI(); };
+  els('pauseRestartBtn').onclick = () => { resetWorld(1); state.darts = 2; state.carried = null; state.screen = 'PLAYING'; renderUI(); };
+  els('pauseTitleBtn').onclick = () => { state.screen = 'TITLE'; renderUI(); };
+  els('endRetryBtn').onclick = () => { resetWorld(1); state.darts = 2; state.carried = null; state.won = false; state.screen = 'PLAYING'; renderUI(); };
+  els('endHomeBtn').onclick = () => { state.screen = 'TITLE'; renderUI(); };
+
+  // PC Keyboard + Mouse Input
+  const keys = new Set();
+  window.addEventListener('keydown', e => {
+    keys.add(e.code);
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      if (state.screen === 'PLAYING') { state.screen = 'PAUSED'; document.exitPointerLock?.(); renderUI(); }
+      else if (state.screen === 'PAUSED') { state.screen = 'PLAYING'; renderUI(); }
+    } else if (state.screen === 'INTRO' && (e.code === 'Space' || e.code === 'Enter')) {
+      audio.playSfx('slam'); state.screen = 'PLAYING'; renderUI();
+    } else if (state.screen === 'PLAYING') {
+      if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') interact();
+      else if (e.code === 'KeyR') shootTranq();
+      else if (e.code === 'KeyG') dropItem();
+      else if (e.code === 'KeyC' || e.code === 'ControlLeft') state.crouch = !state.crouch;
+      else if (e.code === 'KeyF') { state.light = !state.light; audio.playSfx('click'); }
+    }
+  });
+  window.addEventListener('keyup', e => keys.delete(e.code));
+
+  document.querySelectorAll('[data-key]').forEach(btn => {
+    btn.addEventListener('touchstart', ev => { ev.preventDefault(); keys.add(btn.dataset.key); });
+    btn.addEventListener('touchend', ev => { ev.preventDefault(); keys.delete(btn.dataset.key); });
+  });
+  els('tAct').onclick = interact;
+  els('tFire').onclick = shootTranq;
+  els('tCrouch').onclick = () => { state.crouch = !state.crouch; };
+  els('tDrop').onclick = dropItem;
+
+  const canvas = els('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  let dragLook = false, lastMX = 0;
+
+  canvas.addEventListener('mousedown', e => {
+    if (state.screen !== 'PLAYING') return;
+    audio.ensure();
+    if (e.button === 2) { shootTranq(); return; }
+    if (document.pointerLockElement !== canvas) {
+      canvas.requestPointerLock?.();
+      dragLook = true; lastMX = e.clientX;
+    } else {
+      interact();
+    }
+  });
+  window.addEventListener('mouseup', () => { dragLook = false; });
+  window.addEventListener('mousemove', e => {
+    if (state.screen !== 'PLAYING') return;
+    if (document.pointerLockElement === canvas) {
+      state.yaw += e.movementX * 0.0028;
+    } else if (dragLook) {
+      state.yaw += (e.clientX - lastMX) * 0.005;
+      lastMX = e.clientX;
+    }
+  });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  // Main 60 FPS Loop + PS1 Raycast Renderer
+  let prevTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - prevTime) / 1000);
+    prevTime = now;
+
+    if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+      canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+    }
+    const w = canvas.width, h = canvas.height;
+
+    if (state.toastTimer > 0) state.toastTimer = Math.max(0, state.toastTimer - dt);
+    if (state.screen === 'INTRO') {
+      state.introTimer += dt;
+      const lines = tr(state.lang).intro;
+      els('introText').textContent = lines[Math.min(2, Math.floor(state.introTimer / 3.0))];
+      if (state.introTimer >= 9.0) { state.screen = 'PLAYING'; renderUI(); }
+    }
+
+    let anyChase = false;
+    if (state.screen === 'PLAYING') {
+      let fwd = 0, str = 0, turn = 0;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) fwd += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
+      if (keys.has('KeyA')) str -= 1;
+      if (keys.has('KeyD')) str += 1;
+      if (keys.has('ArrowLeft') || keys.has('KeyQ')) turn -= 2.3 * dt;
+      if (keys.has('ArrowRight')) turn += 2.3 * dt;
+      state.yaw += turn;
+
+      if (!state.hiding) {
+        const spd = state.crouch ? 1.9 : ((keys.has('ShiftLeft') || keys.has('ShiftRight')) ? 4.8 : 3.4);
+        const c = Math.cos(state.yaw), s = Math.sin(state.yaw);
+        const vx = (c * fwd - s * str) * spd * dt;
+        const vz = (s * fwd + c * str) * spd * dt;
+        const r = 0.24;
+        if (!isSolid(state.floor, state.px + vx + Math.sign(vx) * r, state.pz)) state.px += vx;
+        if (!isSolid(state.floor, state.px, state.pz + vz + Math.sign(vz) * r)) state.pz += vz;
+        state.stepAccum += Math.hypot(vx, vz);
+        if (state.stepAccum > (state.crouch ? 1.55 : 1.15)) {
+          state.stepAccum = 0; audio.playSfx('step');
+        }
+      }
+
+      const cSpd = [2.3, 3.0, 3.55, 3.95][state.diffIdx];
+      for (const e of state.enemies) {
+        if (e.tranq > 0) { e.tranq -= dt; e.chase = false; e.screamPlayed = false; continue; }
+        if (e.f !== state.floor) { e.chase = false; e.screamPlayed = false; continue; }
+        const dx = state.px - e.x, dz = state.pz - e.z, dist = Math.hypot(dx, dz);
+        const see = !state.hiding && ((!e.blind && dist < (state.crouch ? 5 : 9) && hasLOS(state.floor, e.x, e.z, state.px, state.pz)) || (e.blind && dist < (state.crouch ? 1.2 : 3.8)));
+        if (see) {
+          if (!e.chase) {
+            e.chase = true;
+            if (!e.screamPlayed) {
+              e.screamPlayed = true;
+              audio.playSfx('vampire');
+            }
+          }
+          e.mem = 5.5;
+        } else if (e.chase) {
+          e.mem -= dt;
+          if (e.mem <= 0) { e.chase = false; e.screamPlayed = false; }
+        }
+        if (e.chase) {
+          anyChase = true;
+          if (dist > 0.05) {
+            const nx = (dx / dist) * cSpd * dt, nz = (dz / dist) * cSpd * dt;
+            if (!isSolid(state.floor, e.x + nx, e.z)) e.x += nx;
+            if (!isSolid(state.floor, e.x, e.z + nz)) e.z += nz;
+          }
+          if (!state.hiding && dist < 0.72) {
+            if (state.day >= 5) { state.caughtBy = e.id; state.won = false; state.screen = 'END'; renderUI(); break; }
+            else { audio.playSfx('slam'); showToast('Caught! Day ' + (state.day + 1) + '/5'); resetWorld(state.day + 1); break; }
+          }
+        } else {
+          e.ph += dt * 0.65;
+          const tx = e.hx + Math.cos(e.ph) * 1.4, tz = e.hz + Math.sin(e.ph) * 1.4;
+          const px = (tx - e.x) * dt, pz = (tz - e.z) * dt;
+          if (!isSolid(state.floor, e.x + px, e.z)) e.x += px;
+          if (!isSolid(state.floor, e.x, e.z + pz)) e.z += pz;
+        }
+      }
+    }
+    audio.inChase = anyChase;
+    els('dangerVignette').style.opacity = anyChase ? '0.85' : '0';
+
+    // Render 3D Raycast scene
+    ctx.fillStyle = '#0c0914'; ctx.fillRect(0, 0, w, h / 2);
+    ctx.fillStyle = '#181316'; ctx.fillRect(0, h / 2, w, h / 2);
+
+    const cols = Math.max(160, (w / 4) | 0), sw = Math.ceil(w / cols), fov = 1.05;
+    const horizon = state.crouch ? -h / 12 : 0;
+    const reach = state.light ? 11.5 : 4.5;
+    const zbuf = new Float32Array(cols);
+    const camX = (state.screen === 'PLAYING') ? state.px : 3.5 + Math.cos(now * 0.0002) * 1.2;
+    const camZ = (state.screen === 'PLAYING') ? state.pz : 5.5 + Math.sin(now * 0.0002) * 1.2;
+    const camYaw = (state.screen === 'PLAYING') ? state.yaw : now * 0.00025;
+    const camFloor = (state.screen === 'PLAYING') ? state.floor : 1;
+
+    for (let i = 0; i < cols; i++) {
+      const ra = camYaw - fov * 0.5 + fov * (i / cols);
+      const dx = Math.cos(ra), dz = Math.sin(ra);
+      let d = 0.05, hit = '.';
+      while (d < 16) {
+        const gx = Math.floor(camX + dx * d), gz = Math.floor(camZ + dz * d);
+        const c = tileAt(camFloor, gx, gz);
+        if (c === '#') { hit = '#'; break; }
+        if (c === 'D' || c === 'M' || c === 'E' || c === 'W' || c === 'S') {
+          const dr = doorAt(camFloor, gx, gz);
+          if (c === 'W' || c === 'S' || (dr && !dr.open)) { hit = c; break; }
+        }
+        d += 0.05;
+      }
+      const cd = d * Math.cos(ra - camYaw);
+      zbuf[i] = cd;
+      if (d < 16) {
+        const wh = Math.min(h * 2, (h / Math.max(0.25, cd)) | 0);
+        const top = (h / 2 - wh / 2 + horizon) | 0;
+        const sh = Math.max(0.08, Math.min(1, 1 - cd / reach));
+        const rgb = hit === 'D' ? [112,68,40] : hit === 'M' ? [62,102,144] : hit === 'E' ? [140,76,36] : hit === 'W' ? [82,54,38] : hit === 'S' ? [102,102,118] : [80,68,62];
+        ctx.fillStyle = `rgb(${(rgb[0]*sh)|0},${(rgb[1]*sh)|0},${(rgb[2]*sh)|0})`;
+        ctx.fillRect(i * sw, top, sw, wh);
+      }
+    }
+
+    if (state.screen === 'PLAYING') {
+      for (const e of state.enemies) {
+        if (e.f !== state.floor) continue;
+        const dx = e.x - state.px, dz = e.z - state.pz, dist = Math.hypot(dx, dz);
+        if (dist < 0.25 || dist > 14) continue;
+        let rel = Math.atan2(dz, dx) - state.yaw;
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        if (Math.abs(rel) < fov * 0.6) {
+          const sx = ((0.5 + rel / fov) * w) | 0;
+          const ci = Math.max(0, Math.min(cols - 1, (sx / sw) | 0));
+          if (dist < zbuf[ci] + 0.35) {
+            const sh = Math.min(h, (h * 0.85 / dist) | 0), swp = Math.max(16, (sh / 2) | 0);
+            const sy = (h / 2 - sh / 2 + horizon + (e.tranq > 0 ? sh / 3 : 0)) | 0;
+            ctx.fillStyle = e.id === 'NOSFERATU' ? '#170f1b' : '#55282c';
+            ctx.fillRect(sx - swp / 2, sy, swp, sh);
+            ctx.fillStyle = e.tranq > 0 ? '#888' : '#f22';
+            const er = Math.max(4, (swp / 6) | 0);
+            ctx.fillRect(sx - swp / 4, sy + sh / 6, er, er);
+            ctx.fillRect(sx + swp / 10, sy + sh / 6, er, er);
+          }
+        }
+      }
+      for (const it of state.items) {
+        if (it.picked || it.f !== state.floor) continue;
+        const dx = it.x - state.px, dz = it.z - state.pz, dist = Math.hypot(dx, dz);
+        if (dist < 0.2 || dist > 10) continue;
+        let rel = Math.atan2(dz, dx) - state.yaw;
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        if (Math.abs(rel) < fov * 0.55) {
+          const sx = ((0.5 + rel / fov) * w) | 0, sz = Math.max(8, (36 / dist) | 0);
+          ctx.fillStyle = '#efc855';
+          ctx.fillRect(sx - sz / 2, h / 2 + sz + horizon, sz, sz);
+        }
+      }
+      if (state.hiding) {
+        ctx.fillStyle = 'rgba(0,0,0,0.78)';
+        ctx.fillRect(0, 0, w / 3, h); ctx.fillRect(w * 2 / 3, 0, w / 3, h);
+      }
+      const t = tr(state.lang);
+      els('hudTitle').textContent = `${t.day} ${state.day}/5 • ${t.floors[state.floor]}`;
+      els('hudItem').textContent = `${t.hand}: ${state.carried || '---'} | ${t.darts}: ${state.darts}`;
+      els('hudToast').classList.toggle('hidden', state.toastTimer <= 0);
+      if (state.toastTimer > 0) els('hudToast').textContent = state.toast;
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  resetWorld(1);
+  renderUI();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

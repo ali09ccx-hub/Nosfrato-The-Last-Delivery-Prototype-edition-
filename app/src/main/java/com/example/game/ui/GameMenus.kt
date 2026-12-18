@@ -37,7 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
@@ -288,7 +288,7 @@ fun FirstLaunchSetupOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (musicOn) Icons.Filled.GraphicEq else Icons.AutoMirrored.Filled.VolumeOff,
+                                    imageVector = if (musicOn) Icons.Filled.MusicNote else Icons.AutoMirrored.Filled.VolumeOff,
                                     contentDescription = GameWorldLocalization.musicSettingLabel(selectedLang),
                                     tint = if (musicOn) Color(0xFF88F2B0) else Color(0xFFFF8888),
                                     modifier = Modifier.size(18.dp)
@@ -929,7 +929,7 @@ fun LobbySetupOverlay(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (settings.musicEnabled) Icons.Filled.GraphicEq else Icons.AutoMirrored.Filled.VolumeOff,
+                                    imageVector = if (settings.musicEnabled) Icons.Filled.MusicNote else Icons.AutoMirrored.Filled.VolumeOff,
                                     contentDescription = GameWorldLocalization.musicSettingLabel(lang),
                                     tint = if (settings.musicEnabled) Color(0xFF88F2B0) else Color(0xFFFF8888),
                                     modifier = Modifier.size(14.dp)

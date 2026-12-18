@@ -12,7 +12,11 @@ struct ManorSceneView: UIViewRepresentable {
         view.preferredFramesPerSecond = 60
 
         let scene = SCNScene()
-        scene.background.contents = UIColor(red: 0.035, green: 0.027, blue: 0.055, alpha: 1.0)
+        if let sky = UIImage(named: "img_skybox_night_1797168480533.jpg") {
+            scene.background.contents = sky
+        } else {
+            scene.background.contents = UIColor(red: 0.035, green: 0.027, blue: 0.055, alpha: 1.0)
+        }
         scene.fogStartDistance = 2.5
         scene.fogEndDistance = 13.0
         scene.fogColor = UIColor(red: 0.04, green: 0.03, blue: 0.06, alpha: 1.0)

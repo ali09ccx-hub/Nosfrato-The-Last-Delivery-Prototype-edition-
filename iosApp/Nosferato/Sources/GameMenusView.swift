@@ -68,11 +68,33 @@ struct FirstLaunchSetupView: View {
 struct TitleMenuView: View {
     @EnvironmentObject var engine: GameEngine
 
+    private var manorCoverImage: UIImage? {
+        UIImage(named: "img_manor_title_1796981845055.jpg")
+    }
+
+    private var emblemLogoImage: UIImage? {
+        UIImage(named: "ic_nosferato_logo_black_1797327927448.jpg")
+    }
+
     var body: some View {
         let b = LocalizationManager.bundle(for: engine.language)
         ZStack {
             Color(red: 0.035, green: 0.027, blue: 0.055).ignoresSafeArea()
-            VStack(spacing: 16) {
+            if let cover = manorCoverImage {
+                Image(uiImage: cover)
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                    .opacity(0.45)
+            }
+            VStack(spacing: 14) {
+                if let logo = emblemLogoImage {
+                    Image(uiImage: logo)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 96, height: 96)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
                 Text(b.title).font(.largeTitle.bold()).foregroundColor(.red)
                 Text(b.subtitle).font(.subheadline).foregroundColor(.gray)
                 Button(action: { engine.audio.play(.menuClick); engine.screen = .lobby }) {

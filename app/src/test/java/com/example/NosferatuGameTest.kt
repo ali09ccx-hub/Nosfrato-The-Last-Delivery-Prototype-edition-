@@ -1526,7 +1526,83 @@ class NosferatuGameTest {
             engine.release()
         }
     }
+
+    @Test
+    fun nosferatuChamberDoorApproachesAndWallPaintingsAreCompletelyClear() {
+        val doors = ManorMap.initialDoors()
+        val chamberDoor = doors.first { it.id == DoorId.NOSFERATU_CHAMBER_DOOR }
+        assertEquals(2, chamberDoor.floor)
+        assertEquals(18, chamberDoor.gridX)
+        assertEquals(8, chamberDoor.gridZ)
+
+        // Both sides of Nosferatu's Chamber Door ((18,7) promenade & (18,9) inside chamber) must be walkable
+        val openDoors = doors.map { if (it.id == DoorId.NOSFERATU_CHAMBER_DOOR) it.copy(isOpen = true, openProgress = 1f) else it }
+        val (frontX, frontZ) = ManorMap.tileCenter(18, 7)
+        val (doorX, doorZ) = ManorMap.tileCenter(18, 8)
+        val (insideX, insideZ) = ManorMap.tileCenter(18, 9)
+        assertTrue("Promenade side before Nosferatu chamber door must be walkable", ManorMap.isWalkable(2, frontX, frontZ, 0.25f, openDoors))
+        assertTrue("Opened Nosferatu chamber door doorway must be walkable", ManorMap.isWalkable(2, doorX, doorZ, 0.25f, openDoors))
+        assertTrue("Chamber side immediately inside Nosferatu door must be walkable", ManorMap.isWalkable(2, insideX, insideZ, 0.25f, openDoors))
+
+        // No Floor 2 painting or blocking furniture prop may overlap the doorway tile (18, 8)
+        for (dp in ManorMap.DECOR_PROPS) {
+            if (dp.floor != 2) continue
+            val dist = kotlin.math.hypot(dp.x - doorX, dp.z - doorZ)
+            assertTrue("Floor 2 decor ${dp.id} sits too close ($dist m) to Nosferatu chamber door", dist > 2.4f)
+        }
+    }
+
+    @Test
+    fun restoredMusicEngineSynthesizesCleanlyAt44100HzWithZeroChirpingSpikes() {
+        val engine = SoundEngine()
+        try {
+            engine.musicEnabled = true
+            engine.musicVolume = 0.85f
+            engine.sfxVolume = 0.90f
+            // Drive main menu music, exploration, and chase state transitions without throwing
+            engine.updateMusicState(
+                mode = com.example.game.model.GameScreenMode.TITLE,
+                floor = 2,
+                isChasing = false,
+                nosferatuChasing = false,
+                danger = 0f
+            )
+            engine.updateMusicState(
+                mode = com.example.game.model.GameScreenMode.PLAYING,
+                floor = 2,
+                isChasing = true,
+                nosferatuChasing = true,
+                danger = 0.95f
+            )
+
+            // High-frequency metallic drop / water / wind SFX must remain slew-bounded (no 44.1 kHz ultrasonic chirp/ringing)
+            val checkedEffects = listOf(
+                SoundEffect.KEY_DROP,
+                SoundEffect.WIND_GUST,
+                SoundEffect.DOOR_CREAK,
+                SoundEffect.DOOR_SLAM,
+                SoundEffect.NOSFERATU_VAMPIRE_SCREAM,
+                SoundEffect.GRAMOPHONE_PLAY
+            )
+            for (sfx in checkedEffects) {
+                val pcm = engine.synthesize(sfx)
+                assertTrue("$sfx at 44.1kHz must produce crisp waveform", pcm.size >= 4000)
+                var maxStepDelta = 0
+                for (i in 1 until pcm.size) {
+                    val d = abs(pcm[i].toInt() - pcm[i - 1].toInt())
+                    if (d > maxStepDelta) maxStepDelta = d
+                }
+                assertTrue(
+                    "$sfx step delta ($maxStepDelta) exceeded anti-chirp limit",
+                    maxStepDelta < 22000
+                )
+            }
+        } finally {
+            engine.release()
+        }
+    }
 }
+
 
 
 

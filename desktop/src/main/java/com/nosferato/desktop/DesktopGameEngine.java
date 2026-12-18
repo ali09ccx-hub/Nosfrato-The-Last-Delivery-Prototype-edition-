@@ -346,6 +346,7 @@ public final class DesktopGameEngine {
             return;
         }
 
+        audio.inMenu = (screen == Screen.TITLE || screen == Screen.LOBBY || screen == Screen.OPENING_CUTSCENE || screen == Screen.SETTINGS);
         if (screen != Screen.PLAYING) {
             audio.inChase = false;
             return;
