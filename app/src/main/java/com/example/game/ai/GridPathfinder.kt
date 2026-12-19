@@ -59,6 +59,10 @@ object GridPathfinder {
         canOpenUnlockedDoors: Boolean = true,
         mineZoneOnly: Boolean = false,
         cookZoneOnly: Boolean = false,
+        outdoorZoneOnly: Boolean = false,
+        guestHouseOnly: Boolean = false,
+        frontGardenOnly: Boolean = false,
+        manorOnly: Boolean = false,
         maxVisited: Int = 1200
     ): List<FloorWaypoint> {
         if (!canChangeFloors && startFloor != goalFloor) return emptyList()
@@ -98,10 +102,10 @@ object GridPathfinder {
             for (d in DIRS) {
                 val nx = cur.x + d[0]
                 val nz = cur.z + d[1]
-                if (!isTilePassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)) continue
+                if (!isTilePassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)) continue
                 if (d[0] != 0 && d[1] != 0) {
-                    if (!isTilePassable(cur.floor, cur.x + d[0], cur.z, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly) ||
-                        !isTilePassable(cur.floor, cur.x, cur.z + d[1], doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)
+                    if (!isTilePassable(cur.floor, cur.x + d[0], cur.z, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly) ||
+                        !isTilePassable(cur.floor, cur.x, cur.z + d[1], doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)
                     ) continue
                 }
                 val nCode = pack(cur.floor, nx, nz)
@@ -162,24 +166,29 @@ object GridPathfinder {
         puzzle: PuzzleProgress,
         canOpenUnlockedDoors: Boolean,
         mineZoneOnly: Boolean,
-        cookZoneOnly: Boolean = false
+        cookZoneOnly: Boolean = false,
+        outdoorZoneOnly: Boolean = false,
+        guestHouseOnly: Boolean = false,
+        frontGardenOnly: Boolean = false,
+        manorOnly: Boolean = false
     ): Boolean {
         if (floor !in 0 until ManorMap.FLOOR_COUNT || tx !in 0 until ManorMap.MAP_WIDTH || tz !in 0 until ManorMap.MAP_HEIGHT) {
             return false
         }
         if (mineZoneOnly && !ManorMap.isInMineTile(floor, tx, tz)) return false
         if (cookZoneOnly && !ManorMap.isInCookZone(floor, tx, tz)) return false
+        if (outdoorZoneOnly && !ManorMap.isInOutdoorTile(floor, tx, tz)) return false
+        if (guestHouseOnly && !ManorMap.isInGuestHouseTile(floor, tx, tz)) return false
+        if (frontGardenOnly && !ManorMap.isInFrontGardenTile(floor, tx, tz)) return false
+        if (manorOnly && !ManorMap.isInManorTile(floor, tx, tz)) return false
         val ch = ManorMap.tileAt(floor, tx, tz)
         if (ManorMap.isSolidStaticTile(ch) || ManorMap.isCrouchOnlyTile(ch)) return false
         if (ch == 'W' && !puzzle.mineWallBreached) return false
-        if (floor == 0 && !puzzle.minecartMoved && tx == ManorMap.MINECART_TILE.first && tz == ManorMap.MINECART_TILE.second) {
-            return false
-        }
         if (ch == 'D' || ch == 'G') {
             val door = doors.firstOrNull { it.floor == floor && it.gridX == tx && it.gridZ == tz } ?: return false
             if (door.isBetaLocked || door.isMazePortal || door.isGenieEscapeDoor) return false
             if (door.isOpen || door.openProgress >= 0.65f) return true
-            if (door.isLocked || door.isMetalBarred || door.isMountainGate) return false
+            if (door.isLocked || door.isMetalBarred || door.isMountainGate || door.isElectricFence) return false
             return canOpenUnlockedDoors
         }
         return true
@@ -203,6 +212,10 @@ object GridPathfinder {
         canOpenUnlockedDoors: Boolean = true,
         mineZoneOnly: Boolean = false,
         cookZoneOnly: Boolean = false,
+        outdoorZoneOnly: Boolean = false,
+        guestHouseOnly: Boolean = false,
+        frontGardenOnly: Boolean = false,
+        manorOnly: Boolean = false,
         maxVisited: Int = 2800
     ): List<FloorWaypoint> {
         if (!canChangeFloors && startFloor != goalFloor) return emptyList()
@@ -213,12 +226,12 @@ object GridPathfinder {
 
         val (sx, sz) = nearestPassableSubCell(
             startFloor, rawSx, rawSz, startWorldX, startWorldZ,
-            doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly
+            doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly
         ) ?: (rawSx to rawSz)
 
         val (gx, gz) = nearestPassableSubCell(
             goalFloor, rawGx, rawGz, goalWorldX, goalWorldZ,
-            doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly
+            doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly
         ) ?: return emptyList()
 
         if (startFloor == goalFloor && sx == gx && sz == gz) return emptyList()
@@ -252,10 +265,10 @@ object GridPathfinder {
             for (d in DIRS) {
                 val nx = cur.x + d[0]
                 val nz = cur.z + d[1]
-                if (!isSubCellPassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)) continue
+                if (!isSubCellPassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)) continue
                 if (d[0] != 0 && d[1] != 0) {
-                    if (!isSubCellPassable(cur.floor, cur.x + d[0], cur.z, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly) ||
-                        !isSubCellPassable(cur.floor, cur.x, cur.z + d[1], doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)
+                    if (!isSubCellPassable(cur.floor, cur.x + d[0], cur.z, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly) ||
+                        !isSubCellPassable(cur.floor, cur.x, cur.z + d[1], doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)
                     ) continue
                 }
                 val nCode = pack(cur.floor, nx, nz)
@@ -276,7 +289,7 @@ object GridPathfinder {
                 for (portalTarget in transitions) {
                     val psx = (portalTarget.tx * ManorMap.SUB_GRID_SCALE + (cur.x and 1)).coerceIn(0, ManorMap.SUB_WIDTH - 1)
                     val psz = (portalTarget.tz * ManorMap.SUB_GRID_SCALE + (cur.z and 1)).coerceIn(0, ManorMap.SUB_HEIGHT - 1)
-                    if (!isSubCellPassable(portalTarget.floor, psx, psz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)) continue
+                    if (!isSubCellPassable(portalTarget.floor, psx, psz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)) continue
                     val nCode = pack(portalTarget.floor, psx, psz)
                     if (nCode !in closed) {
                         val tentativeG = cur.g + 24
@@ -301,7 +314,11 @@ object GridPathfinder {
         puzzle: PuzzleProgress,
         canOpenUnlockedDoors: Boolean,
         mineZoneOnly: Boolean,
-        cookZoneOnly: Boolean = false
+        cookZoneOnly: Boolean = false,
+        outdoorZoneOnly: Boolean = false,
+        guestHouseOnly: Boolean = false,
+        frontGardenOnly: Boolean = false,
+        manorOnly: Boolean = false
     ): Boolean {
         if (floor !in 0 until ManorMap.FLOOR_COUNT || sx !in 0 until ManorMap.SUB_WIDTH || sz !in 0 until ManorMap.SUB_HEIGHT) {
             return false
@@ -309,7 +326,7 @@ object GridPathfinder {
         if (ManorMap.isSubCellBlockedStatic(floor, sx, sz)) return false
         val tx = sx / ManorMap.SUB_GRID_SCALE
         val tz = sz / ManorMap.SUB_GRID_SCALE
-        return isTilePassable(floor, tx, tz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)
+        return isTilePassable(floor, tx, tz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)
     }
 
     private fun nearestPassableSubCell(
@@ -322,9 +339,13 @@ object GridPathfinder {
         puzzle: PuzzleProgress,
         canOpenUnlockedDoors: Boolean,
         mineZoneOnly: Boolean,
-        cookZoneOnly: Boolean
+        cookZoneOnly: Boolean,
+        outdoorZoneOnly: Boolean,
+        guestHouseOnly: Boolean,
+        frontGardenOnly: Boolean,
+        manorOnly: Boolean
     ): Pair<Int, Int>? {
-        if (isSubCellPassable(floor, sx, sz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)) {
+        if (isSubCellPassable(floor, sx, sz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)) {
             return sx to sz
         }
         var bestX = -1
@@ -336,7 +357,7 @@ object GridPathfinder {
                     if (abs(dx) != rad && abs(dz) != rad) continue
                     val cx = sx + dx
                     val cz = sz + dz
-                    if (!isSubCellPassable(floor, cx, cz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly)) continue
+                    if (!isSubCellPassable(floor, cx, cz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)) continue
                     val (wx, wz) = ManorMap.subCellCenter(cx, cz)
                     val dSq = (wx - worldX) * (wx - worldX) + (wz - worldZ) * (wz - worldZ)
                     if (dSq < bestDistSq) {

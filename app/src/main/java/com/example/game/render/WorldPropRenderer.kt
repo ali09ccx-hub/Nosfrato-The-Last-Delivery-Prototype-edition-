@@ -1,6 +1,7 @@
 package com.example.game.render
 
 import android.opengl.Matrix
+import com.example.game.model.BETA_010_ACTIVE
 import com.example.game.model.DecorKind
 import com.example.game.model.DecorProp
 import com.example.game.model.DoorState
@@ -378,22 +379,123 @@ class WorldPropRenderer(
      */
     private fun wallTextureFor(floor: Int, tx: Int, tz: Int): TextureKind = when (floor) {
         0 -> when {
-            tx <= 7 && tz <= 6 -> TextureKind.MINE_ROCK
-            tx >= 13 && tz <= 9 -> TextureKind.LAB_TILE
-            tx <= 7 && tz >= 12 -> TextureKind.PRISON_WALL
+            tx <= 6 && tz <= 5 -> TextureKind.MINE_ROCK
+            tx in 14..20 && tz <= 8 -> TextureKind.LAB_TILE
+            tx in 14..20 && tz in 9..15 -> TextureKind.PANEL_METAL
+            tx <= 5 && tz >= 12 -> TextureKind.PRISON_WALL
             else -> TextureKind.STONE_WALL
         }
-        1 -> when {
-            tx <= 7 && tz in 6..12 -> TextureKind.LIBRARY_WALL
-            else -> TextureKind.PALACE_WALLPAPER
+        1 -> if (BETA_010_ACTIVE) {
+            when {
+                tx <= 6 && tz in 6..12 -> TextureKind.LIBRARY_WALL
+                tx <= 6 && tz in 13..18 -> TextureKind.PALACE_WALLPAPER
+                tx <= 6 && tz >= 19 -> TextureKind.ARCHIVE_WOOD
+                tx in 14..20 && tz in 6..11 -> TextureKind.KITCHEN_WALL
+                tx in 14..20 && tz >= 20 -> TextureKind.PANEL_METAL
+                tx in 24..29 && tz in 6..11 -> TextureKind.GENERATOR_STEEL
+                tx >= 23 && tz >= 12 -> TextureKind.GUESTHOUSE_WALL
+                else -> TextureKind.PALACE_WALLPAPER
+            }
+        } else {
+            when {
+                tx <= 7 && tz in 6..14 -> TextureKind.LIBRARY_WALL
+                tx <= 7 && tz >= 15 -> TextureKind.ARCHIVE_WOOD
+                tx in 13..21 && tz in 14..20 -> TextureKind.PANEL_METAL
+                tx >= 30 && tz in 8..13 -> TextureKind.GENERATOR_STEEL
+                tx >= 31 && tz >= 22 -> TextureKind.PORCELAIN_TILE
+                tx >= 24 && tz >= 15 -> TextureKind.GUESTHOUSE_WALL
+                else -> TextureKind.PALACE_WALLPAPER
+            }
         }
         2 -> when {
-            tx <= 7 && tz in 8..12 -> TextureKind.KITCHEN_WALL
+            !BETA_010_ACTIVE && tx <= 6 && tz in 10..15 -> TextureKind.KITCHEN_WALL
+            BETA_010_ACTIVE && tx >= 14 && tz in 6..13 -> TextureKind.PALACE_WALLPAPER
             else -> TextureKind.ROYAL_WALL
         }
         3 -> TextureKind.ROYAL_WALL
         4 -> TextureKind.YELLOW_MAZE_WALL
+        ManorMap.FLOOR_SUB_BASEMENT -> TextureKind.CRYPT_STONE
         else -> TextureKind.DEAD_BARK
+    }
+
+    /**
+     * GOLDEN RULE: Every wall face takes the texture of the EXACT room/space that face LOOKS INTO!
+     * For example, the Generator Room wall uses GENERATOR_STEEL on the interior face facing inside
+     * the Generator Room, and STONE_WALL on the opposite face facing the garden/courtyard!
+     */
+    private fun wallTextureForFace(floor: Int, adjTx: Int, adjTz: Int, fallbackTx: Int, fallbackTz: Int): TextureKind {
+        if (adjTx !in 0 until ManorMap.MAP_WIDTH || adjTz !in 0 until ManorMap.MAP_HEIGHT) {
+            return if (floor == 1) TextureKind.STONE_WALL else wallTextureFor(floor, fallbackTx, fallbackTz)
+        }
+        val adjCh = ManorMap.tileAt(floor, adjTx, adjTz)
+        if (floor == 1 && (adjCh == 'g' || adjCh == 'G' || adjCh == 'F')) {
+            return TextureKind.STONE_WALL
+        }
+        if (BETA_010_ACTIVE) {
+            return when (floor) {
+                1 -> when {
+                    adjTx in 24..28 && adjTz in 7..10 -> TextureKind.GENERATOR_STEEL
+                    adjTx in 15..19 && adjTz in 7..10 -> TextureKind.KITCHEN_WALL
+                    adjTx in 1..5 && adjTz in 7..11 -> TextureKind.LIBRARY_WALL
+                    adjTx in 1..5 && adjTz in 19..23 -> TextureKind.ARCHIVE_WOOD
+                    adjTx in 15..19 && adjTz in 21..23 -> TextureKind.PANEL_METAL
+                    adjTx in 24..34 && adjTz in 12..23 -> TextureKind.GUESTHOUSE_WALL
+                    adjTx in 7..9 && adjTz in 17..19 -> TextureKind.STONE_WALL
+                    else -> TextureKind.PALACE_WALLPAPER
+                }
+                2 -> when {
+                    adjTx in 15..19 && adjTz in 7..12 -> TextureKind.ROYAL_WALL
+                    adjTx in 1..5 && adjTz in 14..18 -> TextureKind.ARCHIVE_WOOD
+                    adjTx in 1..5 && adjTz in 7..12 -> TextureKind.PALACE_WALLPAPER
+                    adjTx in 15..19 && adjTz in 14..18 -> TextureKind.PALACE_WALLPAPER
+                    else -> TextureKind.ROYAL_WALL
+                }
+                else -> wallTextureFor(floor, fallbackTx, fallbackTz)
+            }
+        }
+        return wallTextureFor(floor, adjTx, adjTz)
+    }
+
+    private fun emitPerFaceCulledBox(
+        b: (TextureKind) -> MeshBuilder,
+        floor: Int,
+        tx: Int,
+        tz: Int,
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        posY: Boolean,
+        negY: Boolean,
+        negZ: Boolean,
+        posZ: Boolean,
+        posX: Boolean,
+        negX: Boolean,
+        uScale: Float = 1f,
+        vScale: Float = 1f
+    ) {
+        if (negZ) {
+            val t = wallTextureForFace(floor, tx, tz - 1, tx, tz)
+            b(t).addCulledBox(cx, cy, cz, sx, sy, sz, uScale, vScale, posZ = false, negZ = true, negX = false, posX = false, posY = false, negY = false)
+        }
+        if (posZ) {
+            val t = wallTextureForFace(floor, tx, tz + 1, tx, tz)
+            b(t).addCulledBox(cx, cy, cz, sx, sy, sz, uScale, vScale, posZ = true, negZ = false, negX = false, posX = false, posY = false, negY = false)
+        }
+        if (posX) {
+            val t = wallTextureForFace(floor, tx + 1, tz, tx, tz)
+            b(t).addCulledBox(cx, cy, cz, sx, sy, sz, uScale, vScale, posZ = false, negZ = false, negX = false, posX = true, posY = false, negY = false)
+        }
+        if (negX) {
+            val t = wallTextureForFace(floor, tx - 1, tz, tx, tz)
+            b(t).addCulledBox(cx, cy, cz, sx, sy, sz, uScale, vScale, posZ = false, negZ = false, negX = true, posX = false, posY = false, negY = false)
+        }
+        if (posY || negY) {
+            val capTex = if (floor == 1) TextureKind.STONE_WALL else wallTextureFor(floor, tx, tz)
+            b(capTex).addCulledBox(cx, cy, cz, sx, sy, sz, uScale, vScale, posZ = false, negZ = false, negX = false, posX = false, posY = posY, negY = negY)
+        }
     }
 
     private fun bakeFloorStaticGeometry(floor: Int): Map<TextureKind, Mesh> {
@@ -413,9 +515,9 @@ class WorldPropRenderer(
                 val ch = grid[tz][tx]
                 val cx = (tx + 0.5f) * s
                 val cz = (tz + 0.5f) * s
-                // Open-sky tiles: Garden grass/fence tiles on Floor 1 (tz <= 4 or East Statue Grove tx >= 24, NEVER indoor Sitting Lounge!)
+                // Open-sky tiles: Garden grass/fence tiles on Floor 1
                 val isGardenTile = floor == 1 && (ch == 'g' || ch == 'G' || ch == 'F')
-                val isGardenWallCap = floor == 1 && ch == '#' && (tz <= 5 || tx >= 23)
+                val isGardenWallCap = floor == 1 && ch == '#'
                 val isMine = floor == 0 && (ch == 'm' || ch == 'W' || ch == 'g')
                 val isLab = floor == 0 && ch == 'l'
                 val isYellowMaze = floor == ManorMap.FLOOR_YELLOW_MAZE
@@ -431,16 +533,28 @@ class WorldPropRenderer(
                     val sSolid = isSolidTile(tx, tz + 1)
                     val eSolid = isSolidTile(tx + 1, tz)
                     val wSolid = isSolidTile(tx - 1, tz)
-                    val wallTex = if (ch == 'Y') TextureKind.YELLOW_MAZE_WALL else wallTextureFor(floor, tx, tz)
-                    b(wallTex).addCulledBox(
-                        cx, baseY + wallH * 0.5f, cz, s, wallH, s,
-                        posY = isGardenWallCap,
-                        negY = false,
-                        negZ = !nSolid,
-                        posZ = !sSolid,
-                        posX = !eSolid,
-                        negX = !wSolid
-                    )
+                    if (ch == 'Y') {
+                        b(TextureKind.YELLOW_MAZE_WALL).addCulledBox(
+                            cx, baseY + wallH * 0.5f, cz, s, wallH, s,
+                            posY = isGardenWallCap,
+                            negY = false,
+                            negZ = !nSolid,
+                            posZ = !sSolid,
+                            posX = !eSolid,
+                            negX = !wSolid
+                        )
+                    } else {
+                        emitPerFaceCulledBox(
+                            ::b, floor, tx, tz,
+                            cx, baseY + wallH * 0.5f, cz, s, wallH, s,
+                            posY = isGardenWallCap,
+                            negY = false,
+                            negZ = !nSolid,
+                            posZ = !sSolid,
+                            posX = !eSolid,
+                            negX = !wSolid
+                        )
+                    }
                 } else if (ch == 'F' && isDarkForest) {
                     // Dark Forest outer perimeter: dense pine border trees instead of garden iron fence!
                     b(TextureKind.FOREST_GROUND).addFloorQuad(cx, baseY, cz, s, s)
@@ -542,7 +656,7 @@ class WorldPropRenderer(
                         b(TextureKind.RUSTED_IRON).addBox(cx + 0.75f, baseY + 1.45f, frontZ - 0.04f, 0.14f, 2.8f, 0.14f)
                     }
                 } else {
-                    // Walkable floor surface (skip flat floor on 'V' down-stair cutout, and SEAL the 0.60m inter-floor slab skirt!)
+                    // Walkable floor surface (skip flat floor on 'V' down-stair cutout, and SEAL the 0.66m inter-floor slab skirt!)
                     if (ch != 'V') {
                         val floorTex = when {
                             ch == 'y' || isYellowMaze -> TextureKind.YELLOW_MAZE_FLOOR
@@ -550,12 +664,16 @@ class WorldPropRenderer(
                             ch == 'g' || ch == 'G' -> TextureKind.GARDEN_GRASS
                             isMine -> TextureKind.MINE_ROCK
                             isLab -> TextureKind.LAB_TILE
+                            BETA_010_ACTIVE && floor == 1 && tx in 15..19 && tz in 7..10 -> TextureKind.KITCHEN_TILE
+                            BETA_010_ACTIVE && floor == 1 && tx in 24..28 && tz in 7..10 -> TextureKind.BASEMENT_FLOOR
+                            !BETA_010_ACTIVE && floor == 1 && tx in 32..35 && tz in 23..25 -> TextureKind.PORCELAIN_TILE
+                            floor == ManorMap.FLOOR_SUB_BASEMENT -> TextureKind.CRYPT_STONE
                             ch == 'k' -> TextureKind.KITCHEN_TILE
-                            ch == ',' -> if (floor == 2 && tz == 7) TextureKind.CARPET_CRIMSON else TextureKind.WOOD_FLOOR
+                            ch == ',' -> if (floor == 2 && tz in 8..9) TextureKind.CARPET_CRIMSON else TextureKind.WOOD_FLOOR
                             else -> TextureKind.BASEMENT_FLOOR
                         }
                         b(floorTex).addFloorQuad(cx, baseY, cz, s, s)
-                    } else if (floor > 0) {
+                    } else if (floor != ManorMap.FLOOR_SUB_BASEMENT) {
                         // Airtight 0.66m inter-floor stairwell masonry fascia walls around 'V' cutout — ZERO seeing under the floor!
                         val slabH = ManorMap.FLOOR_HEIGHT - ManorMap.WALL_HEIGHT + 0.06f
                         val slabY = baseY - slabH * 0.5f + 0.02f
@@ -574,16 +692,23 @@ class WorldPropRenderer(
                         }
                     }
 
-                    // Secret Crouch-Only Wall Crawlhole ('c'): low 1.24m tunnel opening with solid masonry above & timber jambs!
+                    // Secret Crouch-Only Wall Crawlhole ('c'): orientation-aware 1.24m tunnel opening with solid masonry above & timber lintel!
                     if (ch == 'c') {
                         val crawlH = 1.24f
                         val topH = wallH - crawlH
-                        val wallTex = wallTextureFor(floor, tx, tz)
-                        b(wallTex).addBox(cx, baseY + crawlH + topH * 0.5f, cz, s - 0.01f, topH, s - 0.01f, uScale = 0.7f, vScale = 0.6f)
-                        // North/South flanking masonry pillars leaving a 1.32m wide crawl opening along X
-                        b(wallTex).addBox(cx, baseY + crawlH * 0.5f, cz - s * 0.40f, s - 0.01f, crawlH, s * 0.20f)
-                        b(wallTex).addBox(cx, baseY + crawlH * 0.5f, cz + s * 0.40f, s - 0.01f, crawlH, s * 0.20f)
-                        b(TextureKind.DARK_WOOD).addBox(cx, baseY + crawlH + 0.04f, cz, s + 0.04f, 0.10f, s * 0.64f)
+                        val isHorizontalWall =
+                            ManorMap.tileAt(floor, tx - 1, tz) == '#' || ManorMap.tileAt(floor, tx + 1, tz) == '#'
+                        if (isHorizontalWall) {
+                            emitPerFaceCulledBox(::b, floor, tx, tz, cx, baseY + crawlH + topH * 0.5f, cz, s - 0.01f, topH, s - 0.01f, posY = false, negY = true, negZ = true, posZ = true, posX = false, negX = false, uScale = 1f, vScale = 0.65f)
+                            emitPerFaceCulledBox(::b, floor, tx, tz, cx - s * 0.40f, baseY + crawlH * 0.5f, cz, s * 0.20f, crawlH, s - 0.01f, posY = false, negY = false, negZ = true, posZ = true, posX = true, negX = false, uScale = 0.25f, vScale = 0.45f)
+                            emitPerFaceCulledBox(::b, floor, tx, tz, cx + s * 0.40f, baseY + crawlH * 0.5f, cz, s * 0.20f, crawlH, s - 0.01f, posY = false, negY = false, negZ = true, posZ = true, posX = false, negX = true, uScale = 0.25f, vScale = 0.45f)
+                            b(TextureKind.DARK_WOOD).addBox(cx, baseY + crawlH + 0.04f, cz, s * 0.64f, 0.10f, s + 0.04f)
+                        } else {
+                            emitPerFaceCulledBox(::b, floor, tx, tz, cx, baseY + crawlH + topH * 0.5f, cz, s - 0.01f, topH, s - 0.01f, posY = false, negY = true, negZ = false, posZ = false, posX = true, negX = true, uScale = 1f, vScale = 0.65f)
+                            emitPerFaceCulledBox(::b, floor, tx, tz, cx, baseY + crawlH * 0.5f, cz - s * 0.40f, s - 0.01f, crawlH, s * 0.20f, posY = false, negY = false, negZ = false, posZ = true, posX = true, negX = true, uScale = 0.25f, vScale = 0.45f)
+                            emitPerFaceCulledBox(::b, floor, tx, tz, cx, baseY + crawlH * 0.5f, cz + s * 0.40f, s - 0.01f, crawlH, s * 0.20f, posY = false, negY = false, negZ = true, posZ = false, posX = true, negX = true, uScale = 0.25f, vScale = 0.45f)
+                            b(TextureKind.DARK_WOOD).addBox(cx, baseY + crawlH + 0.04f, cz, s + 0.04f, 0.10f, s * 0.64f)
+                        }
                     }
 
                     // Ceiling surface (strictly open sky ONLY on exterior Garden tiles, Dark Forest, & outside Mine Canyon Exit; NEVER inside Sitting Lounge!)
@@ -609,13 +734,13 @@ class WorldPropRenderer(
                         val lintelH = wallH - doorH    // 1.10m solid wall header above door!
 
                         if (!isVertical) {
-                            // Horizontal wall (East-West): left & right side walls + full-depth header lintel
+                            // Horizontal wall (East-West): left & right side walls + full-depth header lintel (PER-FACE room textures!)
                             val leftX = cx - s * 0.5f + sideW * 0.5f
                             val rightX = cx + s * 0.5f - sideW * 0.5f
-                            b(wallTex).addBox(leftX, baseY + wallH * 0.5f, cz, sideW + 0.01f, wallH, wallThick, uScale = 0.25f)
-                            b(wallTex).addBox(rightX, baseY + wallH * 0.5f, cz, sideW + 0.01f, wallH, wallThick, uScale = 0.25f)
+                            emitPerFaceCulledBox(::b, floor, tx, tz, leftX, baseY + wallH * 0.5f, cz, sideW + 0.01f, wallH, wallThick, posY = false, negY = false, negZ = true, posZ = true, posX = true, negX = false, uScale = 0.25f)
+                            emitPerFaceCulledBox(::b, floor, tx, tz, rightX, baseY + wallH * 0.5f, cz, sideW + 0.01f, wallH, wallThick, posY = false, negY = false, negZ = true, posZ = true, posX = false, negX = true, uScale = 0.25f)
                             if (lintelH > 0.05f) {
-                                b(wallTex).addBox(cx, baseY + doorH + lintelH * 0.5f, cz, doorW + 0.02f, lintelH, wallThick, uScale = 0.6f, vScale = 0.35f)
+                                emitPerFaceCulledBox(::b, floor, tx, tz, cx, baseY + doorH + lintelH * 0.5f, cz, doorW + 0.02f, lintelH, wallThick, posY = false, negY = true, negZ = true, posZ = true, posX = false, negX = false, uScale = 0.6f, vScale = 0.35f)
                             }
                             // 3D Carved Chamfered Doorframe Posts, Lintel Crown & Hardwood Threshold Sill (zero gaps!)
                             val fDepth = wallThick * 0.32f
@@ -624,13 +749,13 @@ class WorldPropRenderer(
                             b(frameTex).addChamferedBox(cx, baseY + doorH + 0.055f, cz, doorW + 0.24f, 0.13f, fDepth + 0.04f, bevel = 0.016f)
                             b(frameTex).addBox(cx, baseY + 0.008f, cz, doorW + 0.08f, 0.018f, fDepth * 0.92f)
                         } else {
-                            // Vertical wall (North-South — e.g. Cell #1 & Cell #2 Doors!): north & south side walls + full-depth header lintel
+                            // Vertical wall (North-South): north & south side walls + full-depth header lintel (PER-FACE room textures!)
                             val northZ = cz - s * 0.5f + sideW * 0.5f
                             val southZ = cz + s * 0.5f - sideW * 0.5f
-                            b(wallTex).addBox(cx, baseY + wallH * 0.5f, northZ, wallThick, wallH, sideW + 0.01f, uScale = 0.25f)
-                            b(wallTex).addBox(cx, baseY + wallH * 0.5f, southZ, wallThick, wallH, sideW + 0.01f, uScale = 0.25f)
+                            emitPerFaceCulledBox(::b, floor, tx, tz, cx, baseY + wallH * 0.5f, northZ, wallThick, wallH, sideW + 0.01f, posY = false, negY = false, negZ = false, posZ = true, posX = true, negX = true, uScale = 0.25f)
+                            emitPerFaceCulledBox(::b, floor, tx, tz, cx, baseY + wallH * 0.5f, southZ, wallThick, wallH, sideW + 0.01f, posY = false, negY = false, negZ = true, posZ = false, posX = true, negX = true, uScale = 0.25f)
                             if (lintelH > 0.05f) {
-                                b(wallTex).addBox(cx, baseY + doorH + lintelH * 0.5f, cz, wallThick, lintelH, doorW + 0.02f, uScale = 0.6f, vScale = 0.35f)
+                                emitPerFaceCulledBox(::b, floor, tx, tz, cx, baseY + doorH + lintelH * 0.5f, cz, wallThick, lintelH, doorW + 0.02f, posY = false, negY = true, negZ = false, posZ = false, posX = true, negX = true, uScale = 0.6f, vScale = 0.35f)
                             }
                             // 3D Carved Chamfered Doorframe Posts, Lintel Crown & Hardwood Threshold Sill
                             val fDepth = wallThick * 0.32f
@@ -668,31 +793,47 @@ class WorldPropRenderer(
             }
         }
 
-        // --- REAL 3D WALKABLE STAIRCASES (A, B, and newly unlocked Alpha 2 Staircase C!) ---
-        if (floor == 0) {
+        // --- REAL 3D WALKABLE STAIRCASES ---
+        if (!BETA_010_ACTIVE && floor == 0) {
             bakeStaircase(
                 b(TextureKind.DARK_WOOD), b(TextureKind.CARPET_CRIMSON), b(TextureKind.GOLD_BRASS),
-                minX = 10f * s, maxX = 12f * s, startZ = 13f * s, endZ = 10f * s,
+                minX = 8f * s, maxX = 10f * s, startZ = 19f * s, endZ = 16f * s,
                 startY = 0f, endY = ManorMap.FLOOR_HEIGHT, steps = 16
             )
         }
         if (floor == 1) {
-            bakeStaircase(
-                b(TextureKind.DARK_WOOD), b(TextureKind.CARPET_CRIMSON), b(TextureKind.GOLD_BRASS),
-                minX = 10f * s, maxX = 12f * s, startZ = 14f * s, endZ = 17f * s,
-                startY = ManorMap.FLOOR_HEIGHT, endY = ManorMap.FLOOR_HEIGHT * 2f, steps = 16
-            )
+            if (BETA_010_ACTIVE) {
+                // Beta 0.10 Grand Atrium Staircase B (tx 9..10, tz 10..12 climbing North from South entry)
+                bakeStaircase(
+                    b(TextureKind.DARK_WOOD), b(TextureKind.CARPET_CRIMSON), b(TextureKind.GOLD_BRASS),
+                    minX = 9f * s, maxX = 11f * s, startZ = 13f * s, endZ = 10f * s,
+                    startY = ManorMap.FLOOR_HEIGHT, endY = ManorMap.FLOOR_HEIGHT * 2f, steps = 16
+                )
+            } else {
+                bakeStaircase(
+                    b(TextureKind.DARK_WOOD), b(TextureKind.CARPET_CRIMSON), b(TextureKind.GOLD_BRASS),
+                    minX = 14f * s, maxX = 16f * s, startZ = 11f * s, endZ = 14f * s,
+                    startY = ManorMap.FLOOR_HEIGHT, endY = ManorMap.FLOOR_HEIGHT * 2f, steps = 16
+                )
+            }
             bakeGardenTreesAndMountains(b(TextureKind.DEAD_BARK), b(TextureKind.GARDEN_GRASS), b(TextureKind.MOUNTAIN_ROCK), baseY)
             bakeExteriorManorUpperFacade(builders, baseY, s, wallH)
         }
-        if (floor == 2) {
+        if (!BETA_010_ACTIVE && floor == 2) {
             bakeStaircase(
                 b(TextureKind.DARK_WOOD), b(TextureKind.CARPET_CRIMSON), b(TextureKind.GOLD_BRASS),
-                minX = 10f * s, maxX = 12f * s, startZ = 10f * s, endZ = 13f * s,
+                minX = 6f * s, maxX = 8f * s, startZ = 11f * s, endZ = 14f * s,
                 startY = ManorMap.FLOOR_HEIGHT * 2f, endY = ManorMap.FLOOR_HEIGHT * 3f, steps = 16
             )
         }
-        if (floor in 1..3) {
+        if (!BETA_010_ACTIVE && floor == ManorMap.FLOOR_SUB_BASEMENT) {
+            bakeStaircase(
+                b(TextureKind.CRYPT_STONE), b(TextureKind.CARPET_CRIMSON), b(TextureKind.RUSTED_IRON),
+                minX = 12f * s, maxX = 14f * s, startZ = 24f * s, endZ = 21f * s,
+                startY = -ManorMap.FLOOR_HEIGHT, endY = 0f, steps = 16
+            )
+        }
+        if ((BETA_010_ACTIVE && floor in 1..2) || (!BETA_010_ACTIVE && floor in 1..3)) {
             bakePalaceWindowsAndLuxury(builders, floor, baseY, s, wallH)
         }
 
@@ -710,8 +851,8 @@ class WorldPropRenderer(
             }
         }
 
-        // --- FLOOR 1: TWO GIANT LIBRARIES BOOKSHELF ROWS ---
-        for (sh in ManorMap.LIBRARY_SHELVES) {
+        // --- FLOOR 1 & FLOOR 3: BOOKSHELF ROWS ---
+        for (sh in ManorMap.BOOKSHELVES) {
             if (sh.floor == floor) {
                 b(TextureKind.BOOKSHELF).addBox(sh.x, baseY + 1.48f, sh.z, sh.sx, 2.96f, sh.sz)
                 b(TextureKind.DARK_WOOD).addBox(sh.x, baseY + 3.00f, sh.z, sh.sx + 0.14f, 0.10f, sh.sz + 0.10f)
@@ -1079,6 +1220,242 @@ class WorldPropRenderer(
                 lb(TextureKind.DARK_WOOD).addBox(-0.68f, 0.62f, 0f, 0.12f, 1.24f, 0.22f)
                 lb(TextureKind.DARK_WOOD).addBox(0.68f, 0.62f, 0f, 0.12f, 1.24f, 0.22f)
             }
+            DecorKind.TOILET_PORCELAIN -> {
+                lb(TextureKind.PORCELAIN_TILE).addCylinder(0f, 0.16f, 0.04f, 0.18f, 0.24f, 0.32f, 10)
+                lb(TextureKind.PORCELAIN_TILE).addChamferedBox(0f, 0.36f, 0.06f, 0.44f, 0.10f, 0.50f, bevel = 0.016f)
+                lb(TextureKind.PORCELAIN_TILE).addChamferedBox(0f, 0.62f, -0.18f, 0.44f, 0.44f, 0.20f, bevel = 0.016f)
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.42f, 0.08f, 0.40f, 0.036f, 0.44f, bevel = 0.008f)
+                lb(TextureKind.GOLD_BRASS).addBox(-0.18f, 0.78f, -0.10f, 0.07f, 0.035f, 0.05f)
+            }
+            DecorKind.SINK_VANITY -> {
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.38f, 0f, 0.82f, 0.74f, 0.48f, bevel = 0.014f)
+                lb(TextureKind.PORCELAIN_TILE).addChamferedBox(0f, 0.78f, 0f, 0.86f, 0.09f, 0.52f, bevel = 0.014f)
+                lb(TextureKind.PORCELAIN_TILE).addCylinder(0f, 0.84f, 0.02f, 0.24f, 0.18f, 0.08f, 10)
+                lb(TextureKind.GOLD_BRASS).addCylinder(0f, 0.94f, -0.16f, 0.028f, 0.026f, 0.18f, 8)
+                lb(TextureKind.GOLD_BRASS).addBox(0f, 1.02f, -0.10f, 0.045f, 0.04f, 0.14f)
+                // Oval brass-framed mirror above sink
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0f, 1.54f, -0.22f, 0.66f, 0.82f, 0.045f, bevel = 0.012f)
+                lb(TextureKind.PORCELAIN_TILE).addBox(0f, 1.54f, -0.19f, 0.56f, 0.72f, 0.02f)
+            }
+            DecorKind.INTERROGATION_TABLE -> {
+                for (lx in listOf(-0.66f, 0.66f)) {
+                    for (lz in listOf(-0.34f, 0.34f)) {
+                        lb(TextureKind.RUSTED_IRON).addBox(lx, 0.39f, lz, 0.08f, 0.78f, 0.08f)
+                    }
+                }
+                lb(TextureKind.SAFE_METAL).addChamferedBox(0f, 0.80f, 0f, 1.52f, 0.08f, 0.86f, bevel = 0.014f)
+                lb(TextureKind.FABRIC_LINEN).addBox(-0.22f, 0.855f, 0.05f, 0.36f, 0.025f, 0.26f)
+                // Bolted desk lamp & steel handcuffs
+                lb(TextureKind.GOLD_BRASS).addCylinder(0.46f, 0.86f, -0.18f, 0.11f, 0.09f, 0.05f, 10)
+                lb(TextureKind.RUSTED_IRON).addCylinder(0.46f, 1.06f, -0.18f, 0.024f, 0.020f, 0.38f, 8)
+                lb(TextureKind.ITEM_GOLD).addSphere(0.40f, 1.24f, -0.12f, 0.13f, 0.09f, 0.13f, 5, 8)
+                lb(TextureKind.RUSTED_IRON).addCylinder(-0.56f, 0.855f, 0.22f, 0.07f, 0.07f, 0.025f, 10)
+            }
+            DecorKind.BUNK_BED -> {
+                for (px in listOf(-0.42f, 0.42f)) {
+                    for (pz in listOf(-0.82f, 0.82f)) {
+                        lb(TextureKind.DARK_WOOD).addBox(px, 0.94f, pz, 0.085f, 1.88f, 0.085f)
+                    }
+                }
+                // Lower bunk + upper bunk
+                for (by in listOf(0.36f, 1.28f)) {
+                    lb(TextureKind.DARK_WOOD).addChamferedBox(0f, by, 0f, 0.90f, 0.07f, 1.72f, bevel = 0.010f)
+                    lb(TextureKind.FABRIC_LINEN).addTuftedCushion(0f, by + 0.09f, 0f, 0.82f, 0.12f, 1.60f)
+                    lb(TextureKind.SERVANT_GARB).addChamferedBox(0f, by + 0.16f, 0.22f, 0.84f, 0.05f, 0.92f, bevel = 0.012f)
+                    lb(TextureKind.FABRIC_LINEN).addSphere(0f, by + 0.19f, -0.58f, 0.28f, 0.07f, 0.16f, 5, 10)
+                }
+                // Side climbing ladder
+                lb(TextureKind.RUSTED_IRON).addBox(0.46f, 0.90f, 0.42f, 0.04f, 1.38f, 0.04f)
+                lb(TextureKind.RUSTED_IRON).addBox(0.46f, 0.90f, 0.72f, 0.04f, 1.38f, 0.04f)
+                for (ry in listOf(0.46f, 0.82f, 1.18f)) {
+                    lb(TextureKind.RUSTED_IRON).addBox(0.46f, ry, 0.57f, 0.04f, 0.04f, 0.34f)
+                }
+            }
+            DecorKind.STONE_FOUNTAIN -> {
+                val st = lb(TextureKind.STATUE_STONE)
+                st.addCylinder(0f, 0.24f, 0f, 1.18f, 1.14f, 0.48f, 12)
+                st.addCylinder(0f, 0.86f, 0f, 0.28f, 0.22f, 1.15f, 10)
+                st.addCylinder(0f, 1.34f, 0f, 0.42f, 0.72f, 0.22f, 12)
+                st.addCylinder(0f, 1.68f, 0f, 0.16f, 0.10f, 0.52f, 10)
+                st.addSphere(0f, 1.98f, 0f, 0.16f, 0.18f, 0.16f, 5, 8)
+                lb(TextureKind.GENIE_AURA).addCylinder(0f, 0.42f, 0f, 0.98f, 0.98f, 0.06f, 12)
+                lb(TextureKind.GENIE_AURA).addCylinder(0f, 1.44f, 0f, 0.58f, 0.58f, 0.04f, 12)
+            }
+            DecorKind.PARK_BENCH -> {
+                for (lx in listOf(-0.64f, 0.64f)) {
+                    lb(TextureKind.RUSTED_IRON).addBox(lx, 0.24f, 0f, 0.07f, 0.48f, 0.54f)
+                    lb(TextureKind.RUSTED_IRON).addBox(lx, 0.68f, -0.22f, 0.06f, 0.48f, 0.06f)
+                }
+                lb(TextureKind.BARREL_WOOD).addChamferedBox(0f, 0.48f, 0.02f, 1.46f, 0.065f, 0.52f, bevel = 0.010f)
+                lb(TextureKind.BARREL_WOOD).addChamferedBox(0f, 0.80f, -0.22f, 1.46f, 0.34f, 0.06f, bevel = 0.010f)
+            }
+            DecorKind.GARGOYLE_STATUE -> {
+                val st = lb(TextureKind.STATUE_STONE)
+                st.addChamferedBox(0f, 0.48f, 0f, 0.84f, 0.96f, 0.84f, bevel = 0.022f)
+                st.addChamferedBox(0f, 1.00f, 0f, 0.92f, 0.09f, 0.92f, bevel = 0.016f)
+                st.addSphere(0f, 1.32f, 0.04f, 0.28f, 0.34f, 0.30f, 6, 10)
+                st.addSphere(0f, 1.66f, 0.14f, 0.19f, 0.22f, 0.22f, 6, 10)
+                // Folded jagged gargoyle wings & horns
+                st.addFrustumBox(-0.34f, 1.54f, -0.14f, 0.10f, 0.24f, 0.08f, 0.42f, 0.62f)
+                st.addFrustumBox(0.34f, 1.54f, -0.14f, 0.10f, 0.24f, 0.08f, 0.42f, 0.62f)
+                st.addCylinder(-0.10f, 1.84f, 0.12f, 0.036f, 0.010f, 0.22f, 6)
+                st.addCylinder(0.10f, 1.84f, 0.12f, 0.036f, 0.010f, 0.22f, 6)
+            }
+            DecorKind.WEEPING_TREE -> {
+                lb(TextureKind.DEAD_BARK).addCylinder(0f, 1.65f, 0f, 0.30f, 0.18f, 3.3f, 8)
+                lb(TextureKind.DEAD_BARK).addBox(0.50f, 2.75f, 0.12f, 1.10f, 0.18f, 0.18f)
+                lb(TextureKind.DEAD_BARK).addBox(-0.48f, 2.60f, -0.14f, 1.02f, 0.18f, 0.18f)
+                lb(TextureKind.FOREST_GROUND).addSphere(0f, 3.35f, 0f, 1.55f, 0.96f, 1.55f, 5, 8)
+                // Hanging willow moss tendrils
+                for (k in 0 until 6) {
+                    val ang = k * (2f * PI.toFloat() / 6f)
+                    val vx = cos(ang) * 0.95f
+                    val vz = sin(ang) * 0.95f
+                    lb(TextureKind.GARDEN_GRASS).addCylinder(vx, 2.35f, vz, 0.11f, 0.16f, 1.55f, 6)
+                }
+            }
+            DecorKind.CONTROL_MONITOR_WALL -> {
+                lb(TextureKind.PANEL_METAL).addChamferedBox(0f, 0.44f, 0f, 2.10f, 0.88f, 0.64f, bevel = 0.016f)
+                lb(TextureKind.GENERATOR_STEEL).addChamferedBox(0f, 1.48f, -0.12f, 2.02f, 1.24f, 0.34f, bevel = 0.016f)
+                // 3 recessed glowing green phosphor CCTV screens across upper monitor bank
+                for (mx in listOf(-0.64f, 0f, 0.64f)) {
+                    lb(TextureKind.CRT_MONITOR_SCREEN).addBox(mx, 1.56f, 0.06f, 0.54f, 0.44f, 0.03f)
+                    lb(TextureKind.CRT_MONITOR_SCREEN).addBox(mx, 1.08f, 0.06f, 0.54f, 0.34f, 0.03f)
+                }
+            }
+            DecorKind.ARCHIVE_RACK -> {
+                lb(TextureKind.ARCHIVE_WOOD).addChamferedBox(0f, 1.22f, 0f, 1.42f, 2.44f, 0.56f, bevel = 0.014f)
+                for (sy in listOf(0.46f, 0.98f, 1.50f, 2.02f)) {
+                    lb(TextureKind.DARK_WOOD).addBox(0f, sy, 0.04f, 1.32f, 0.05f, 0.52f)
+                    lb(TextureKind.FABRIC_LINEN).addBox(-0.32f, sy + 0.18f, 0.10f, 0.46f, 0.28f, 0.36f)
+                    lb(TextureKind.CARPET_CRIMSON).addBox(0.28f, sy + 0.18f, 0.10f, 0.42f, 0.28f, 0.36f)
+                }
+            }
+            DecorKind.RECEPTION_COUNTER -> {
+                lb(TextureKind.DARK_WOOD).addChamferedBox(0f, 0.50f, 0f, 1.76f, 1.00f, 0.68f, bevel = 0.018f)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0f, 1.03f, 0f, 1.84f, 0.07f, 0.76f, bevel = 0.014f)
+                lb(TextureKind.FABRIC_LINEN).addBox(-0.28f, 1.08f, 0f, 0.44f, 0.03f, 0.32f)
+                lb(TextureKind.GOLD_BRASS).addSphere(0.45f, 1.11f, 0.14f, 0.09f, 0.06f, 0.09f, 4, 8)
+            }
+            DecorKind.CRYPT_SARCOPHAGUS -> {
+                val st = lb(TextureKind.CRYPT_STONE)
+                st.addChamferedBox(0f, 0.12f, 0f, 1.02f, 0.24f, 1.92f, bevel = 0.022f)
+                st.addFrustumBox(0f, 0.46f, 0f, 0.88f, 1.76f, 0.80f, 1.66f, 0.46f)
+                st.addChamferedBox(0f, 0.76f, 0f, 0.86f, 0.14f, 1.72f, bevel = 0.024f)
+                lb(TextureKind.GOLD_BRASS).addChamferedBox(0f, 0.84f, -0.32f, 0.44f, 0.04f, 0.56f, bevel = 0.010f)
+            }
+            DecorKind.NOSFERATU_COFFIN -> {
+                // Sculpted Gothic Dark-Wood Vampire Coffin (hexagonal silhouette, brass handles & velvet interior — ZERO crosses!)
+                val wood = lb(TextureKind.DARK_WOOD)
+                val brass = lb(TextureKind.GOLD_BRASS)
+                val velvet = lb(TextureKind.CARPET_CRIMSON)
+                // Stepped obsidian/wood bier plinth
+                wood.addChamferedBox(0f, 0.09f, 0f, 1.18f, 0.18f, 2.18f, bevel = 0.020f)
+                brass.addChamferedBox(0f, 0.18f, 0f, 1.14f, 0.03f, 2.12f, bevel = 0.008f)
+                // Tapered coffin body (wider at shoulders z = -0.35, tapering cleanly toward head & foot)
+                wood.addFrustumBox(0f, 0.44f, 0.0f, 0.96f, 1.96f, 1.02f, 2.02f, 0.50f)
+                wood.addChamferedBox(0f, 0.44f, -0.36f, 1.08f, 0.48f, 0.72f, bevel = 0.022f)
+                // Plush crimson velvet lining peeking inside
+                velvet.addChamferedBox(0f, 0.67f, 0f, 0.84f, 0.06f, 1.82f, bevel = 0.012f)
+                // Slightly shifted beveled wooden lid (ajar edge, ornamental brass rim & ZERO cross bars)
+                wood.addChamferedBox(0.06f, 0.75f, 0f, 0.96f, 0.11f, 1.96f, bevel = 0.024f)
+                wood.addFrustumBox(0.06f, 0.83f, 0f, 0.82f, 1.72f, 0.66f, 1.44f, 0.08f)
+                // Ornate brass corner clasps & side carry handles
+                for (hx in listOf(-0.54f, 0.54f)) {
+                    for (hz in listOf(-0.55f, 0.05f, 0.62f)) {
+                        brass.addChamferedBox(hx, 0.48f, hz, 0.06f, 0.06f, 0.18f, bevel = 0.010f)
+                    }
+                }
+                brass.addChamferedBox(0.06f, 0.875f, -0.32f, 0.34f, 0.024f, 0.34f, bevel = 0.008f)
+                brass.addChamferedBox(0.06f, 0.875f, 0.36f, 0.24f, 0.024f, 0.24f, bevel = 0.008f)
+            }
+            DecorKind.GRAND_PIANO -> {
+                // Detailed Gothic Grand Piano with curved case, ivory/ebony keys, open propped lid, 3 turned legs & bench!
+                val ebony = lb(TextureKind.DARK_WOOD)
+                val brass = lb(TextureKind.GOLD_BRASS)
+                val ivory = lb(TextureKind.FABRIC_LINEN)
+                val velvet = lb(TextureKind.CARPET_CRIMSON)
+                // 3 turned legs + brass casters
+                for ((lx, lz) in listOf(-0.62f to 0.36f, 0.62f to 0.36f, 0.0f to -0.82f)) {
+                    ebony.addTurnedSpindle(lx, 0f, lz, 0.72f, turnedTableLegProfile, sides = 10)
+                    brass.addCylinder(lx, 0.04f, lz, 0.062f, 0.062f, 0.08f, 10)
+                }
+                // Main body case & tapered rear harp wing
+                ebony.addChamferedBox(0f, 0.86f, 0.08f, 1.48f, 0.30f, 0.92f, bevel = 0.022f)
+                ebony.addFrustumBox(-0.18f, 0.86f, -0.58f, 1.06f, 0.84f, 0.86f, 0.74f, 0.30f)
+                // Brass harp interior frame visible under open lid
+                brass.addChamferedBox(-0.08f, 0.99f, -0.14f, 1.16f, 0.04f, 1.24f, bevel = 0.010f)
+                // Propped open lid (angled upward at ~30 deg using transformed mesh) + brass prop stick
+                val lidMesh = MeshBuilder().apply {
+                    addChamferedBox(0.68f, 0f, -0.14f, 1.42f, 0.05f, 1.66f, bevel = 0.014f)
+                }.build()
+                ebony.addTransformedMesh(lidMesh, -0.70f, 1.02f, 0f, rotZDeg = 28f)
+                brass.addCylinder(0.46f, 1.32f, 0.24f, 0.022f, 0.018f, 0.68f, 8)
+                // Keyboard bed, ivory naturals & ebony sharps
+                ebony.addChamferedBox(0f, 0.76f, 0.60f, 1.44f, 0.12f, 0.30f, bevel = 0.014f)
+                ivory.addBox(0f, 0.835f, 0.63f, 1.28f, 0.032f, 0.18f)
+                for (k in -5..5) {
+                    if (k != -2 && k != 2 && k != 5) {
+                        ebony.addBox(k * 0.10f, 0.858f, 0.58f, 0.046f, 0.032f, 0.10f)
+                    }
+                }
+                // Music rack + sheet page
+                ebony.addBox(0f, 1.06f, 0.44f, 0.76f, 0.24f, 0.03f)
+                ivory.addBox(0f, 1.08f, 0.465f, 0.44f, 0.19f, 0.015f)
+                // Pedal lyre & 3 brass pedals
+                ebony.addBox(-0.18f, 0.36f, 0.34f, 0.06f, 0.70f, 0.06f)
+                ebony.addBox(0.18f, 0.36f, 0.34f, 0.06f, 0.70f, 0.06f)
+                ebony.addBox(0f, 0.10f, 0.34f, 0.44f, 0.08f, 0.14f)
+                for (px in listOf(-0.11f, 0f, 0.11f)) {
+                    brass.addBox(px, 0.12f, 0.43f, 0.04f, 0.025f, 0.14f)
+                }
+                // Matching crimson velvet piano bench in front of keys
+                ebony.addChamferedBox(0f, 0.48f, 1.08f, 0.78f, 0.09f, 0.38f, bevel = 0.014f)
+                velvet.addChamferedBox(0f, 0.54f, 1.08f, 0.72f, 0.06f, 0.32f, bevel = 0.012f)
+                for ((bx, bz) in listOf(-0.32f to 0.94f, 0.32f to 0.94f, -0.32f to 1.22f, 0.32f to 1.22f)) {
+                    ebony.addBox(bx, 0.22f, bz, 0.06f, 0.44f, 0.06f)
+                }
+            }
+            DecorKind.GOTHIC_FIREPLACE -> {
+                // Carved stone hearth, arched firebox recess, mantel shelf, candlesticks, logs & glowing embers!
+                val stone = lb(TextureKind.CRYPT_STONE)
+                val iron = lb(TextureKind.RUSTED_IRON)
+                val wood = lb(TextureKind.DEAD_BARK)
+                val brass = lb(TextureKind.GOLD_BRASS)
+                val ember = lb(TextureKind.EYE_AMBER)
+                val wax = lb(TextureKind.FABRIC_LINEN)
+                // Raised hearth slab
+                stone.addChamferedBox(0f, 0.08f, 0.16f, 2.04f, 0.16f, 1.06f, bevel = 0.020f)
+                // Side piers + lintel + chimney breast
+                stone.addChamferedBox(-0.78f, 0.88f, -0.02f, 0.46f, 1.48f, 0.68f, bevel = 0.020f)
+                stone.addChamferedBox(0.78f, 0.88f, -0.02f, 0.46f, 1.48f, 0.68f, bevel = 0.020f)
+                stone.addChamferedBox(0f, 1.42f, -0.02f, 1.98f, 0.38f, 0.72f, bevel = 0.022f)
+                stone.addChamferedBox(0f, 2.52f, -0.10f, 1.56f, 1.84f, 0.56f, bevel = 0.024f)
+                // Deep firebox back & iron grate
+                iron.addBox(0f, 0.72f, -0.24f, 1.12f, 1.12f, 0.12f)
+                for (gx in listOf(-0.34f, -0.12f, 0.12f, 0.34f)) {
+                    iron.addCylinder(gx, 0.30f, 0.04f, 0.022f, 0.022f, 0.28f, 8)
+                }
+                // Mantel shelf + pair of brass candlesticks
+                stone.addChamferedBox(0f, 1.65f, 0.06f, 2.18f, 0.12f, 0.84f, bevel = 0.018f)
+                for (cx in listOf(-0.76f, 0.76f)) {
+                    brass.addCylinder(cx, 1.78f, 0.16f, 0.075f, 0.045f, 0.14f, 8)
+                    wax.addCylinder(cx, 1.94f, 0.16f, 0.028f, 0.024f, 0.20f, 8)
+                }
+                // Charred firewood logs & warm glowing ember bed
+                val log1 = MeshBuilder().apply { addCylinder(0f, 0f, 0f, 0.085f, 0.075f, 0.74f, 8) }.build()
+                wood.addTransformedMesh(log1, -0.06f, 0.24f, -0.02f, rotZDeg = 82f, rotYDeg = 14f)
+                wood.addTransformedMesh(log1, 0.08f, 0.29f, 0.02f, rotZDeg = -74f, rotYDeg = -18f)
+                ember.addSphere(0f, 0.28f, 0f, 0.30f, 0.16f, 0.18f, 5, 8)
+                lb(TextureKind.EYE_CRIMSON).addSphere(0f, 0.24f, 0.02f, 0.22f, 0.12f, 0.14f, 4, 8)
+            }
+            DecorKind.ELECTRIC_FENCE_CONDUIT -> {
+                // Grounded high-voltage power conduit linking Generator Shed to Front Garden Electric Fence
+                lb(TextureKind.RUSTED_IRON).addCylinder(0f, 0.07f, 0f, 0.065f, 0.065f, 3.6f, 8)
+                lb(TextureKind.HAZARD_WIRE).addChamferedBox(0f, 0.08f, -1.2f, 0.16f, 0.14f, 0.18f, bevel = 0.012f)
+                lb(TextureKind.HAZARD_WIRE).addChamferedBox(0f, 0.08f, 0.0f, 0.16f, 0.14f, 0.18f, bevel = 0.012f)
+                lb(TextureKind.HAZARD_WIRE).addChamferedBox(0f, 0.08f, 1.2f, 0.16f, 0.14f, 0.18f, bevel = 0.012f)
+            }
         }
 
         val rotYDeg = dp.yaw * (180f / PI.toFloat())
@@ -1134,40 +1511,120 @@ class WorldPropRenderer(
         val upperH = 3.75f
         val upperCy = baseY + wallH + upperH * 0.5f
 
-        // North Garden-facing second-story mansion wall (tz = 5, tx in 0..23)
-        val northWallW = 24f * s
-        val northCx = 12f * s
-        val northCz = 5.5f * s
+        if (BETA_010_ACTIVE) {
+            // 1. Beta 0.10 North Front-Garden-facing Manor 2nd-story wall (row tz = 6, tx in 0..20)
+            val northWallW = 21f * s
+            val northCx = 10.5f * s
+            val northCz = 6.5f * s
+            b(TextureKind.STONE_WALL).addBox(northCx, upperCy, northCz, northWallW, upperH, s)
+            b(TextureKind.STONE_WALL).addBox(northCx, baseY + wallH + 0.08f, 6.0f * s - 0.08f, northWallW + 0.16f, 0.20f, 0.22f)
+            b(TextureKind.STONE_WALL).addBox(northCx, baseY + wallH + upperH + 0.08f, northCz, northWallW + 0.24f, 0.24f, s + 0.22f)
+            for (tx in 0..20) {
+                val wx = (tx + 0.5f) * s
+                b(TextureKind.STONE_WALL).addBox(wx, baseY + wallH + upperH + 0.42f, 6.0f * s + 0.14f, s * 0.54f, 0.48f, 0.34f)
+                if (tx in listOf(2, 4, 12, 16, 18)) {
+                    bakeGothicWindow(builders, wx, baseY, 6.0f * s, rotYDeg = 180f, hasDrapes = false)
+                    bakeGothicWindow(builders, wx, baseY + wallH + 0.08f, 6.0f * s, rotYDeg = 180f, hasDrapes = false)
+                }
+            }
+
+            // 2. Beta 0.10 East Annex-facing Manor wall (col tx = 20, tz in 6..24)
+            val eastWallL = 19f * s
+            val eastCx = 20.5f * s
+            val eastCz = 15.5f * s
+            b(TextureKind.STONE_WALL).addBox(eastCx, upperCy, eastCz, s, upperH, eastWallL)
+            b(TextureKind.STONE_WALL).addBox(21.0f * s + 0.08f, baseY + wallH + 0.08f, eastCz, 0.22f, 0.20f, eastWallL + 0.16f)
+            b(TextureKind.STONE_WALL).addBox(eastCx, baseY + wallH + upperH + 0.08f, eastCz, s + 0.22f, 0.24f, eastWallL + 0.24f)
+            for (tz in 6..24) {
+                val wz = (tz + 0.5f) * s
+                b(TextureKind.STONE_WALL).addBox(21.0f * s - 0.14f, baseY + wallH + upperH + 0.42f, wz, 0.34f, 0.48f, s * 0.54f)
+                if (tz in listOf(8, 10, 17, 21)) {
+                    bakeGothicWindow(builders, 21.0f * s, baseY, wz, rotYDeg = 90f, hasDrapes = false)
+                    bakeGothicWindow(builders, 21.0f * s, baseY + wallH + 0.08f, wz, rotYDeg = 90f, hasDrapes = false)
+                }
+            }
+
+            // 3. Generator Shed Industrial Steel Roof & Smokestacks (tx in 23..29, tz in 6..11)
+            val genCx = 26.5f * s
+            val genCz = 9.0f * s
+            val genW = 7.0f * s
+            val genL = 6.0f * s
+            b(TextureKind.GENERATOR_STEEL).addFrustumBox(genCx, baseY + wallH + 0.72f, genCz, genW + 0.4f, genL + 0.4f, genW * 0.72f, genL * 0.72f, 1.44f)
+            b(TextureKind.RUSTED_IRON).addCylinder(25.0f * s, baseY + wallH + 2.3f, 8.2f * s, 0.32f, 0.26f, 3.0f, 10)
+            b(TextureKind.RUSTED_IRON).addCylinder(27.8f * s, baseY + wallH + 2.1f, 8.2f * s, 0.32f, 0.26f, 2.6f, 10)
+
+            // 4. Separate Outdoor Annex Building Pitched Slate Roof & Vintage Windows (tx in 23..35, tz in 12..24)
+            val ghCx = 29.5f * s
+            val ghCz = 18.5f * s
+            val ghW = 13.0f * s
+            val ghL = 13.0f * s
+            b(TextureKind.DARK_WOOD).addBox(ghCx, baseY + wallH + 0.10f, ghCz, ghW + 0.4f, 0.22f, ghL + 0.4f)
+            b(TextureKind.CEILING_STONE).addFrustumBox(ghCx, baseY + wallH + 1.35f, ghCz, ghW + 0.5f, ghL + 0.5f, 4.0f, 4.0f, 2.4f)
+            b(TextureKind.GOLD_BRASS).addBox(ghCx, baseY + wallH + 2.60f, ghCz, 4.2f, 0.18f, 4.2f)
+            for (tz in listOf(17, 21)) {
+                bakeGothicWindow(builders, 23.0f * s, baseY, (tz + 0.5f) * s, rotYDeg = -90f, hasDrapes = false)
+            }
+            for (tx in listOf(25, 29, 33)) {
+                bakeGothicWindow(builders, (tx + 0.5f) * s, baseY, 12.0f * s, rotYDeg = 180f, hasDrapes = false)
+            }
+            return
+        }
+
+        // 1. North Backyard Garden-facing Manor 2nd-story wall (row tz = 6, tx in 0..21)
+        val northWallW = 22f * s
+        val northCx = 11f * s
+        val northCz = 6.5f * s
         b(TextureKind.STONE_WALL).addBox(northCx, upperCy, northCz, northWallW, upperH, s)
-        // Carved stone belt course between 1st and 2nd floors + roof cornice
-        b(TextureKind.STONE_WALL).addBox(northCx, baseY + wallH + 0.08f, 5.0f * s - 0.08f, northWallW + 0.16f, 0.20f, 0.22f)
+        b(TextureKind.STONE_WALL).addBox(northCx, baseY + wallH + 0.08f, 6.0f * s - 0.08f, northWallW + 0.16f, 0.20f, 0.22f)
         b(TextureKind.STONE_WALL).addBox(northCx, baseY + wallH + upperH + 0.08f, northCz, northWallW + 0.24f, 0.24f, s + 0.22f)
-        for (tx in 0..23) {
+        for (tx in 0..21) {
             val wx = (tx + 0.5f) * s
-            // Battlement merlons along the roofline
-            b(TextureKind.STONE_WALL).addBox(wx, baseY + wallH + upperH + 0.42f, 5.0f * s + 0.14f, s * 0.54f, 0.48f, 0.34f)
-            // Exterior 1st-floor & 2nd-floor large Gothic windows overlooking the Backyard Garden
-            if (tx in listOf(2, 4, 8, 10, 12, 14, 18, 20)) {
-                bakeGothicWindow(builders, wx, baseY, 5.0f * s, rotYDeg = 180f, hasDrapes = false)
-                bakeGothicWindow(builders, wx, baseY + wallH + 0.08f, 5.0f * s, rotYDeg = 180f, hasDrapes = false)
+            b(TextureKind.STONE_WALL).addBox(wx, baseY + wallH + upperH + 0.42f, 6.0f * s + 0.14f, s * 0.54f, 0.48f, 0.34f)
+            if (tx in listOf(2, 4, 8, 12, 18, 20)) {
+                bakeGothicWindow(builders, wx, baseY, 6.0f * s, rotYDeg = 180f, hasDrapes = false)
+                bakeGothicWindow(builders, wx, baseY + wallH + 0.08f, 6.0f * s, rotYDeg = 180f, hasDrapes = false)
             }
         }
 
-        // East Statue-Grove-facing Manor wing wall (tx = 23, tz in 5..9)
-        val eastWallL = 5f * s
-        val eastCx = 23.5f * s
-        val eastCz = 7.5f * s
+        // 2. East Second-Garden-facing Manor Wing (col tx = 21, tz in 6..14)
+        val eastWallL = 9f * s
+        val eastCx = 21.5f * s
+        val eastCz = 10.5f * s
         b(TextureKind.STONE_WALL).addBox(eastCx, upperCy, eastCz, s, upperH, eastWallL)
-        b(TextureKind.STONE_WALL).addBox(24.0f * s + 0.08f, baseY + wallH + 0.08f, eastCz, 0.22f, 0.20f, eastWallL + 0.16f)
+        b(TextureKind.STONE_WALL).addBox(22.0f * s + 0.08f, baseY + wallH + 0.08f, eastCz, 0.22f, 0.20f, eastWallL + 0.16f)
         b(TextureKind.STONE_WALL).addBox(eastCx, baseY + wallH + upperH + 0.08f, eastCz, s + 0.22f, 0.24f, eastWallL + 0.24f)
-        for (tz in 5..9) {
+        for (tz in 6..14) {
             val wz = (tz + 0.5f) * s
-            b(TextureKind.STONE_WALL).addBox(24.0f * s - 0.14f, baseY + wallH + upperH + 0.42f, wz, 0.34f, 0.48f, s * 0.54f)
-            if (tz == 7 || tz == 9) {
-                bakeGothicWindow(builders, 24.0f * s, baseY, wz, rotYDeg = 90f, hasDrapes = false)
-                bakeGothicWindow(builders, 24.0f * s, baseY + wallH + 0.08f, wz, rotYDeg = 90f, hasDrapes = false)
+            b(TextureKind.STONE_WALL).addBox(22.0f * s - 0.14f, baseY + wallH + upperH + 0.42f, wz, 0.34f, 0.48f, s * 0.54f)
+            if (tz in listOf(7, 10, 13)) {
+                bakeGothicWindow(builders, 22.0f * s, baseY, wz, rotYDeg = 90f, hasDrapes = false)
+                bakeGothicWindow(builders, 22.0f * s, baseY + wallH + 0.08f, wz, rotYDeg = 90f, hasDrapes = false)
             }
         }
+
+        // 3. Separate Old Guest House Pitched Slate Roof & Vintage Facade (tx in 24..36, tz in 15..26)
+        val ghCx = 30.5f * s
+        val ghCz = 21.0f * s
+        val ghW = 13.0f * s
+        val ghL = 12.0f * s
+        b(TextureKind.DARK_WOOD).addBox(ghCx, baseY + wallH + 0.10f, ghCz, ghW + 0.5f, 0.22f, ghL + 0.5f)
+        b(TextureKind.CEILING_STONE).addFrustumBox(ghCx, baseY + wallH + 1.35f, ghCz, ghW + 0.6f, ghL + 0.6f, 4.2f, 4.2f, 2.4f)
+        b(TextureKind.GOLD_BRASS).addBox(ghCx, baseY + wallH + 2.60f, ghCz, 4.4f, 0.18f, 4.4f)
+        for (tz in listOf(16, 22)) {
+            bakeGothicWindow(builders, 24.0f * s, baseY, (tz + 0.5f) * s, rotYDeg = -90f, hasDrapes = false)
+        }
+        for (tx in listOf(26, 30, 34)) {
+            bakeGothicWindow(builders, (tx + 0.5f) * s, baseY, 15.0f * s, rotYDeg = 180f, hasDrapes = false)
+        }
+
+        // 4. Massive Outdoor Generator Room Industrial Roof & Twin Smokestacks (tx in 30..36, tz in 8..13)
+        val genCx = 33.5f * s
+        val genCz = 11.0f * s
+        val genW = 7.0f * s
+        val genL = 6.0f * s
+        b(TextureKind.GENERATOR_STEEL).addFrustumBox(genCx, baseY + wallH + 0.72f, genCz, genW + 0.4f, genL + 0.4f, genW * 0.72f, genL * 0.72f, 1.44f)
+        b(TextureKind.RUSTED_IRON).addCylinder(34.5f * s, baseY + wallH + 2.4f, 9.5f * s, 0.34f, 0.28f, 3.2f, 10)
+        b(TextureKind.RUSTED_IRON).addCylinder(34.5f * s, baseY + wallH + 2.2f, 12.2f * s, 0.34f, 0.28f, 2.8f, 10)
     }
 
     /**
@@ -1233,43 +1690,69 @@ class WorldPropRenderer(
         fun wx(tx: Int) = (tx + 0.5f) * s
         fun wz(tz: Int) = (tz + 0.5f) * s
 
+        if (BETA_010_ACTIVE) {
+            when (floor) {
+                1 -> {
+                    // Beta 0.10 Main Floor Gothic stained-glass windows (all clear of doors & paintings!)
+                    bakeGothicWindow(builders, wx(3), baseY, 7.0f * s, rotYDeg = 0f)
+                    bakeGothicWindow(builders, wx(7), baseY, 7.0f * s, rotYDeg = 0f)
+                    bakeGothicWindow(builders, wx(12), baseY, 7.0f * s, rotYDeg = 0f)
+                    bakeGothicWindow(builders, wx(17), baseY, 7.0f * s, rotYDeg = 0f)
+                    // Royal crimson carpet runner along Grand Atrium leading toward Fireplace & Stair B
+                    b(TextureKind.CARPET_CRIMSON).addBox(wx(10), baseY + 0.012f, 15.0f * s, 1.62f, 0.022f, 3.2f * s)
+                    b(TextureKind.GOLD_BRASS).addBox(wx(10) - 0.83f, baseY + 0.014f, 15.0f * s, 0.05f, 0.024f, 3.2f * s)
+                    b(TextureKind.GOLD_BRASS).addBox(wx(10) + 0.83f, baseY + 0.014f, 15.0f * s, 0.05f, 0.024f, 3.2f * s)
+                    b(TextureKind.DARK_WOOD).addBox(10.5f * s, baseY + wallH - 0.09f, 7.04f * s, 7.0f * s, 0.16f, 0.10f)
+                    b(TextureKind.GOLD_BRASS).addBox(10.5f * s, baseY + wallH - 0.19f, 7.04f * s, 7.0f * s, 0.05f, 0.12f)
+                }
+                2 -> {
+                    // Beta 0.10 Second Floor Gothic windows (West Bed, Promenade, Nosferatu's Chamber — ZERO crosses!)
+                    bakeGothicWindow(builders, wx(3), baseY, 7.0f * s, rotYDeg = 0f)
+                    bakeGothicWindow(builders, wx(7), baseY, 7.0f * s, rotYDeg = 0f)
+                    bakeGothicWindow(builders, wx(12), baseY, 7.0f * s, rotYDeg = 0f)
+                    bakeGothicWindow(builders, wx(17), baseY, 7.0f * s, rotYDeg = 0f)
+                    // Promenade royal runner & brass ceiling trim
+                    b(TextureKind.CARPET_CRIMSON).addBox(wx(10), baseY + 0.012f, 16.5f * s, 1.68f, 0.022f, 5.2f * s)
+                    b(TextureKind.GOLD_BRASS).addBox(10.5f * s, baseY + wallH - 0.14f, 7.06f * s, 18.8f * s, 0.06f, 0.10f)
+                    b(TextureKind.GOLD_BRASS).addBox(10.5f * s, baseY + wallH - 0.14f, 23.94f * s, 18.8f * s, 0.06f, 0.10f)
+                }
+            }
+            return
+        }
+
         when (floor) {
             1 -> {
-                // Tall moonlit Gothic Windows in Library, Grand Main Hall, Sitting Lounge & Manager's Office
-                bakeGothicWindow(builders, wx(2), baseY, 6.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, wx(10), baseY, 6.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, wx(12), baseY, 6.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, wx(18), baseY, 6.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, 23.0f * s, baseY, wz(7), rotYDeg = -90f)
-                bakeGothicWindow(builders, wx(17), baseY, 13.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, 23.0f * s, baseY, wz(14), rotYDeg = -90f)
+                // Tall moonlit Gothic Windows in Library, Grand Atrium & East Foyer (all clear of doors/shelves/paintings)
+                bakeGothicWindow(builders, wx(4), baseY, 7.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(8), baseY, 7.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(12), baseY, 7.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(18), baseY, 7.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, 21.0f * s, baseY, wz(7), rotYDeg = -90f)
+                bakeGothicWindow(builders, 21.0f * s, baseY, wz(9), rotYDeg = -90f)
 
-                // Plush Royal Crimson Carpet Runners along the Grand Main Hall (center aisle tx = 11)
-                b(TextureKind.CARPET_CRIMSON).addBox(wx(11), baseY + 0.012f, 7.6f * s, 1.56f, 0.022f, 4.2f * s)
-                b(TextureKind.GOLD_BRASS).addBox(wx(11) - 0.80f, baseY + 0.014f, 7.6f * s, 0.05f, 0.024f, 4.2f * s)
-                b(TextureKind.GOLD_BRASS).addBox(wx(11) + 0.80f, baseY + 0.014f, 7.6f * s, 0.05f, 0.024f, 4.2f * s)
+                // Plush Royal Crimson Carpet Runner along Grand Atrium
+                b(TextureKind.CARPET_CRIMSON).addBox(wx(10) + 1.2f, baseY + 0.012f, 9.2f * s, 1.56f, 0.022f, 4.6f * s)
+                b(TextureKind.GOLD_BRASS).addBox(wx(10) + 0.40f, baseY + 0.014f, 9.2f * s, 0.05f, 0.024f, 4.6f * s)
+                b(TextureKind.GOLD_BRASS).addBox(wx(10) + 2.00f, baseY + 0.014f, 9.2f * s, 0.05f, 0.024f, 4.6f * s)
 
-                // Carved Dark Wood Crown Molding & Golden Cornice Trim around Grand Main Hall perimeter
-                b(TextureKind.DARK_WOOD).addBox(wx(11), baseY + wallH - 0.09f, 6.04f * s, 7.0f * s, 0.16f, 0.10f)
-                b(TextureKind.GOLD_BRASS).addBox(wx(11), baseY + wallH - 0.19f, 6.04f * s, 7.0f * s, 0.05f, 0.12f)
-                b(TextureKind.DARK_WOOD).addBox(8.04f * s, baseY + wallH - 0.09f, 8.0f * s, 0.10f, 0.16f, 4.0f * s)
-                b(TextureKind.DARK_WOOD).addBox(14.96f * s, baseY + wallH - 0.09f, 8.0f * s, 0.10f, 0.16f, 4.0f * s)
+                // Carved Dark Wood Crown Molding & Golden Cornice Trim around Grand Atrium
+                b(TextureKind.DARK_WOOD).addBox(12.0f * s, baseY + wallH - 0.09f, 7.04f * s, 8.0f * s, 0.16f, 0.10f)
+                b(TextureKind.GOLD_BRASS).addBox(12.0f * s, baseY + wallH - 0.19f, 7.04f * s, 8.0f * s, 0.05f, 0.12f)
             }
             2 -> {
                 // Tall Gothic Windows across the 3 Royal Dining Halls + Nosferatu's Master Chamber
                 bakeGothicWindow(builders, wx(3), baseY, 2.0f * s, rotYDeg = 0f)
                 bakeGothicWindow(builders, wx(5), baseY, 2.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, wx(10), baseY, 2.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, wx(12), baseY, 2.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(9), baseY, 2.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(13), baseY, 2.0f * s, rotYDeg = 0f)
                 bakeGothicWindow(builders, wx(17), baseY, 2.0f * s, rotYDeg = 0f)
                 bakeGothicWindow(builders, wx(19), baseY, 2.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, 22.0f * s, baseY, wz(10), rotYDeg = -90f)
-                bakeGothicWindow(builders, 22.0f * s, baseY, wz(12), rotYDeg = -90f)
+                bakeGothicWindow(builders, 21.0f * s, baseY, wz(12), rotYDeg = -90f)
+                bakeGothicWindow(builders, 21.0f * s, baseY, wz(14), rotYDeg = -90f)
 
-                // Golden ceiling trim & wainscot rails along Kings' Promenade (tz = 7)
-                b(TextureKind.GOLD_BRASS).addBox(11.5f * s, baseY + wallH - 0.14f, 6.96f * s, 18.8f * s, 0.06f, 0.10f)
-                b(TextureKind.GOLD_BRASS).addBox(11.5f * s, baseY + wallH - 0.14f, 8.04f * s, 18.8f * s, 0.06f, 0.10f)
-                // Fluted mahogany pilasters framing the Royal Banquet Hall bay
+                // Golden ceiling trim & wainscot rails along Kings' Promenade (tz = 8..9)
+                b(TextureKind.GOLD_BRASS).addBox(11.5f * s, baseY + wallH - 0.14f, 7.96f * s, 18.8f * s, 0.06f, 0.10f)
+                b(TextureKind.GOLD_BRASS).addBox(11.5f * s, baseY + wallH - 0.14f, 10.04f * s, 18.8f * s, 0.06f, 0.10f)
                 for (px in listOf(8.12f * s, 14.88f * s)) {
                     b(TextureKind.DARK_WOOD).addBox(px, baseY + wallH * 0.5f, 4.0f * s, 0.18f, wallH, 0.22f)
                     b(TextureKind.GOLD_BRASS).addBox(px, baseY + 0.14f, 4.0f * s, 0.24f, 0.28f, 0.28f)
@@ -1277,27 +1760,21 @@ class WorldPropRenderer(
                 }
             }
             3 -> {
-                // Grand Third Floor Gallery & Royal Music Hall Gothic Windows
-                bakeGothicWindow(builders, wx(9), baseY, 2.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, wx(13), baseY, 2.0f * s, rotYDeg = 0f)
-                bakeGothicWindow(builders, 8.0f * s, baseY, wz(5), rotYDeg = 90f)
-                bakeGothicWindow(builders, 8.0f * s, baseY, wz(8), rotYDeg = 90f)
-                bakeGothicWindow(builders, 16.0f * s, baseY, wz(5), rotYDeg = -90f)
-                bakeGothicWindow(builders, 16.0f * s, baseY, wz(7), rotYDeg = -90f)
-                bakeGothicWindow(builders, wx(11), baseY, 18.0f * s, rotYDeg = 180f)
-                bakeGothicWindow(builders, 7.0f * s, baseY, wz(15), rotYDeg = 90f)
-                bakeGothicWindow(builders, 17.0f * s, baseY, wz(15), rotYDeg = -90f)
+                // Grand Third Floor Gallery Gothic Windows (clear of bookshelves & Beta doors!)
+                bakeGothicWindow(builders, wx(9), baseY, 14.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(11), baseY, 14.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(13), baseY, 14.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(15), baseY, 14.0f * s, rotYDeg = 0f)
+                bakeGothicWindow(builders, wx(9), baseY, 21.0f * s, rotYDeg = 180f)
+                bakeGothicWindow(builders, wx(11), baseY, 21.0f * s, rotYDeg = 180f)
+                bakeGothicWindow(builders, wx(13), baseY, 21.0f * s, rotYDeg = 180f)
 
-                // Grand Crimson & Gold Ceremonial Carpet Runner down Floor 3 Hall & Music Stage
-                b(TextureKind.CARPET_CRIMSON).addBox(wx(11), baseY + 0.012f, 6.2f * s, 1.80f, 0.022f, 6.8f * s)
-                b(TextureKind.GOLD_BRASS).addBox(wx(11) - 0.92f, baseY + 0.014f, 6.2f * s, 0.06f, 0.024f, 6.8f * s)
-                b(TextureKind.GOLD_BRASS).addBox(wx(11) + 0.92f, baseY + 0.014f, 6.2f * s, 0.06f, 0.024f, 6.8f * s)
-                b(TextureKind.CARPET_CRIMSON).addBox(12.0f * s, baseY + 0.012f, 15.5f * s, 5.4f * s, 0.022f, 3.6f * s)
-                b(TextureKind.GOLD_BRASS).addBox(12.0f * s, baseY + wallH - 0.14f, 13.05f * s, 9.8f * s, 0.07f, 0.12f)
-                b(TextureKind.GOLD_BRASS).addBox(12.0f * s, baseY + wallH - 0.14f, 17.95f * s, 9.8f * s, 0.07f, 0.12f)
-                // Ornate carved pilasters along Floor 3 Music Hall side walls
-                for (px in listOf(7.08f * s, 16.92f * s)) {
-                    for (pz in listOf(14.0f * s, 17.0f * s)) {
+                // Grand Crimson & Gold Ceremonial Carpet Runner in Floor 3 Gallery
+                b(TextureKind.CARPET_CRIMSON).addBox(11.0f * s, baseY + 0.012f, 17.5f * s, 5.4f * s, 0.022f, 3.8f * s)
+                b(TextureKind.GOLD_BRASS).addBox(11.0f * s, baseY + wallH - 0.14f, 14.05f * s, 10.6f * s, 0.07f, 0.12f)
+                b(TextureKind.GOLD_BRASS).addBox(11.0f * s, baseY + wallH - 0.14f, 20.95f * s, 10.6f * s, 0.07f, 0.12f)
+                for (px in listOf(5.08f * s, 16.92f * s)) {
+                    for (pz in listOf(15.0f * s, 19.5f * s)) {
                         b(TextureKind.DARK_WOOD).addBox(px, baseY + wallH * 0.5f, pz, 0.18f, wallH, 0.24f)
                         b(TextureKind.GOLD_BRASS).addBox(px, baseY + 0.14f, pz, 0.24f, 0.28f, 0.30f)
                         b(TextureKind.GOLD_BRASS).addBox(px, baseY + wallH - 0.14f, pz, 0.24f, 0.26f, 0.30f)
@@ -1361,16 +1838,8 @@ class WorldPropRenderer(
     }
 
     private fun bakeGardenTreesAndMountains(bark: MeshBuilder, grass: MeshBuilder, mountain: MeshBuilder, baseY: Float) {
-        val treeTiles = listOf(2 to 1, 7 to 3, 15 to 3, 21 to 1, 20 to 4, 3 to 4)
-        for ((tx, tz) in treeTiles) {
-            val (txw, tzw) = ManorMap.tileCenter(tx, tz)
-            bark.addCylinder(txw, baseY + 1.85f, tzw, 0.28f, 0.18f, 3.7f, 8)
-            bark.addBox(txw + 0.55f, baseY + 3.2f, tzw, 1.3f, 0.20f, 0.20f)
-            bark.addBox(txw - 0.55f, baseY + 2.9f, tzw + 0.3f, 1.1f, 0.18f, 0.18f)
-            grass.addSphere(txw, baseY + 3.9f, tzw, 1.45f, 0.95f, 1.45f, stacks = 5, slices = 8)
-        }
-        for (i in 0..8) {
-            val mx = -12f + i * 12.5f
+        for (i in 0..9) {
+            val mx = -10f + i * 12.2f
             val mh = 22f + (i % 3) * 9f
             mountain.addFrustumBox(mx, baseY + mh * 0.45f, -18f - (i % 2) * 8f, 16f, 15f, 2.5f, 2.5f, mh)
         }
@@ -1448,18 +1917,31 @@ class WorldPropRenderer(
         Matrix.translateM(mMat, 0, -ManorMap.DOOR_LEAF_WIDTH * 0.5f, 0f, 0f)
         Matrix.rotateM(mMat, 0, swingAngle, 0f, 1f, 0f)
 
-        setSpecPower(if (door.isIronBars || door.isForestExitGate) 0.55f else 0.28f)
+        setSpecPower(if (door.isIronBars || door.isForestExitGate || door.id == com.example.game.model.DoorId.GENERATOR_ROOM_DOOR) 0.55f else 0.26f)
         val mesh = if (door.isIronBars || door.isForestExitGate) doorIronLeaf else doorWoodLeaf
         val tex = when {
             door.isMazePortal -> TextureKind.YELLOW_MAZE_WALL
-            door.isForestExitGate -> TextureKind.RUSTED_IRON
-            door.isMountainGate -> TextureKind.RUSTED_IRON
-            door.isIronBars -> TextureKind.RUSTED_IRON
+            door.isForestExitGate || door.isMountainGate || door.isIronBars -> TextureKind.RUSTED_IRON
+            door.id == com.example.game.model.DoorId.GENERATOR_ROOM_DOOR -> TextureKind.SAFE_METAL
             else -> TextureKind.ORNATE_DOOR
         }
-        val tintR = if (door.isMazePortal) 1.0f else if (door.isBetaLocked) 0.72f else 1f
-        val tintG = if (door.isMazePortal) 0.92f else if (door.isBetaLocked) 0.64f else 1f
-        val tintB = if (door.isMazePortal) 0.48f else if (door.isBetaLocked) 0.66f else 1f
+        // Dedicated clean color-coding per door purpose (ZERO stretched/painted door graphics!)
+        val (tintR, tintG, tintB) = when {
+            door.isMazePortal -> Triple(1.0f, 0.92f, 0.48f)
+            door.isBetaLocked -> Triple(0.26f, 0.26f, 0.30f)
+            door.isElectricFence -> Triple(0.36f, 0.48f, 0.56f)
+            door.isMountainGate -> Triple(0.28f, 0.30f, 0.36f)
+            door.isMetalBarred -> Triple(0.72f, 0.24f, 0.20f)
+            door.id == com.example.game.model.DoorId.NOSFERATU_CHAMBER_DOOR -> Triple(0.56f, 0.18f, 0.20f)
+            door.id == com.example.game.model.DoorId.WEST_LIBRARY_DOOR -> Triple(0.26f, 0.42f, 0.72f)
+            door.id == com.example.game.model.DoorId.STORAGE_B_DOOR -> Triple(0.78f, 0.58f, 0.26f)
+            door.id == com.example.game.model.DoorId.GENERATOR_ROOM_DOOR -> Triple(0.36f, 0.50f, 0.60f)
+            door.id == com.example.game.model.DoorId.GARDEN_SERVICE_DOOR -> Triple(0.42f, 0.44f, 0.30f)
+            door.id == com.example.game.model.DoorId.ANNEX_FRONT_DOOR ||
+                door.id == com.example.game.model.DoorId.ANNEX_GUEST_1_DOOR ||
+                door.id == com.example.game.model.DoorId.ANNEX_GUEST_2_DOOR -> Triple(0.30f, 0.48f, 0.36f)
+            else -> Triple(0.58f, 0.40f, 0.26f)
+        }
         drawCallback(mesh, tex, mMat, tintR, tintG, tintB)
         if (!door.isIronBars && !door.isForestExitGate) {
             setSpecPower(0.90f)
@@ -1499,21 +1981,78 @@ class WorldPropRenderer(
         }
     }
 
+    /** Beta 0.10: Animated electric fence high-voltage cyan/amber status beacons & energized horizontal wire bars! */
+    fun drawElectricFenceDynamics(puzzle: PuzzleProgress, timeSec: Float) {
+        val baseY = ManorMap.floorBaseY(1)
+        val s = ManorMap.TILE_SIZE
+        val (fx, fz) = ManorMap.tileCenter(ManorMap.ELECTRIC_FENCE_GATE_TILE.first, ManorMap.ELECTRIC_FENCE_GATE_TILE.second)
+        val powered = puzzle.fencePowered
+        val opened = puzzle.fenceOpened
+        val pulse = 0.68f + 0.32f * sin(timeSec * (if (powered && !opened) 12f else 3f))
+
+        setUnlit(true)
+        // Twin flanking fence pier beacons
+        for (ox in listOf(-s * 0.56f, s * 0.56f)) {
+            val tex = when {
+                opened -> TextureKind.GHOST_GREEN
+                powered -> TextureKind.ITEM_CYAN
+                else -> TextureKind.EYE_CRIMSON
+            }
+            val cr = when {
+                opened -> 0.28f
+                powered -> 0.26f * pulse
+                else -> 0.95f * pulse
+            }
+            val cg = when {
+                opened -> 1.0f
+                powered -> 0.92f * pulse
+                else -> 0.20f * pulse
+            }
+            val cb = when {
+                opened -> 0.56f
+                powered -> 1.0f
+                else -> 0.18f * pulse
+            }
+            drawBoxWorld(tex, fx + ox, baseY + 2.38f, fz, 0.18f, 0.20f, 0.18f, cr, cg, cb)
+        }
+        // Horizontal glowing high-voltage wire across closed fence enclosure when powered
+        if (powered && !opened) {
+            for (wy in listOf(0.88f, 1.44f, 1.98f)) {
+                drawBoxWorld(TextureKind.ITEM_CYAN, fx - 1.9f * s, baseY + wy, fz, 2.2f * s, 0.045f, 0.045f, 0.28f * pulse, 0.92f * pulse, 1.0f)
+                drawBoxWorld(TextureKind.ITEM_CYAN, fx + 1.9f * s, baseY + wy, fz, 2.2f * s, 0.045f, 0.045f, 0.28f * pulse, 0.92f * pulse, 1.0f)
+            }
+        }
+        setUnlit(false)
+    }
+
     fun drawMountainExitMechanisms(puzzle: PuzzleProgress) {
         val baseY = ManorMap.floorBaseY(1)
         val (mx, mz) = ManorMap.MOUNTAIN_MECHANISM_POS
         setSpecPower(0.45f)
-        drawBoxWorld(TextureKind.PANEL_METAL, mx, baseY + 1.05f, mz, 0.52f, 0.68f, 0.36f, 0.85f, 0.88f, 0.92f)
+        drawBoxWorld(TextureKind.PANEL_METAL, mx, baseY + 1.05f, mz, 0.56f, 0.72f, 0.38f, 0.85f, 0.88f, 0.92f)
         if (puzzle.mountainHandleInstalled) {
-            drawBoxWorld(TextureKind.GOLD_BRASS, mx, baseY + 1.15f, mz + 0.24f, 0.46f, 0.10f, 0.10f, 1.0f, 0.88f, 0.45f)
+            Matrix.setIdentityM(mMat, 0)
+            Matrix.translateM(mMat, 0, mx, baseY + 1.12f, mz + 0.26f)
+            Matrix.rotateM(mMat, 0, 90f, 1f, 0f, 0f)
+            Matrix.scaleM(mMat, 0, 0.34f, 0.06f, 0.34f)
+            drawCallback(unitCylinder, TextureKind.GOLD_BRASS, mMat, 1.0f, 0.86f, 0.38f)
         }
         val (rx, rz) = ManorMap.MOUNTAIN_ROAD_LOCK_POS
         drawBoxWorld(
-            TextureKind.RUSTED_IRON, rx, baseY + 1.05f, rz, 0.44f, 0.56f, 0.32f,
-            if (puzzle.mountainRoadUnlocked) 0.45f else 0.95f,
-            if (puzzle.mountainRoadUnlocked) 0.95f else 0.52f,
+            TextureKind.GENERATOR_STEEL, rx, baseY + 1.05f, rz, 0.46f, 0.60f, 0.34f,
+            if (puzzle.generatorPowered) 0.42f else 0.95f,
+            if (puzzle.generatorPowered) 0.96f else 0.46f,
             0.42f
         )
+        setUnlit(true)
+        drawBoxWorld(
+            if (puzzle.generatorPowered) TextureKind.GHOST_GREEN else TextureKind.EYE_CRIMSON,
+            rx, baseY + 1.38f, rz + 0.14f, 0.14f, 0.10f, 0.10f,
+            if (puzzle.generatorPowered) 0.32f else 1.0f,
+            if (puzzle.generatorPowered) 1.0f else 0.24f,
+            if (puzzle.generatorPowered) 0.60f else 0.20f
+        )
+        setUnlit(false)
     }
 
     fun drawMineTunnelDynamics(puzzle: PuzzleProgress, timeSec: Float) {
@@ -1549,10 +2088,20 @@ class WorldPropRenderer(
             furn.kind != FurnitureKind.BETA_DOOR_SIGN &&
             furn.kind != FurnitureKind.BOOKSHELF_SECRET &&
             furn.kind != FurnitureKind.CLUE_PAINTING &&
-            furn.kind != FurnitureKind.GENIE_NPC
+            furn.kind != FurnitureKind.GENIE_NPC &&
+            furn.kind != FurnitureKind.ELECTRIC_BREAKER_BOX
         ) {
-            val sx = if (furn.kind == FurnitureKind.LAB_APPARATUS) 1.65f else 1.25f
-            val sz = if (furn.kind == FurnitureKind.LAB_APPARATUS) 1.05f else 0.92f
+            val sx = when (furn.kind) {
+                FurnitureKind.GIANT_GENERATOR -> 2.85f
+                FurnitureKind.SECURITY_CONSOLE -> 2.10f
+                FurnitureKind.LAB_APPARATUS -> 1.65f
+                else -> 1.25f
+            }
+            val sz = when (furn.kind) {
+                FurnitureKind.GIANT_GENERATOR -> 2.00f
+                FurnitureKind.LAB_APPARATUS -> 1.05f
+                else -> 0.92f
+            }
             drawContactShadow(furn.worldX, baseY, furn.worldZ, sx, sz, 0.48f)
         }
 
@@ -1625,6 +2174,32 @@ class WorldPropRenderer(
                 Matrix.translateM(subMat, 0, 0.44f, 0.47f, 0.092f)
                 Matrix.rotateM(subMat, 0, -eased * 360f, 0f, 0f, 1f)
                 drawCallback(safeWheelMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.88f, 0.42f)
+            }
+            FurnitureKind.BLUE_SAFE -> {
+                setSpecPower(0.68f)
+                drawCallback(safeBodyMesh, TextureKind.SAFE_METAL, mMat, 0.18f, 0.42f, 0.96f)
+                Matrix.setIdentityM(tmpMat, 0)
+                Matrix.translateM(tmpMat, 0, -0.36f, 0f, 0.31f)
+                Matrix.rotateM(tmpMat, 0, -eased * 108f, 0f, 1f, 0f)
+                Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+                drawCallback(safeDoorMesh, TextureKind.SAFE_METAL, subMat, 0.22f, 0.48f, 1.0f)
+                drawCallback(safeDialMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.90f, 0.46f)
+                Matrix.translateM(subMat, 0, 0.44f, 0.47f, 0.092f)
+                Matrix.rotateM(subMat, 0, -eased * 360f, 0f, 0f, 1f)
+                drawCallback(safeWheelMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.90f, 0.46f)
+            }
+            FurnitureKind.GREEN_SAFE -> {
+                setSpecPower(0.68f)
+                drawCallback(safeBodyMesh, TextureKind.SAFE_METAL, mMat, 0.18f, 0.78f, 0.44f)
+                Matrix.setIdentityM(tmpMat, 0)
+                Matrix.translateM(tmpMat, 0, -0.36f, 0f, 0.31f)
+                Matrix.rotateM(tmpMat, 0, -eased * 108f, 0f, 1f, 0f)
+                Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+                drawCallback(safeDoorMesh, TextureKind.SAFE_METAL, subMat, 0.22f, 0.88f, 0.50f)
+                drawCallback(safeDialMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.90f, 0.46f)
+                Matrix.translateM(subMat, 0, 0.44f, 0.47f, 0.092f)
+                Matrix.rotateM(subMat, 0, -eased * 360f, 0f, 0f, 1f)
+                drawCallback(safeWheelMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.90f, 0.46f)
             }
             FurnitureKind.LAB_SAFE -> {
                 setSpecPower(0.66f)
@@ -1736,6 +2311,85 @@ class WorldPropRenderer(
                 Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
                 drawCallback(alpha2SignMesh, TextureKind.BETA_SIGN_TEX, subMat, 1f, 1f, 1f)
                 setUnlit(false)
+            }
+            FurnitureKind.SECURITY_CONSOLE -> {
+                drawSubBeveledBox(mMat, TextureKind.GENERATOR_STEEL, 0f, 0.42f, 0f, 1.65f, 0.84f, 0.62f, 0.84f, 0.88f, 0.94f)
+                drawSubBeveledBox(mMat, TextureKind.PANEL_METAL, 0f, 0.96f, -0.06f, 1.56f, 0.24f, 0.42f, 0.88f, 0.92f, 0.96f)
+                setUnlit(true)
+                val pulse = if (puzzle.surveillanceChecked) 1.0f else 0.76f + 0.18f * sin(timeSec * 3.5f)
+                for (mx in listOf(-0.46f, 0f, 0.46f)) {
+                    drawSubBeveledBox(mMat, TextureKind.CRT_MONITOR_SCREEN, mx, 1.26f, -0.10f, 0.40f, 0.36f, 0.18f, pulse, pulse, pulse)
+                }
+                setUnlit(false)
+            }
+            FurnitureKind.ELECTRIC_BREAKER_BOX -> {
+                setSpecPower(0.65f)
+                drawSubBeveledBox(mMat, TextureKind.GENERATOR_STEEL, 0f, 1.48f, 0f, 0.76f, 0.96f, 0.18f, 0.86f, 0.90f, 0.94f)
+                // Copper busbars & switches inside cabinet
+                drawSubBox(mMat, TextureKind.GOLD_BRASS, -0.16f, 1.50f, 0.08f, 0.06f, 0.54f, 0.04f, 1.0f, 0.80f, 0.30f)
+                drawSubBox(mMat, TextureKind.GOLD_BRASS, 0.16f, 1.50f, 0.08f, 0.06f, 0.54f, 0.04f, 1.0f, 0.80f, 0.30f)
+                // Hinged metal panel door
+                Matrix.setIdentityM(tmpMat, 0)
+                Matrix.translateM(tmpMat, 0, -0.36f, 1.48f, 0.11f)
+                Matrix.rotateM(tmpMat, 0, -eased * 105f, 0f, 1f, 0f)
+                Matrix.translateM(tmpMat, 0, 0.36f, 0f, 0f)
+                Matrix.scaleM(tmpMat, 0, 0.72f, 0.90f, 0.04f)
+                Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+                drawCallback(unitBeveledCube, TextureKind.PANEL_METAL, subMat, 0.88f, 0.92f, 0.96f)
+                setUnlit(true)
+                drawSubBox(
+                    mMat,
+                    if (puzzle.breakerWired) TextureKind.GHOST_GREEN else TextureKind.EYE_CRIMSON,
+                    0f, 1.88f, 0.11f, 0.14f, 0.07f, 0.04f,
+                    if (puzzle.breakerWired) 0.35f else 1.0f,
+                    if (puzzle.breakerWired) 1.0f else 0.25f,
+                    if (puzzle.breakerWired) 0.65f else 0.20f
+                )
+                setUnlit(false)
+            }
+            FurnitureKind.GIANT_GENERATOR -> {
+                setSpecPower(0.60f)
+                // Massive industrial cast-iron turbine frame + V-cylinders + fuel reservoir
+                drawSubBeveledBox(mMat, TextureKind.GENERATOR_STEEL, 0f, 0.22f, 0f, 1.66f, 0.44f, 2.52f, 0.82f, 0.86f, 0.92f)
+                drawSubBeveledBox(mMat, TextureKind.PANEL_METAL, 0f, 0.92f, -0.18f, 1.24f, 0.98f, 1.78f, 0.88f, 0.90f, 0.94f)
+                drawSubCyl(mMat, TextureKind.RUSTED_IRON, 0f, 1.05f, 0.76f, 0.96f, 0.78f, 0.96f, 0.68f, 0.72f, 0.78f)
+                drawSubBeveledBox(mMat, TextureKind.ITEM_RED, -0.52f, 0.96f, 0.46f, 0.34f, 0.48f, 0.66f, 0.90f, 0.24f, 0.20f)
+                // Overhead exhaust stack & golden manifold gauges
+                drawSubCyl(mMat, TextureKind.RUSTED_IRON, 0f, 1.88f, -0.68f, 0.34f, 1.25f, 0.34f, 0.64f, 0.68f, 0.74f)
+                // Spinning turbine flywheel when powered!
+                val spinAngle = if (puzzle.generatorPowered) (timeSec * 340f) % 360f else 0f
+                Matrix.setIdentityM(tmpMat, 0)
+                Matrix.translateM(tmpMat, 0, 0f, 1.02f, 1.24f)
+                Matrix.rotateM(tmpMat, 0, 90f, 1f, 0f, 0f)
+                Matrix.rotateM(tmpMat, 0, spinAngle, 0f, 1f, 0f)
+                Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+                drawCallback(safeWheelMesh, TextureKind.GOLD_BRASS, subMat, 1.0f, 0.88f, 0.38f)
+                setUnlit(true)
+                drawSubBox(
+                    mMat,
+                    if (puzzle.generatorPowered) TextureKind.GHOST_GREEN else if (puzzle.generatorFueled) TextureKind.EYE_AMBER else TextureKind.EYE_CRIMSON,
+                    0.56f, 1.38f, 0.44f, 0.14f, 0.16f, 0.12f,
+                    if (puzzle.generatorPowered) 0.32f else 1.0f,
+                    if (puzzle.generatorPowered) 1.0f else if (puzzle.generatorFueled) 0.78f else 0.22f,
+                    if (puzzle.generatorPowered) 0.62f else 0.20f
+                )
+                setUnlit(false)
+            }
+            FurnitureKind.FILING_CABINET -> {
+                setSpecPower(0.50f)
+                drawSubBeveledBox(mMat, TextureKind.GENERATOR_STEEL, 0f, 0.68f, 0f, 0.68f, 1.36f, 0.56f, 0.82f, 0.86f, 0.90f)
+                // Lower two fixed drawers
+                for (dy in listOf(0.24f, 0.62f)) {
+                    drawSubBeveledBox(mMat, TextureKind.PANEL_METAL, 0f, dy, 0.28f, 0.58f, 0.30f, 0.04f, 0.92f, 0.94f, 0.96f)
+                    drawSubBox(mMat, TextureKind.GOLD_BRASS, 0f, dy + 0.02f, 0.31f, 0.18f, 0.04f, 0.03f, 1.0f, 0.86f, 0.44f)
+                }
+                // Sliding top drawer tray
+                Matrix.setIdentityM(tmpMat, 0)
+                Matrix.translateM(tmpMat, 0, 0f, 1.04f, eased * 0.36f)
+                Matrix.multiplyMM(subMat, 0, mMat, 0, tmpMat, 0)
+                drawCallback(drawerTrayMesh, TextureKind.PANEL_METAL, subMat, 0.92f, 0.94f, 0.98f)
+                setSpecPower(0.78f)
+                drawCallback(drawerBrassKnob, TextureKind.GOLD_BRASS, subMat, 1f, 0.92f, 0.60f)
             }
         }
     }
@@ -1884,10 +2538,46 @@ class WorldPropRenderer(
                 drawSubBox(mat, TextureKind.SAFE_METAL, 0f, 0.036f, 0.12f, 0.052f, 0.016f, 0.26f, 0.84f, 0.98f, 0.92f)
                 setUnlit(false)
             }
+            ItemId.SURVEILLANCE_KEYCARD -> {
+                drawSubBox(mat, TextureKind.PORCELAIN_TILE, 0f, 0.020f, 0f, 0.18f, 0.018f, 0.26f, 0.96f, 0.98f, 1.0f)
+                drawSubBox(mat, TextureKind.ITEM_CYAN, 0.055f, 0.032f, 0f, 0.034f, 0.006f, 0.24f, 0.24f, 0.92f, 1.0f)
+                drawSubBox(mat, TextureKind.GOLD_BRASS, -0.035f, 0.032f, -0.05f, 0.048f, 0.006f, 0.055f, 1.0f, 0.86f, 0.36f)
+            }
+            ItemId.RUSTED_CROWBAR -> {
+                drawSubBox(mat, TextureKind.RUSTED_IRON, 0f, 0.035f, 0f, 0.050f, 0.042f, 0.38f, 0.68f, 0.70f, 0.76f)
+                drawSubBox(mat, TextureKind.ITEM_RED, 0f, 0.035f, -0.04f, 0.056f, 0.048f, 0.16f, 0.82f, 0.20f, 0.18f)
+                drawSubBox(mat, TextureKind.SAFE_METAL, 0f, 0.068f, 0.20f, 0.060f, 0.032f, 0.095f, 0.88f, 0.92f, 0.96f)
+            }
+            ItemId.INSULATED_SCREWDRIVER -> {
+                drawSubCyl(mat, TextureKind.ITEM_GOLD, 0f, 0.035f, -0.08f, 0.065f, 0.065f, 0.15f, 1.0f, 0.80f, 0.18f)
+                drawSubBox(mat, TextureKind.SAFE_METAL, 0f, 0.035f, 0.09f, 0.022f, 0.022f, 0.19f, 0.92f, 0.95f, 1.0f)
+            }
+            ItemId.GENERATOR_FUEL -> {
+                drawSubBox(mat, TextureKind.ITEM_RED, 0f, 0.11f, 0f, 0.22f, 0.22f, 0.16f, 0.92f, 0.20f, 0.18f)
+                drawSubBox(mat, TextureKind.ITEM_GOLD, 0f, 0.24f, 0.03f, 0.06f, 0.05f, 0.10f, 1.0f, 0.84f, 0.24f)
+                drawSubCyl(mat, TextureKind.RUSTED_IRON, 0f, 0.23f, -0.07f, 0.045f, 0.06f, 0.045f, 0.75f, 0.78f, 0.82f)
+            }
+            ItemId.HIGH_VOLTAGE_FUSE -> {
+                drawSubCyl(mat, TextureKind.PORCELAIN_TILE, 0f, 0.05f, 0f, 0.09f, 0.09f, 0.22f, 0.96f, 0.98f, 1.0f)
+                drawSubBox(mat, TextureKind.GOLD_BRASS, 0f, 0.05f, -0.10f, 0.10f, 0.10f, 0.045f, 1.0f, 0.84f, 0.34f)
+                drawSubBox(mat, TextureKind.GOLD_BRASS, 0f, 0.05f, 0.10f, 0.10f, 0.10f, 0.045f, 1.0f, 0.84f, 0.34f)
+                setUnlit(true)
+                drawSubBox(mat, TextureKind.ITEM_CYAN, 0f, 0.09f, 0f, 0.04f, 0.03f, 0.10f, 0.26f, 1.0f, 0.92f)
+                setUnlit(false)
+            }
+            ItemId.GATE_CRANK_WHEEL -> {
+                drawSubCyl(mat, TextureKind.GOLD_BRASS, 0f, 0.04f, 0f, 0.28f, 0.045f, 0.28f, 0.98f, 0.84f, 0.38f)
+                drawSubCyl(mat, TextureKind.RUSTED_IRON, 0f, 0.045f, 0f, 0.18f, 0.050f, 0.18f, 0.42f, 0.46f, 0.52f)
+                drawSubCyl(mat, TextureKind.GOLD_BRASS, 0f, 0.06f, 0f, 0.07f, 0.08f, 0.07f, 1.0f, 0.88f, 0.42f)
+            }
             else -> {
                 // Sculpted gothic skeleton keys with bow ring, shaft & double-bit teeth
                 val (tex, r, g, b) = when (id) {
-                    ItemId.DEFENSE_KEY -> Quad(TextureKind.ITEM_RED, 1.0f, 0.24f, 0.22f)
+                    ItemId.DEFENSE_KEY, ItemId.RED_KEY -> Quad(TextureKind.ITEM_RED, 1.0f, 0.24f, 0.22f)
+                    ItemId.BLUE_KEY -> Quad(TextureKind.ITEM_CYAN, 0.24f, 0.56f, 1.0f)
+                    ItemId.GREEN_KEY -> Quad(TextureKind.GHOST_GREEN, 0.22f, 0.94f, 0.44f)
+                    ItemId.LIBRARY_KEY -> Quad(TextureKind.ITEM_GOLD, 0.96f, 0.70f, 0.28f)
+                    ItemId.STORAGE_B_KEY -> Quad(TextureKind.RUSTED_IRON, 0.88f, 0.58f, 0.34f)
                     ItemId.MOUNTAIN_GATE_KEY -> Quad(TextureKind.GOLD_BRASS, 1.0f, 0.88f, 0.32f)
                     ItemId.MINE_CONTROL_KEY -> Quad(TextureKind.ITEM_CYAN, 0.36f, 0.92f, 1.0f)
                     ItemId.MINE_KEY -> Quad(TextureKind.RUSTED_IRON, 0.92f, 0.66f, 0.44f)
@@ -1896,6 +2586,11 @@ class WorldPropRenderer(
                     ItemId.LAB_SAFE_KEY -> Quad(TextureKind.GHOST_GREEN, 0.32f, 0.96f, 0.62f)
                     ItemId.LOWER_CORRIDOR_KEY -> Quad(TextureKind.GENIE_AURA, 0.42f, 0.84f, 1.0f)
                     ItemId.GENIE_ESCAPE_KEY -> Quad(TextureKind.ITEM_GOLD, 1.0f, 0.94f, 0.42f)
+                    ItemId.RECORDS_KEY -> Quad(TextureKind.GOLD_BRASS, 0.94f, 0.72f, 0.36f)
+                    ItemId.INTERROGATION_KEY -> Quad(TextureKind.ITEM_RED, 0.96f, 0.36f, 0.28f)
+                    ItemId.EVIDENCE_SAFE_KEY -> Quad(TextureKind.ITEM_GOLD, 1.0f, 0.86f, 0.30f)
+                    ItemId.GUESTHOUSE_PASS -> Quad(TextureKind.GHOST_GREEN, 0.36f, 0.94f, 0.62f)
+                    ItemId.GENERATOR_ROOM_KEY -> Quad(TextureKind.ITEM_CYAN, 0.32f, 0.88f, 1.0f)
                     else -> Quad(TextureKind.GOLD_BRASS, 0.98f, 0.86f, 0.52f)
                 }
                 drawSubBox(mat, tex, 0f, 0.026f, 0.01f, 0.036f, 0.028f, 0.22f, r, g, b)

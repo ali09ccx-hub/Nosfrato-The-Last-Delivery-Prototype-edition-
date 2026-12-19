@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaPlayer
+import android.media.SoundPool
 import com.example.R
 import com.example.game.model.GameScreenMode
 import kotlinx.coroutines.CoroutineScope
@@ -98,7 +99,18 @@ enum class SoundEffect {
     MENU_CLICK,
     FOREST_OWL,
     DISC_INSERT,
-    NOSFERATU_VAMPIRE_SCREAM
+    NOSFERATU_VAMPIRE_SCREAM,
+    CROWBAR_PRY,
+    SCREWDRIVER_WIRE,
+    FUEL_POUR,
+    FUSE_SNAP,
+    GENERATOR_START,
+    MONITOR_BEEP,
+    DEAF_DWARF_GRUNT,
+    WORKER_ALERT,
+    WORKER_MUTTER,
+    STEP_DWARF,
+    STEP_WORKER
 }
 
 /**
@@ -117,6 +129,12 @@ class SoundEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clips = ConcurrentHashMap<SoundEffect, ShortArray>()
     private val lastPlayedMs = ConcurrentHashMap<SoundEffect, Long>()
+    private val soundPoolIds = ConcurrentHashMap<SoundEffect, Int>()
+    private val soundPoolReady = ConcurrentHashMap<Int, Boolean>()
+    @Volatile
+    private var soundPool: SoundPool? = null
+    @Volatile
+    private var useSoundPool = false
 
     private class SfxVoice {
         @Volatile var active: Boolean = false
@@ -213,6 +231,63 @@ class SoundEngine {
         startUnifiedAudioStream()
     }
 
+    /**
+     * Loads all 88 mastered MP3 sound effects from assets/audio/<name>.mp3 into Android SoundPool
+     * for hardware-decoded, zero-crackle playback without software-mixer contention.
+     */
+    fun initAudioAssets(context: Context) {
+        if (useSoundPool || released) return
+        val appCtx = context.applicationContext
+        runCatching {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val pool = SoundPool.Builder()
+                .setMaxStreams(10)
+                .setAudioAttributes(attrs)
+                .build()
+            pool.setOnLoadCompleteListener { _, sampleId, status ->
+                if (status == 0) {
+                    soundPoolReady[sampleId] = true
+                }
+            }
+            soundPool = pool
+            useSoundPool = true
+            scope.launch(Dispatchers.IO) {
+                val am = appCtx.assets
+                val priority = listOf(
+                    SoundEffect.MENU_CLICK,
+                    SoundEffect.DOOR_CREAK,
+                    SoundEffect.DOOR_SLAM,
+                    SoundEffect.LOCK_RATTLE,
+                    SoundEffect.PICKUP,
+                    SoundEffect.KNOCK_DOOR,
+                    SoundEffect.NOSFERATU_VAMPIRE_SCREAM,
+                    SoundEffect.NOSFERATU_SPOT_GROAN,
+                    SoundEffect.STEP_WOOD,
+                    SoundEffect.STEP_PLAYER,
+                    SoundEffect.STEP_GRASS,
+                    SoundEffect.STEP_NOSFERATU
+                )
+                val ordered = priority + SoundEffect.entries.filter { it !in priority }
+                for (effect in ordered) {
+                    if (released) break
+                    val path = "audio/${effect.name.lowercase()}.mp3"
+                    runCatching {
+                        am.openFd(path).use { afd ->
+                            val sid = pool.load(afd, 1)
+                            if (sid > 0) soundPoolIds[effect] = sid
+                        }
+                    }
+                }
+            }
+        }.onFailure {
+            useSoundPool = false
+            soundPool = null
+        }
+    }
+
     fun updateMusicState(
         mode: GameScreenMode,
         floor: Int,
@@ -284,6 +359,11 @@ class SoundEngine {
     fun release() {
         released = true
         stopDiscTrack()
+        runCatching { soundPool?.release() }
+        soundPool = null
+        useSoundPool = false
+        soundPoolIds.clear()
+        soundPoolReady.clear()
         audioStreamJob?.cancel()
         scope.cancel()
     }
@@ -296,19 +376,28 @@ class SoundEngine {
         if (now - prev < minIntervalMs) return
         lastPlayedMs[effect] = now
 
-        val pcm = clips[effect] ?: return
-        if (pcm.isEmpty()) return
-
         val varyPitch = effect == SoundEffect.STEP_PLAYER || effect == SoundEffect.STEP_WOOD ||
             effect == SoundEffect.STEP_GRASS || effect == SoundEffect.STEP_NOSFERATU ||
             effect == SoundEffect.STEP_ASSISTANT || effect == SoundEffect.STEP_COOK ||
             effect == SoundEffect.STEP_SCIENTIST || effect == SoundEffect.STEP_SKELETON ||
+            effect == SoundEffect.STEP_DWARF || effect == SoundEffect.STEP_WORKER ||
             effect == SoundEffect.GIANT_STOMP || effect == SoundEffect.ITEM_LAND ||
             effect == SoundEffect.KEY_DROP || effect == SoundEffect.METAL_DROP ||
             effect == SoundEffect.WOOD_DROP || effect == SoundEffect.COOK_CHOP ||
             effect == SoundEffect.SKELETON_CHATTER || effect == SoundEffect.DOOR_CREAK
         val rateMult = if (varyPitch) 0.94f + Random.nextFloat() * 0.12f else 1.0f
 
+        // Primary path: play mastered MP3 asset via hardware-decoded Android SoundPool (zero crackling!)
+        val pool = soundPool
+        val sid = soundPoolIds[effect]
+        if (useSoundPool && pool != null && sid != null && soundPoolReady[sid] == true) {
+            pool.play(sid, vol, vol, 1, 0, rateMult)
+            return
+        }
+
+        // Fallback path (pre-load window or headless JVM tests): play synthesized PCM voice
+        val pcm = clips[effect] ?: return
+        if (pcm.isEmpty()) return
         synchronized(voiceLock) {
             var chosen: SfxVoice? = null
             var oldest: SfxVoice = voices[0]
@@ -344,7 +433,7 @@ class SoundEngine {
                 )
                 if (minBuf <= 0) return@launch
                 val chunkSamples = 2048
-                val bufferBytes = maxOf(minBuf * 4, chunkSamples * 8)
+                val bufferBytes = maxOf(minBuf * 8, chunkSamples * 16)
 
                 track = AudioTrack.Builder()
                     .setAudioAttributes(
@@ -839,6 +928,17 @@ class SoundEngine {
             SoundEffect.FOREST_OWL -> 1.25f
             SoundEffect.DISC_INSERT -> 0.48f
             SoundEffect.NOSFERATU_VAMPIRE_SCREAM -> 1.38f
+            SoundEffect.CROWBAR_PRY -> 0.56f
+            SoundEffect.SCREWDRIVER_WIRE -> 0.42f
+            SoundEffect.FUEL_POUR -> 1.15f
+            SoundEffect.FUSE_SNAP -> 0.34f
+            SoundEffect.GENERATOR_START -> 2.10f
+            SoundEffect.MONITOR_BEEP -> 0.24f
+            SoundEffect.DEAF_DWARF_GRUNT -> 0.62f
+            SoundEffect.WORKER_ALERT -> 0.88f
+            SoundEffect.WORKER_MUTTER -> 0.86f
+            SoundEffect.STEP_DWARF -> 0.14f
+            SoundEffect.STEP_WORKER -> 0.16f
         }
         val count = (sampleRate * durationSec).toInt()
         val dry = FloatArray(count)
@@ -1590,6 +1690,95 @@ class SoundEngine {
                     val tail = ((1f - u) / 0.24f).coerceIn(0f, 1f)
                     (shriekHarm * 0.46f + vocalRasp + feralHiss + chestSnarl) * atk * tail * 0.96f
                 }
+                SoundEffect.CROWBAR_PRY -> {
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val ironClang = sin(twoPi * 240f * t) * exp(-t * 14f) * 0.44f
+                    val crackT = (t - 0.18f).coerceAtLeast(0f)
+                    val plankSnap = if (t > 0.18f) bp1.process(noise, 720f - crackT * 420f, 2.2f) * exp(-crackT * 12f) * 0.62f else 0f
+                    val nailRip = bp2.process(noise, 1450f, 4.4f) * exp(-t * 11f) * 0.28f
+                    (ironClang + plankSnap + nailRip) * atk * 0.92f
+                }
+                SoundEffect.SCREWDRIVER_WIRE -> {
+                    val atk = (t / 0.005f).coerceIn(0f, 1f)
+                    val screwClick = bp1.process(noise, 1850f, 5.4f) * exp(-t * 32f) * 0.42f
+                    val t2 = (t - 0.15f).coerceAtLeast(0f)
+                    val spark = if (t > 0.15f) (sin(twoPi * 120f * t2) * 0.28f + bp2.process(noise, 2400f, 2.4f) * 0.44f) * exp(-t2 * 14f) else 0f
+                    (screwClick + spark) * atk * 0.88f
+                }
+                SoundEffect.FUEL_POUR -> {
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val glugPhase = (t * 7.2f) % 1f
+                    val glugPitch = 165f + glugPhase * 210f + sin(t * 19f) * 28f
+                    contPhase += glugPitch / sampleRate
+                    if (contPhase >= 1f) contPhase -= 1f
+                    val bubble = sin(twoPi * contPhase) * 0.34f * exp(-glugPhase * 3.5f)
+                    val liquid = bp1.process(noise, 480f + u * 220f, 1.8f) * 0.46f
+                    (bubble + liquid) * sin(PI.toFloat() * u) * 0.88f
+                }
+                SoundEffect.FUSE_SNAP -> {
+                    val atk = (t / 0.005f).coerceIn(0f, 1f)
+                    val snap = bp1.process(noise, 1560f, 5.0f) * exp(-t * 34f) * 0.56f
+                    val surge = sin(twoPi * 100f * t) * exp(-t * 7.5f) * 0.38f
+                    (snap + surge) * atk * 0.90f
+                }
+                SoundEffect.GENERATOR_START -> {
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val crankHz = when {
+                        u < 0.32f -> 18f + u * 45f
+                        u < 0.52f -> 32f + (u - 0.32f) * 90f
+                        else -> 52f
+                    }
+                    contPhase += crankHz / sampleRate
+                    if (contPhase >= 1f) contPhase -= 1f
+                    val diesel = sin(twoPi * contPhase) * 0.46f + sin(twoPi * contPhase * 2f) * 0.28f + sin(twoPi * contPhase * 3f) * 0.14f
+                    val chug = bp1.process(noise, 190f + u * 140f, 2.2f) * 0.40f
+                    val fade = (t / 0.05f).coerceIn(0f, 1f) * ((1f - u) / 0.15f).coerceIn(0f, 1f)
+                    (diesel + chug) * fade * 0.90f
+                }
+                SoundEffect.MONITOR_BEEP -> {
+                    val atk = (t / 0.005f).coerceIn(0f, 1f)
+                    val beep = sin(twoPi * 1040f * t) * exp(-t * 16f) * 0.42f
+                    val staticBurst = bp1.process(noise, 2100f, 1.8f) * exp(-t * 18f) * 0.22f
+                    (beep + staticBurst) * atk * 0.84f
+                }
+                SoundEffect.DEAF_DWARF_GRUNT -> {
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val f = 108f - u * 26f + sin(t * 24f) * 11f
+                    contPhase += f / sampleRate
+                    if (contPhase >= 1f) contPhase -= 1f
+                    val throat = sin(twoPi * contPhase) * 0.48f + sin(twoPi * contPhase * 2.1f) * 0.22f
+                    val snort = bp1.process(noise, 460f, 2.4f) * 0.36f
+                    (throat + snort) * sin(PI.toFloat() * u) * 0.88f
+                }
+                SoundEffect.WORKER_ALERT -> {
+                    val u = (t / durationSec).coerceIn(0f, 1f)
+                    val f = 185f + sin(PI.toFloat() * u) * 85f + sin(t * 22f) * 16f
+                    contPhase += f / sampleRate
+                    if (contPhase >= 1f) contPhase -= 1f
+                    val shout = sin(twoPi * contPhase) * 0.44f + sin(twoPi * contPhase * 2.02f) * 0.24f
+                    val grit = bp1.process(noise, 740f, 2.2f) * 0.32f
+                    (shout + grit) * (t / 0.014f).coerceIn(0f, 1f) * sin(PI.toFloat() * u) * 0.92f
+                }
+                SoundEffect.WORKER_MUTTER -> {
+                    val syl = 0.55f + 0.45f * sin(twoPi * 5.0f * t)
+                    val f = 118f + sin(t * 11f) * 14f
+                    contPhase += f / sampleRate
+                    if (contPhase >= 1f) contPhase -= 1f
+                    val voice = sin(twoPi * contPhase) * 0.36f + bp1.process(noise, 420f, 2.6f) * 0.28f
+                    voice * syl * sin(PI.toFloat() * (t / durationSec)) * 0.84f
+                }
+                SoundEffect.STEP_DWARF -> {
+                    val atk = (t / 0.008f).coerceIn(0f, 1f)
+                    val boot = sin(twoPi * 68f * t) * exp(-t * 18f) * 0.54f
+                    val gravel = bp1.process(noise, 460f, 2.0f) * exp(-t * 26f) * 0.34f
+                    (boot + gravel) * atk * 0.88f
+                }
+                SoundEffect.STEP_WORKER -> {
+                    val atk = (t / 0.010f).coerceIn(0f, 1f)
+                    val boot = sin(twoPi * 62f * t) * exp(-t * 17f) * 0.52f
+                    val woodTap = bp1.process(noise, 280f, 2.8f) * exp(-t * 24f) * 0.36f
+                    (boot + woodTap) * atk * 0.86f
+                }
             }
         }
 
@@ -1597,6 +1786,7 @@ class SoundEngine {
             effect == SoundEffect.STEP_GRASS || effect == SoundEffect.STEP_NOSFERATU ||
             effect == SoundEffect.STEP_ASSISTANT || effect == SoundEffect.STEP_COOK ||
             effect == SoundEffect.STEP_SCIENTIST || effect == SoundEffect.STEP_SKELETON ||
+            effect == SoundEffect.STEP_DWARF || effect == SoundEffect.STEP_WORKER ||
             effect == SoundEffect.GIANT_STOMP
         var sLp = 0f
         val lpPrevWeight = if (isStep) 0.72f else 0.36f

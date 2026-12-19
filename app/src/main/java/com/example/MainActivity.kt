@@ -30,6 +30,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.game.model.BETA_010_ACTIVE
 import com.example.game.model.GameScreenMode
 import com.example.game.model.ItemId
 import com.example.game.state.GameViewModel
@@ -121,7 +122,24 @@ private fun NosferatoAlpha1Root(
         turningKeysMask = turnMask
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(
+        hudState.mode,
+        hudState.showSettingsModal,
+        hudState.showInventoryModal,
+        hudState.activeNoteTitleAr,
+        showLanguagePicker
+    ) {
+        if (hudState.mode != GameScreenMode.PLAYING ||
+            hudState.showSettingsModal ||
+            hudState.showInventoryModal ||
+            hudState.activeNoteTitleAr != null ||
+            showLanguagePicker
+        ) {
+            pressedKeys.clear()
+            turningKeysMask = 0
+            viewModel.setJoystickInput(0f, 0f)
+            viewModel.setSprintHeld(false)
+        }
         runCatching { focusRequester.requestFocus() }
     }
 
@@ -236,10 +254,14 @@ private fun NosferatoAlpha1Root(
                     }
                     Key.R -> {
                         if (hudState.mode == GameScreenMode.PLAYING) {
-                            when (hudState.activeHeldItem) {
-                                ItemId.FOREST_KNIFE -> viewModel.slashForestKnife()
-                                ItemId.WOODEN_TRANQ_GUN -> viewModel.fireWoodenTranqGun()
-                                else -> viewModel.triggerQuickShove()
+                            if (BETA_010_ACTIVE) {
+                                viewModel.triggerQuickShove()
+                            } else {
+                                when (hudState.activeHeldItem) {
+                                    ItemId.FOREST_KNIFE -> viewModel.slashForestKnife()
+                                    ItemId.WOODEN_TRANQ_GUN -> viewModel.fireWoodenTranqGun()
+                                    else -> viewModel.triggerQuickShove()
+                                }
                             }
                             true
                         } else false
@@ -289,10 +311,14 @@ private fun NosferatoAlpha1Root(
         val onSecondaryMouse = remember(viewModel, hudState.mode, hudState.activeHeldItem) {
             {
                 if (hudState.mode == GameScreenMode.PLAYING) {
-                    when (hudState.activeHeldItem) {
-                        ItemId.FOREST_KNIFE -> viewModel.slashForestKnife()
-                        ItemId.WOODEN_TRANQ_GUN -> viewModel.fireWoodenTranqGun()
-                        else -> viewModel.interactWithAimTarget()
+                    if (BETA_010_ACTIVE) {
+                        viewModel.interactWithAimTarget()
+                    } else {
+                        when (hudState.activeHeldItem) {
+                            ItemId.FOREST_KNIFE -> viewModel.slashForestKnife()
+                            ItemId.WOODEN_TRANQ_GUN -> viewModel.fireWoodenTranqGun()
+                            else -> viewModel.interactWithAimTarget()
+                        }
                     }
                 }
             }

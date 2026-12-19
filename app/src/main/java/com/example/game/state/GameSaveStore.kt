@@ -37,7 +37,7 @@ data class SavedGameData(
 )
 
 class GameSaveStore(context: Context) {
-    private val prefs = context.getSharedPreferences("nosferato_alpha1_save_v1", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("nosferato_beta010_save_v1", Context.MODE_PRIVATE)
     private val settingsPrefs = context.getSharedPreferences("nosferato_alpha1_settings_v1", Context.MODE_PRIVATE)
 
     fun hasSave(): Boolean = prefs.getBoolean("has_save", false)
@@ -136,6 +136,25 @@ class GameSaveStore(context: Context) {
             .putString("opened_furniture", data.openedFurnitureIds.joinToString(","))
             .putString("unlocked_doors", data.unlockedDoorIds.joinToString(",") { it.name })
             .putBoolean("p_cell", data.puzzle.cellUnlocked)
+            .putBoolean("p_records", data.puzzle.recordsUnlocked)
+            .putBoolean("p_surv", data.puzzle.surveillanceUnlocked)
+            .putBoolean("p_surv_chk", data.puzzle.surveillanceChecked)
+            .putBoolean("p_interrog", data.puzzle.interrogationUnlocked)
+            .putBoolean("p_guesthouse", data.puzzle.guestHouseUnlocked)
+            .putBoolean("p_gen_door", data.puzzle.generatorUnlocked)
+            .putBoolean("p_breaker_wire", data.puzzle.breakerWired)
+            .putBoolean("p_gen_fuel", data.puzzle.generatorFueled)
+            .putBoolean("p_gen_fuse", data.puzzle.generatorFuseInserted)
+            .putBoolean("p_b010_lib", data.puzzle.libraryUnlocked)
+            .putBoolean("p_b010_storb", data.puzzle.storageBUnlocked)
+            .putBoolean("p_b010_dinb", data.puzzle.diningBUnlocked)
+            .putBoolean("p_b010_work", data.puzzle.annexWorkersUnlocked)
+            .putBoolean("p_b010_fpow", data.puzzle.fencePowered)
+            .putBoolean("p_b010_fopen", data.puzzle.fenceOpened)
+            .putBoolean("p_b010_gate", data.puzzle.gateUnlocked)
+            .putBoolean("p_b010_bsafe", data.puzzle.blueSafeOpened)
+            .putBoolean("p_b010_rsafe", data.puzzle.redSafeOpened)
+            .putBoolean("p_b010_gsafe", data.puzzle.greenSafeOpened)
             .putBoolean("p_iron_storage", data.puzzle.ironStorageUnlocked)
             .putBoolean("p_manager", data.puzzle.managerOfficeUnlocked)
             .putBoolean("p_safe", data.puzzle.safeOpened)
@@ -204,6 +223,25 @@ class GameSaveStore(context: Context) {
             unlockedDoorIds = doorIds,
             puzzle = PuzzleProgress(
                 cellUnlocked = prefs.getBoolean("p_cell", false),
+                recordsUnlocked = prefs.getBoolean("p_records", false),
+                surveillanceUnlocked = prefs.getBoolean("p_surv", false),
+                surveillanceChecked = prefs.getBoolean("p_surv_chk", false),
+                interrogationUnlocked = prefs.getBoolean("p_interrog", false),
+                guestHouseUnlocked = prefs.getBoolean("p_guesthouse", false),
+                generatorUnlocked = prefs.getBoolean("p_gen_door", false),
+                breakerWired = prefs.getBoolean("p_breaker_wire", false),
+                generatorFueled = prefs.getBoolean("p_gen_fuel", false),
+                generatorFuseInserted = prefs.getBoolean("p_gen_fuse", false),
+                libraryUnlocked = prefs.getBoolean("p_b010_lib", false),
+                storageBUnlocked = prefs.getBoolean("p_b010_storb", false),
+                diningBUnlocked = prefs.getBoolean("p_b010_dinb", false),
+                annexWorkersUnlocked = prefs.getBoolean("p_b010_work", false),
+                fencePowered = prefs.getBoolean("p_b010_fpow", false),
+                fenceOpened = prefs.getBoolean("p_b010_fopen", false),
+                gateUnlocked = prefs.getBoolean("p_b010_gate", false),
+                blueSafeOpened = prefs.getBoolean("p_b010_bsafe", false),
+                redSafeOpened = prefs.getBoolean("p_b010_rsafe", false),
+                greenSafeOpened = prefs.getBoolean("p_b010_gsafe", false),
                 ironStorageUnlocked = prefs.getBoolean("p_iron_storage", false),
                 managerOfficeUnlocked = prefs.getBoolean("p_manager", false),
                 safeOpened = prefs.getBoolean("p_safe", false),

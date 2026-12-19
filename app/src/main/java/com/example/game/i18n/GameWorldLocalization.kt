@@ -75,7 +75,13 @@ enum class ToastKey {
     KNIFE_PICKED,
     GHOST_BANISHED,
     STAIR_DROP_LANDED,
-    WARDROBE_FOUND
+    WARDROBE_FOUND,
+    NEED_CROWBAR,
+    NEED_GENERATOR_POWER,
+    NEED_BREAKER_WIRED,
+    GENERATOR_WIRED,
+    GENERATOR_FUELED,
+    GENERATOR_POWERED
 }
 
 /**
@@ -201,6 +207,7 @@ object GameWorldLocalization {
         FloorLevel.THIRD_FLOOR -> pick(lang, "الطابق الثالث — صالة الأسطوانات", "Third Floor — Disc Hall", "3e Étage — Salle des Disques", "3. Kat — Plak Salonu", "طبقه سوم — تالار صفحه‌ها", "Tercer Piso — Sala de Discos", "三楼 — 唱片大厅", "3-й этаж — Зал пластинок", "3층 — 음반 홀", "3階 — レコード広間", "Terzo Piano — Sala Dischi", "तीसरी मंजिल — डिस्क कक्ष", "تیسری منزل — ریکارڈ ہال", "3. Stock — Plattensaal", "3º Andar — Salão de Discos", "Lantai 3 — Aula Piringan")
         FloorLevel.YELLOW_MAZE -> pick(lang, "متاهة المصابيح الصفراء", "Yellow Lamp Maze", "Labyrinthe Jaune", "Sarı Lamba Labirenti", "هزارتوی زرد چراغ‌ها", "Laberinto Amarillo", "黄色明灯迷宫", "Жёлтый лабиринт", "노란 램프 미로", "黄色いランプ迷路", "Labirinto Giallo", "पीली लैम्प भूलभुलैया", "پیلی لیمپ بھول بھلیاں", "Gelbes Lampenlabyrinth", "Labirinto Amarelo", "Labirin Lampu Kuning")
         FloorLevel.DARK_FOREST -> pick(lang, "الجزء الثاني — الغابة المظلمة", "Part 2 — The Dark Forest", "Partie 2 — La Forêt Sombre", "Bölüm 2 — Karanlık Orman", "بخش ۲ — جنگل تاریک", "Parte 2 — El Bosque Oscuro", "第二部 — 黑暗森林", "Часть 2 — Тёмный лес", "파트 2 — 어두운 숲", "パート2 — 暗黒の森", "Parte 2 — La Foresta Oscura", "भाग 2 — अंधेरा जंगल", "حصہ 2 — تاریک جنگل", "Teil 2 — Der Dunkle Wald", "Parte 2 — A Floresta Sombria", "Bagian 2 — Hutan Gelap")
+        FloorLevel.SUB_BASEMENT -> pick(lang, "السرداب تحت السفلي", "Sub-Basement Crypt", "Sous-sol Profond", "Alt Bodrum Mahzeni", "سرداب زیرین", "Subsuelo — Cripta", "最底层 — 骨窖", "Нижний склеп", "최하층 — 지하 납골당", "地下深層 — 地下墓地", "Sottopiano — Cripta", "तहखाने के नीचे — तहखाना", "تہہ خانے کے نیچے — سرداب", "Tiefkeller — Gruft", "Subsolo — Cripta", "Bawah Tanah — Ruang Bawah")
     }
 
     fun graphicsName(lang: GameLanguage, q: GraphicsQuality): String = when (q) {
@@ -213,13 +220,15 @@ object GameWorldLocalization {
         EnemyType.NOSFERATU -> pick(lang, "نوسفراتو", "Nosferatu", "Nosferatu", "Nosferatu", "نوسفراتو", "Nosferatu", "诺斯费拉图", "Носферату", "노스페라투", "ノスフェラトゥ", "Nosferatu", "नोस्फेरातु", "نوسفراتو", "Nosferatu", "Nosferatu", "Nosferatu")
         EnemyType.OLD_ASSISTANT -> pick(lang, "مساعد نوسفراتو العجوز", "Old Assistant", "Vieil Assistant", "Yaşlı Yardımcı", "دستیار پیر", "Viejo Asistente", "老助手", "Старый помощник", "늙은 조수", "老いた助手", "Vecchio Assistente", "बूढ़ा सहायक", "بوڑھا معاون", "Alter Gehilfe", "Velho Assistente", "Asisten Tua")
         EnemyType.SKELETON_MAIN -> pick(lang, "الهيكل العظمي", "Hall Skeleton", "Squelette du Hall", "İskelet (Ana Kat)", "اسکلت سالن", "Esqueleto", "大厅骷髅", "Скелет", "해골 (1층)", "ガイコツ(1階)", "Scheletro", "कंकाल", "ڈھانچہ", "Skelett", "Esqueleto", "Kerangka")
-        EnemyType.SKELETON_SECOND -> pick(lang, "الهيكل العظمي الملكي", "Royal Skeleton", "Squelette Royal", "Kraliyet İskeleti", "اسکلت شاهی", "Esqueleto Real", "王层骷髅", "Королевский скелет", "왕실 해골", "王室のガイコツ", "Scheletro Reale", "शाही कंकाल", "شاہی ڈھانچہ", "Königsskelett", "Esqueleto Real", "Kerangka Raja")
+        EnemyType.SKELETON_SECOND -> pick(lang, "هيكل السرداب العظمي", "Crypt Skeleton", "Squelette de la Crypte", "Mahzen İskeleti", "اسکلت سرداب", "Esqueleto de la Cripta", "骨窖骷髅", "Скелет склепа", "지하 납골당 해골", "地下墓地のガイコツ", "Scheletro della Cripta", "तहखाना कंकाल", "سرداب کا ڈھانچہ", "Gruftskelett", "Esqueleto da Cripta", "Kerangka Ruang Bawah")
         EnemyType.SKELETON_GARDEN -> pick(lang, "هيكل الحديقة", "Garden Skeleton", "Squelette du Jardin", "Bahçe İskeleti", "اسکلت باغ", "Esqueleto del Jardín", "花园骷髅", "Садовый скелет", "정원 해골", "庭園のガイコツ", "Scheletro del Giardino", "बगीचे का कंकाल", "باغ کا ڈھانچہ", "Gartenskelett", "Esqueleto do Jardim", "Kerangka Taman")
         EnemyType.FAT_COOK -> pick(lang, "الطباخ السمين", "Fat Cook", "Gros Cuisinier", "Şişman Aşçı", "آشپز چاق", "Cocinero Gordo", "胖厨师", "Толстый повар", "뚱뚱한 요리사", "太った料理人", "Cuoco Grasso", "मोटा रसोइया", "موٹا باورچی", "Dicker Koch", "Cozinheiro Gordo", "Koki Gemuk")
         EnemyType.MAD_SCIENTIST -> pick(lang, "العالم المجنون", "Mad Scientist", "Savant Fou", "Çılgın Bilim İnsanı", "دانشمند دیوانه", "Científico Loco", "疯狂科学家", "Безумный учёный", "미친 과학자", "狂気の科学者", "Scienziato Pazzo", "पागल वैज्ञानिक", "پاگل سائنسدان", "Verrückter Forscher", "Cientista Louco", "Ilmuwan Gila")
         EnemyType.MINE_GIANT -> pick(lang, "مارد المنجم", "Mine Giant", "Géant de la Mine", "Maden Devi", "غول معدن", "Gigante de la Mina", "矿洞巨人", "Шахтный гигант", "광산 거인", "鉱山の巨人", "Gigante della Miniera", "खान का दैत्य", "کان کا دیو", "Minenriese", "Gigante da Mina", "Raksasa Tambang")
         EnemyType.MAZE_SPIDER -> pick(lang, "العنكبوت الضخم", "Giant Spider", "Araignée Géante", "Dev Örümcek", "عنکبوت غول‌پیکر", "Araña Gigante", "巨型蜘蛛", "Гигантский паук", "거대 거미", "巨大グモ", "Ragno Gigante", "विशाल मकड़ी", "دیوہیکل مکڑی", "Riesenspinne", "Aranha Gigante", "Laba-laba Raksasa")
         EnemyType.NOSFERATU_GHOST -> pick(lang, "شبح نوسفراتو", "Nosferatu Ghost", "Fantôme Nosferatu", "Nosferatu Hayaleti", "شبح نوسفراتو", "Fantasma Nosferatu", "诺斯费拉图幽灵", "Призрак Носферату", "노스페라투 유령", "ノスフェラトゥの亡霊", "Fantasma Nosferatu", "नोस्फेरातु प्रेत", "نوسفراتو کا بھوت", "Nosferatu-Geist", "Fantasma Nosferatu", "Hantu Nosferatu")
+        EnemyType.GUEST_WORKER -> pick(lang, "عامل بيت الضيوف", "Guest House Worker", "Employé du Pavillon", "Misafirhane İşçisi", "کارگر مهمانسرا", "Trabajador del Hostal", "客房工人", "Работник флигеля", "별관 일꾼", "別館の作業員", "Lavoratore della Dependance", "अतिथि गृह कर्मी", "مہمان خانے کا مزدور", "Gästehaus-Arbeiter", "Trabalhador da Pousada", "Pekerja Rumah Tamu")
+        EnemyType.DEAF_DWARF -> pick(lang, "القزم الأصم", "The Deaf Dwarf", "Le Nain Sourd", "Sağır Cüce", "کوتوله ناشنوا", "El Enano Sordo", "失聪矮人", "Глухой карлик", "귀머거리 난쟁이", "耳の聞こえない小人", "Il Nano Sordo", "बहरा बौना", "بہرا بونا", "Der Taube Zwerg", "O Anão Surdo", "Kurcaci Tuli")
     }
 
     fun itemName(lang: GameLanguage, id: ItemId): String = when (id) {
@@ -230,7 +239,16 @@ object GameWorldLocalization {
         ItemId.OFFICE_KEY -> pick(lang, "مفتاح المكتب", "Office Key", "Clé du Bureau", "Ofis Anahtarı", "کلید دفتر", "Llave de Oficina", "办公室钥匙", "Ключ от офиса", "사무실 열쇠", "事務室の鍵", "Chiave Ufficio", "दफ्तर की चाबी", "دفتر کی چابی", "Büroschlüssel", "Chave do Escritório", "Kunci Kantor")
         ItemId.SAFE_KEY -> pick(lang, "مفتاح الخزنة", "Safe Key", "Clé du Coffre", "Kasa Anahtarı", "کلید گاوصندوق", "Llave de Caja Fuerte", "保险箱钥匙", "Ключ от сейфа", "금고 열쇠", "金庫の鍵", "Chiave Cassaforte", "तिजोरी की चाबी", "تجوری کی چابی", "Tresorschlüssel", "Chave do Cofre", "Kunci Brankas")
         ItemId.PLIERS -> pick(lang, "الكماشة", "Pliers", "Pinces", "Pense", "انبردست", "Alicates", "钳子", "Плоскогубцы", "펜치", "ペンチ", "Pinze", "प्लास", "پلاس", "Zange", "Alicate", "Tang")
-        ItemId.MOUNTAIN_GATE_KEY -> pick(lang, "مفتاح بوابة الجبل", "Mountain Gate Key", "Clé Portail Montagne", "Dağ Kapısı Anahtarı", "کلید دروازه کوه", "Llave Portón Montaña", "山门钥匙", "Ключ от горных ворот", "산문 열쇠", "山門の鍵", "Chiave Cancello", "पहाड़ी गेट की चाबी", "پہاڑی گیٹ کی چابی", "Bergtor-Schlüssel", "Chave Portão Montanha", "Kunci Gerbang Gunung")
+        ItemId.MOUNTAIN_GATE_KEY -> if (com.example.game.model.BETA_010_ACTIVE) {
+            pick(lang, "مفتاح البوابة", "Gate Key", "Clé du Portail", "Kapı Anahtarı", "کلید دروازه", "Llave del Portón", "大门钥匙", "Ключ от ворот", "정문 열쇠", "正門の鍵", "Chiave Cancello", "गेट की चाबी", "گیٹ کی چابی", "Torschlüssel", "Chave do Portão", "Kunci Gerbang")
+        } else {
+            pick(lang, "مفتاح بوابة الجبل", "Mountain Gate Key", "Clé Portail Montagne", "Dağ Kapısı Anahtarı", "کلید دروازه کوه", "Llave Portón Montaña", "山门钥匙", "Ключ от горных ворот", "산문 열쇠", "山門の鍵", "Chiave Cancello", "पहाड़ी गेट की चाबी", "پہاڑی گیٹ کی چابی", "Bergtor-Schlüssel", "Chave Portão Montanha", "Kunci Gerbang Gunung")
+        }
+        ItemId.LIBRARY_KEY -> pick(lang, "مفتاح المكتبة", "Library Key", "Clé Bibliothèque", "Kütüphane Anahtarı", "کلید کتابخانه", "Llave Biblioteca", "图书馆钥匙", "Ключ библиотеки", "도서관 열쇠", "図書館の鍵", "Chiave Biblioteca", "पुस्तकालय चाबी", "لائبریری چابی", "Bibliotheksschlüssel", "Chave Biblioteca", "Kunci Perpustakaan")
+        ItemId.STORAGE_B_KEY -> pick(lang, "مفتاح المخزن B", "Storage B Key", "Clé Réserve B", "Depo B Anahtarı", "کلید انبار B", "Llave Almacén B", "B号储藏室钥匙", "Ключ склада B", "창고 B 열쇠", "倉庫Bの鍵", "Chiave Deposito B", "स्टोर B चाबी", "اسٹور B چابی", "Lager-B-Schlüssel", "Chave Depósito B", "Kunci Gudang B")
+        ItemId.BLUE_KEY -> pick(lang, "المفتاح الأزرق", "Blue Key", "Clé Bleue", "Mavi Anahtar", "کلید آبی", "Llave Azul", "蓝钥匙", "Синий ключ", "파란 열쇠", "青い鍵", "Chiave Blu", "नीली चाबी", "نیلی چابی", "Blauer Schlüssel", "Chave Azul", "Kunci Biru")
+        ItemId.RED_KEY -> pick(lang, "المفتاح الأحمر", "Red Key", "Clé Rouge", "Kırmızı Anahtar", "کلید قرمز", "Llave Roja", "红钥匙", "Красный ключ", "빨간 열쇠", "赤い鍵", "Chiave Rossa", "लाल चाबी", "سرخ چابی", "Roter Schlüssel", "Chave Vermelha", "Kunci Merah")
+        ItemId.GREEN_KEY -> pick(lang, "المفتاح الأخضر", "Green Key", "Clé Verte", "Yeşil Anahtar", "کلید سبز", "Llave Verde", "绿钥匙", "Зелёный ключ", "초록 열쇠", "緑の鍵", "Chiave Verde", "हरी चाबी", "سبز چابی", "Grüner Schlüssel", "Chave Verde", "Kunci Hijau")
         ItemId.MECHANICAL_HANDLE -> pick(lang, "المقبض الميكانيكي", "Mechanical Handle", "Poignée Mécanique", "Mekanik Kol", "دسته مکانیکی", "Manivela Mecánica", "机械手柄", "Механическая ручка", "기계 손잡이", "機械ハンドル", "Maniglia Meccanica", "मैकेनिकल हैंडल", "مکینیکل ہینڈل", "Mechanikgriff", "Alavanca Mecânica", "Tuas Mekanik")
         ItemId.ROAD_KEY -> pick(lang, "مفتاح الطريق", "Road Key", "Clé de la Route", "Yol Anahtarı", "کلید جاده", "Llave del Camino", "山路钥匙", "Ключ от дороги", "산길 열쇠", "山道の鍵", "Chiave Strada", "रास्ते की चाबी", "سڑک کی چابی", "Straßenschlüssel", "Chave da Estrada", "Kunci Jalan")
         ItemId.MINE_KEY -> pick(lang, "مفتاح المنجم", "Mine Key", "Clé de la Mine", "Maden Anahtarı", "کلید معدن", "Llave de la Mina", "矿洞钥匙", "Ключ от шахты", "광산 열쇠", "鉱山の鍵", "Chiave Miniera", "खान की चाबी", "کان کی چابی", "Minenschlüssel", "Chave da Mina", "Kunci Tambang")
@@ -250,6 +268,25 @@ object GameWorldLocalization {
         ItemId.LOWER_CORRIDOR_KEY -> pick(lang, "مفتاح الممر السفلي", "Lower Corridor Key", "Clé Couloir Bas", "Alt Koridor Anahtarı", "کلید راهروی زیرین", "Llave Pasillo Bajo", "下层走廊钥匙", "Ключ нижнего коридора", "하층 복도 열쇠", "下層廊下の鍵", "Chiave Corridoio Basso", "निचले गलियारे की चाबी", "نچلی راہداری کی چابی", "Unterer-Gang-Schlüssel", "Chave Corredor Baixo", "Kunci Lorong Bawah")
         ItemId.SMALL_LAMP -> pick(lang, "مصباح صغير", "Small Lamp", "Petite Lampe", "Küçük Lamba", "چراغ کوچک", "Lámpara Pequeña", "小灯", "Маленькая лампа", "작은 램프", "小さなランプ", "Piccola Lampada", "छोटा लैम्प", "چھوٹا لیمپ", "Kleine Lampe", "Pequena Lâmpada", "Lampu Kecil")
         ItemId.GENIE_ESCAPE_KEY -> pick(lang, "مفتاح هروب المارد", "Genie Escape Key", "Clé d'Évasion du Génie", "Cin Kaçış Anahtarı", "کلید فرار غول", "Llave Escape Genio", "灯神逃生钥匙", "Ключ побега Джинна", "지니 탈출 열쇠", "魔人の脱出鍵", "Chiave Fuga Genio", "जिन्न निकास चाबी", "جن فرار چابی", "Flaschengeist-Schlüssel", "Chave Fuga do Gênio", "Kunci Kabur Jin")
+        ItemId.RECORDS_KEY -> pick(lang, "مفتاح السجلات", "Records Room Key", "Clé des Archives", "Kayıt Odası Anahtarı", "کلید اتاق اسناد", "Llave de Archivos", "档案室钥匙", "Ключ от архива", "기록실 열쇠", "記録室の鍵", "Chiave Archivio", "अभिलेख कक्ष चाबी", "ریکارڈ کمرے کی چابی", "Archivschlüssel", "Chave dos Arquivos", "Kunci Ruang Arsip")
+        ItemId.SURVEILLANCE_KEYCARD -> pick(lang, "بطاقة المراقبة", "Surveillance Keycard", "Carte Surveillance", "Gözetim Kartı", "کارت اتاق دوربین", "Tarjeta Vigilancia", "监控室门禁卡", "Карта охраны", "감시실 카드키", "監視室のカードキー", "Tessera Sorveglianza", "निगरानी कार्ड", "نگرانی کارڈ", "Überwachungskarte", "Cartão Vigilância", "Kartu Pengawas")
+        ItemId.INTERROGATION_KEY -> pick(lang, "مفتاح التحقيق", "Interrogation Key", "Clé d'Interrogatoire", "Sorgu Anahtarı", "کلید بازجویی", "Llave Interrogatorio", "审讯室钥匙", "Ключ допросной", "심문실 열쇠", "尋問室の鍵", "Chiave Interrogatori", "पूछताछ कक्ष चाबी", "تفتیشی کمرے کی چابی", "Verhörschlüssel", "Chave Interrogatório", "Kunci Ruang Interogasi")
+        ItemId.EVIDENCE_SAFE_KEY -> pick(lang, "مفتاح خزنة الأدلة", "Evidence Safe Key", "Clé Coffre Preuves", "Delil Kasa Anahtarı", "کلید گاوصندوق مدارک", "Llave Caja Pruebas", "证物保险箱钥匙", "Ключ сейфа улик", "증거 금고 열쇠", "証拠金庫の鍵", "Chiave Cassaforte Prove", "सबूत तिजोरी चाबी", "ثبوت تجوری چابی", "Beweistresorschlüssel", "Chave Cofre Provas", "Kunci Brankas Bukti")
+        ItemId.RUSTED_CROWBAR -> if (com.example.game.model.BETA_010_ACTIVE) {
+            pick(lang, "عتلة حديدية", "Crowbar", "Pied-de-biche", "Levye", "دیلم", "Palanca", "撬棍", "Лом", "쇠지렛대", "バール", "Piede di Porco", "क्रोबार", "لوہے کی سلاخ", "Brechstange", "Pé de Cabra", "Linggis")
+        } else {
+            pick(lang, "العتلة الحديدية", "Rusted Crowbar", "Pied-de-biche", "Paslı Levye", "دیلم زنگ‌زده", "Palanca Oxidada", "生锈撬棍", "Ржавый лом", "녹슨 쇠지렛대", "錆びたバール", "Piede di Porco", "जंग लगा क्रोबार", "زنگ آلود لوہے کی سلاخ", "Rostige Brechstange", "Pé de Cabra", "Linggis Berkarat")
+        }
+        ItemId.GUESTHOUSE_PASS -> pick(lang, "مفتاح بيت الضيوف", "Guest House Key", "Clé du Pavillon", "Misafirhane Anahtarı", "کلید مهمانسرا", "Llave del Hostal", "客房大楼钥匙", "Ключ от флигеля", "별관 열쇠", "別館の鍵", "Chiave Dependance", "अतिथि गृह चाबी", "مہمان خانے کی چابی", "Gästehausschlüssel", "Chave da Pousada", "Kunci Rumah Tamu")
+        ItemId.GENERATOR_ROOM_KEY -> pick(lang, "مفتاح غرفة المولد", "Generator Room Key", "Clé Salle Générateur", "Jeneratör Anahtarı", "کلید اتاق ژنراتور", "Llave Generador", "发电机房钥匙", "Ключ от генераторной", "발전기실 열쇠", "発電機室の鍵", "Chiave Generatore", "जनरेटर कक्ष चाबी", "جنریٹر کمرے کی چابی", "Generatorraumschlüssel", "Chave Gerador", "Kunci Ruang Generator")
+        ItemId.INSULATED_SCREWDRIVER -> pick(lang, "مفك كهربائي معزول", "Insulated Screwdriver", "Tournevis Isolé", "Yalıtımlı Tornavida", "پیچ‌گوشتی عایق", "Destornillador Aislado", "绝缘螺丝刀", "Изолированная отвёртка", "절연 드라이버", "絶縁ドライバー", "Cacciavite Isolato", "इंसुलेटेड पेचकस", "موصل پیچ کس", "Isolierter Schraubendreher", "Chave de Fenda Isolada", "Obeng Terisolasi")
+        ItemId.GENERATOR_FUEL -> pick(lang, "جالون وقود", "Generator Fuel Can", "Bidon de Carburant", "Yakıt Bidonu", "گالن سوخت", "Bidón de Gasolina", "发电机燃料桶", "Канистра топлива", "발전기 연료통", "発電機の燃料缶", "Tanica di Carburante", "ईंधन का डिब्बा", "ایندھن کا کین", "Benzinkanister", "Galão de Combustível", "Jerigen Bahan Bakar")
+        ItemId.HIGH_VOLTAGE_FUSE -> if (com.example.game.model.BETA_010_ACTIVE) {
+            pick(lang, "الفيوز", "Fuse", "Fusible", "Sigorta", "فیوز", "Fusible", "保险丝", "Предохранитель", "퓨즈", "ヒューズ", "Fusibile", "फ्यूज", "فیوز", "Sicherung", "Fusível", "Sekring")
+        } else {
+            pick(lang, "صمام الجهد العالي", "High-Voltage Fuse", "Fusible Haute Tension", "Yüksek Voltaj Sigortası", "فیوز ولتاژ بالا", "Fusible Alta Tensión", "高压保险丝", "Высоковольтный предохранитель", "고전압 퓨즈", "高電圧ヒューズ", "Fusibile Alta Tensione", "हाई-वोल्टेज फ्यूज", "ہائی وولٹیج فیوز", "Hochspannungssicherung", "Fusível Alta Tensão", "Sekring Tegangan Tinggi")
+        }
+        ItemId.GATE_CRANK_WHEEL -> pick(lang, "عجلة تدوير البوابة", "Gate Crank Wheel", "Volant du Portail", "Kapı Çevirme Çarkı", "چرخ‌دنده دروازه", "Volante del Portón", "大门摇柄轮", "Штурвал ворот", "대문 크랭크 휠", "門のクランク輪", "Volantino del Cancello", "गेट क्रैंक पहिया", "گیٹ گھمانے والا پہیہ", "Tor-Handrad", "Volante do Portão", "Roda Engkol Gerbang")
         ItemId.FOREST_KNIFE -> pick(lang, "السكين", "Forest Knife", "Couteau", "Bıçak", "چاقو", "Cuchillo", "猎刀", "Нож", "나이프", "ナイフ", "Coltello", "चाकू", "چاقو", "Messer", "Faca", "Pisau")
     }
 
@@ -283,7 +320,23 @@ object GameWorldLocalization {
             ItemId.LOWER_CORRIDOR_KEY -> "CorKey"
             ItemId.SMALL_LAMP -> "Lamp"
             ItemId.GENIE_ESCAPE_KEY -> "Genie"
+            ItemId.RECORDS_KEY -> "Records"
+            ItemId.SURVEILLANCE_KEYCARD -> "SurvCard"
+            ItemId.INTERROGATION_KEY -> "Interrog"
+            ItemId.EVIDENCE_SAFE_KEY -> "EvSafe"
+            ItemId.RUSTED_CROWBAR -> "Crowbar"
+            ItemId.GUESTHOUSE_PASS -> "GuestKey"
+            ItemId.GENERATOR_ROOM_KEY -> "GenKey"
+            ItemId.INSULATED_SCREWDRIVER -> "Driver"
+            ItemId.GENERATOR_FUEL -> "Fuel"
+            ItemId.HIGH_VOLTAGE_FUSE -> "Fuse"
+            ItemId.GATE_CRANK_WHEEL -> "Crank"
             ItemId.FOREST_KNIFE -> "Knife"
+            ItemId.LIBRARY_KEY -> "Library"
+            ItemId.STORAGE_B_KEY -> "StorB"
+            ItemId.BLUE_KEY -> "BlueKey"
+            ItemId.RED_KEY -> "RedKey"
+            ItemId.GREEN_KEY -> "GreenKey"
         }
         else -> itemName(lang, id).take(7)
     }
@@ -319,6 +372,33 @@ object GameWorldLocalization {
         DoorId.BETA_DOOR_1 -> pick(lang, "بوابة الجناح العلوي الغربي", "West Beta Wing Door", "Porte Aile Bêta Ouest", "Batı Beta Kanadı", "در بخش بتای غربی", "Puerta Ala Beta Oeste", "西侧测试翼门", "Дверь Бета-крыла (Запад)", "서쪽 베타 구역 문", "西ベータ翼の扉", "Porta Ala Beta Ovest", "पश्चिमी बीटा द्वार", "مغربی بیٹا دروازہ", "West-Beta-Flügel", "Porta Ala Beta Oeste", "Pintu Sayap Beta Barat")
         DoorId.BETA_DOOR_2 -> pick(lang, "بوابة الجناح العلوي الشرقي", "East Beta Wing Door", "Porte Aile Bêta Est", "Doğu Beta Kanadı", "در بخش بتای شرقی", "Puerta Ala Beta Este", "东侧测试翼门", "Дверь Бета-крыла (Восток)", "동쪽 베타 구역 문", "東ベータ翼の扉", "Porta Ala Beta Est", "पूर्वी बीटा द्वार", "مشرقی بیٹا دروازہ", "Ost-Beta-Flügel", "Porta Ala Beta Leste", "Pintu Sayap Beta Timur")
         DoorId.FOREST_EXIT_GATE -> pick(lang, "بوابة الخروج من الغابة", "Forest Sanctuary Exit", "Sortie de la Forêt", "Orman Çıkış Kapısı", "خروجی جنگل", "Salida del Bosque", "森林出口大门", "Выход из леса", "숲 탈출구", "森の脱出ゲート", "Uscita della Foresta", "जंगल निकास द्वार", "جنگل سے نکلنے کا گیٹ", "Waldausgang", "Saída da Floresta", "Gerbang Keluar Hutan")
+        DoorId.RECORDS_ROOM_DOOR -> pick(lang, "باب غرفة السجلات", "Records Room Door", "Porte des Archives", "Kayıt Odası Kapısı", "در اتاق اسناد", "Puerta de Archivos", "档案室门", "Дверь архива", "기록실 문", "記録室の扉", "Porta Archivio", "अभिलेख कक्ष द्वार", "ریکارڈ کمرے کا دروازہ", "Archivtür", "Porta dos Arquivos", "Pintu Ruang Arsip")
+        DoorId.SURVEILLANCE_DOOR -> pick(lang, "باب غرفة المراقبة", "Surveillance Room Door", "Porte Surveillance", "Gözetim Odası Kapısı", "در اتاق مراقبت", "Puerta Vigilancia", "监控室门", "Дверь охраны", "감시실 문", "監視室の扉", "Porta Sorveglianza", "निगरानी कक्ष द्वार", "نگرانی کمرے کا دروازہ", "Überwachungstür", "Porta Vigilância", "Pintu Ruang Pengawas")
+        DoorId.INTERROGATION_DOOR -> pick(lang, "باب غرفة التحقيق", "Interrogation Room Door", "Porte d'Interrogatoire", "Sorgu Odası Kapısı", "در اتاق بازجویی", "Puerta Interrogatorio", "审讯室门", "Дверь допросной", "심문실 문", "尋問室の扉", "Porta Interrogatori", "पूछताछ कक्ष द्वार", "تفتیشی کمرے کا دروازہ", "Verhörtür", "Porta Interrogatório", "Pintu Ruang Interogasi")
+        DoorId.MANOR_EAST_GARDEN_DOOR -> pick(lang, "باب الحديقة الشرقية", "East Garden Door", "Porte Jardin Est", "Doğu Bahçe Kapısı", "در باغ شرقی", "Puerta Jardín Este", "东花园门", "Дверь в восточный сад", "동쪽 정원 문", "東庭園の扉", "Porta Giardino Est", "पूर्वी बगीचा द्वार", "مشرقی باغ کا دروازہ", "Ostgartentür", "Porta Jardim Leste", "Pintu Taman Timur")
+        DoorId.GUESTHOUSE_FRONT_DOOR -> pick(lang, "مدخل بيت الضيوف", "Guest House Entrance", "Entrée du Pavillon", "Misafirhane Girişi", "ورودی مهمانسرا", "Entrada del Hostal", "客房大楼入口", "Вход во флигель", "별관 입구 문", "別館の玄関", "Ingresso Dependance", "अतिथि गृह द्वार", "مہمان خانے کا دروازہ", "Gästehauseingang", "Entrada da Pousada", "Pintu Masuk Rumah Tamu")
+        DoorId.GUESTHOUSE_ROOM_1_DOOR -> pick(lang, "باب غرفة الضيوف #1", "Guest Room #1 Door", "Porte Chambre 1", "Misafir Odası 1", "در اتاق مهمان ۱", "Puerta Habitación 1", "1号客房门", "Гостевая №1", "객실 1 문", "客室1の扉", "Camera Ospiti 1", "अतिथि कक्ष 1", "مہمان کمرہ 1", "Gästezimmer 1", "Quarto Hóspedes 1", "Kamar Tamu 1")
+        DoorId.GUESTHOUSE_ROOM_2_DOOR -> pick(lang, "باب غرفة الضيوف #2", "Guest Room #2 Door", "Porte Chambre 2", "Misafir Odası 2", "در اتاق مهمان ۲", "Puerta Habitación 2", "2号客房门", "Гостевая №2", "객실 2 문", "客室2の扉", "Camera Ospiti 2", "अतिथि कक्ष 2", "مہمان کمرہ 2", "Gästezimmer 2", "Quarto Hóspedes 2", "Kamar Tamu 2")
+        DoorId.GUESTHOUSE_WORKERS_DOOR -> pick(lang, "باب غرفة عمال الضيوف", "Staff Quarters Door", "Porte du Personnel", "Personel Odası", "در اتاق کارکنان", "Puerta Personal", "员工宿舍门", "Комната персонала", "직원 숙소 문", "従業員室の扉", "Stanza Personale", "कर्मचारी कक्ष द्वार", "ملازمین کا کمرہ", "Personalquartier", "Quarto da Equipe", "Pintu Ruang Staf")
+        DoorId.GUESTHOUSE_BATHROOM_DOOR -> pick(lang, "باب حمام بيت الضيوف", "Guest House Bathroom", "Salle de Bain Pavillon", "Misafirhane Banyosu", "در حمام مهمانسرا", "Baño del Hostal", "客房浴室门", "Ванная флигеля", "별관 욕실 문", "別館の浴室扉", "Bagno Dependance", "अतिथि गृह बाथरूम", "مہمان خانے کا غسل خانہ", "Gästehausbad", "Banheiro da Pousada", "Kamar Mandi Tamu")
+        DoorId.GENERATOR_ROOM_DOOR -> pick(lang, "باب غرفة المولد الضخم", "Generator Room Door", "Porte Salle Générateur", "Jeneratör Odası Kapısı", "در اتاق ژنراتور", "Puerta del Generador", "发电机房门", "Дверь генераторной", "발전기실 문", "発電機室の扉", "Porta Generatore", "जनरेटर कक्ष द्वार", "جنریٹر کمرے کا دروازہ", "Generatorraumtür", "Porta do Gerador", "Pintu Ruang Generator")
+        DoorId.BETA_SUB_BASEMENT_DOOR -> pick(lang, "بوابة السرداب العميق (البيتا)", "Deep Crypt Tomb (Beta)", "Tombe de la Crypte (Bêta)", "Derin Mahzen (Beta)", "در سرداب عمیق (بتا)", "Tumba Cripta (Beta)", "深层地穴门（测试版）", "Гробница склепа (Бета)", "심층 납골당 (베타)", "深層墓所（ベータ）", "Tomba Cripta (Beta)", "गहरा तहखाना (बीटा)", "گہرا سرداب (بیٹا)", "Tiefe Gruft (Beta)", "Tumba da Cripta (Beta)", "Makam Bawah Tanah (Beta)")
+        DoorId.BETA_GUEST_SUITE_DOOR -> pick(lang, "الجناح الفاخر (البيتا)", "Luxury Suite (Beta)", "Suite de Luxe (Bêta)", "Lüks Süit (Beta)", "سوئیت لوکس (بتا)", "Suite de Lujo (Beta)", "豪华套房（测试版）", "Люкс-номер (Бета)", "특실 (베타)", "特別スイート（ベータ）", "Suite di Lusso (Beta)", "लक्ज़री सुइट (बीटा)", "شاہی کمرہ (بیٹا)", "Luxus-Suite (Beta)", "Suíte de Luxo (Beta)", "Suite Mewah (Beta)")
+        DoorId.START_BEDROOM_DOOR -> pick(lang, "باب غرفة النوم", "Bedroom Door", "Porte Chambre", "Yatak Odası", "در اتاق خواب", "Puerta Dormitorio", "卧室门", "Дверь спальни", "침실 문", "寝室の扉", "Porta Camera", "शयनकक्ष द्वार", "بیڈروم کا دروازہ", "Schlafzimmertür", "Porta Quarto", "Pintu Kamar Tidur")
+        DoorId.PIANO_ROOM_DOOR -> pick(lang, "باب غرفة البيانو", "Piano Room Door", "Porte Salon Piano", "Piyano Odası", "در اتاق پیانو", "Sala de Piano", "钢琴房门", "Комната с пианино", "피아노실 문", "ピアノ室の扉", "Sala Pianoforte", "पियानो कक्ष", "پیانو روم دروازہ", "Klavierzimmer", "Sala do Piano", "Ruang Piano")
+        DoorId.FIREPLACE_ROOM_DOOR -> pick(lang, "باب غرفة المدفأة", "Fireplace Room Door", "Porte Cheminée", "Şömine Odası", "در اتاق شومینه", "Sala Chimenea", "壁炉厅门", "Каминный зал", "벽난로실 문", "暖炉室の扉", "Sala Camino", "चिमनी कक्ष", "آتش دان کمرہ", "Kaminzimmer", "Sala da Lareira", "Ruang Perapian")
+        DoorId.DINING_A_DOOR -> pick(lang, "باب غرفة الطعام A", "Dining Room A", "Salle à Manger A", "Yemek Odası A", "سالن غذاخوری A", "Comedor A", "A餐厅门", "Столовая A", "식당 A 문", "食堂Aの扉", "Sala Pranzo A", "भोजन कक्ष A", "ڈائننگ روم A", "Speisesaal A", "Refeitório A", "Ruang Makan A")
+        DoorId.DINING_B_DOOR -> pick(lang, "باب غرفة الطعام B", "Dining Room B", "Salle à Manger B", "Yemek Odası B", "سالن غذاخوری B", "Comedor B", "B餐厅门", "Столовая B", "식당 B 문", "食堂Bの扉", "Sala Pranzo B", "भोजन कक्ष B", "ڈائننگ روم B", "Speisesaal B", "Refeitório B", "Ruang Makan B")
+        DoorId.STORAGE_B_DOOR -> pick(lang, "باب المخزن الصغير B", "Small Storage B", "Petite Réserve B", "Küçük Depo B", "انبار کوچک B", "Almacén B", "B号小储藏室", "Малый склад B", "작은 창고 B", "小倉庫Bの扉", "Deposito B", "छोटा स्टोर B", "چھوٹا اسٹور B", "Kleines Lager B", "Depósito B", "Gudang Kecil B")
+        DoorId.F2_BEDROOM_WEST_DOOR -> pick(lang, "غرفة النوم الغربية", "West Bedroom Door", "Chambre Ouest", "Batı Yatak Odası", "اتاق خواب غربی", "Dormitorio Oeste", "西卧室门", "Западная спальня", "서쪽 침실 문", "西寝室の扉", "Camera Ovest", "पश्चिमी शयनकक्ष", "مغربی بیڈروم", "Westschlafzimmer", "Quarto Oeste", "Kamar Barat")
+        DoorId.F2_BEDROOM_EAST_DOOR -> pick(lang, "غرفة النوم الشرقية", "East Bedroom Door", "Chambre Est", "Doğu Yatak Odası", "اتاق خواب شرقی", "Dormitorio Este", "东卧室门", "Восточная спальня", "동쪽 침실 문", "東寝室の扉", "Camera Est", "पूर्वी शयनकक्ष", "مشرقی بیڈروم", "Ostschlafzimmer", "Quarto Leste", "Kamar Timur")
+        DoorId.ANNEX_FRONT_DOOR -> pick(lang, "باب المبنى الخارجي", "Annex Entrance", "Entrée Annexe", "Ek Bina Girişi", "ورودی ساختمان بیرونی", "Entrada Anexo", "附属建筑入口", "Вход в пристройку", "별관 입구", "別棟の玄関", "Ingresso Dependance", "बाहरी भवन द्वार", "بیرونی عمارت کا دروازہ", "Nebengebäude-Eingang", "Entrada do Anexo", "Pintu Gedung Luar")
+        DoorId.ANNEX_WORKER_1_DOOR -> pick(lang, "غرفة العمال #1", "Workers' Room #1", "Salle Ouvriers #1", "İşçi Odası #1", "اتاق کارگران ۱", "Cuarto Obreros #1", "1号工人房", "Комната рабочих 1", "일꾼 방 #1", "作業員室 #1", "Stanza Operai #1", "मजदूर कक्ष #1", "مزدور کمرہ 1", "Arbeiterzimmer 1", "Quarto Operários #1", "Kamar Pekerja #1")
+        DoorId.ANNEX_WORKER_2_DOOR -> pick(lang, "غرفة العمال #2", "Workers' Room #2", "Salle Ouvriers #2", "İşçi Odası #2", "اتاق کارگران ۲", "Cuarto Obreros #2", "2号工人房", "Комната рабочих 2", "일꾼 방 #2", "作業員室 #2", "Stanza Operai #2", "मजदूर कक्ष #2", "مزدور کمرہ 2", "Arbeiterzimmer 2", "Quarto Operários #2", "Kamar Pekerja #2")
+        DoorId.ANNEX_GUEST_1_DOOR -> pick(lang, "غرفة الضيوف #1", "Guest Room #1", "Chambre #1", "Misafir Odası #1", "اتاق مهمان ۱", "Habitación #1", "1号客房", "Гостевая #1", "객실 #1", "客室 #1", "Camera Ospiti #1", "अतिथि कक्ष #1", "مہمان کمرہ 1", "Gästezimmer 1", "Quarto #1", "Kamar Tamu #1")
+        DoorId.ANNEX_GUEST_2_DOOR -> pick(lang, "غرفة الضيوف #2", "Guest Room #2", "Chambre #2", "Misafir Odası #2", "اتاق مهمان ۲", "Habitación #2", "2号客房", "Гостевая #2", "객실 #2", "客室 #2", "Camera Ospiti #2", "अतिथि कक्ष #2", "مہمان کمرہ 2", "Gästezimmer 2", "Quarto #2", "Kamar Tamu #2")
+        DoorId.ANNEX_LOCKED_DOOR -> pick(lang, "غرفة مغلقة", "Locked Room", "Pièce Verrouillée", "Kilitli Oda", "اتاق قفل‌شده", "Cuarto Cerrado", "上锁房间", "Запертая комната", "잠긴 방", "施錠された部屋", "Stanza Chiusa", "बंद कक्ष", "بند کمرہ", "Verschlossener Raum", "Sala Trancada", "Ruang Terkunci")
+        DoorId.ELECTRIC_FENCE_GATE -> pick(lang, "السياج الكهربائي", "Electric Fence", "Clôture Électrique", "Elektrikli Çit", "حصار برقی", "Cerca Eléctrica", "电网大门", "Электрозабор", "전기 울타리", "電気柵", "Recinzione Elettrica", "विद्युत बाड़", "برقی باڑ", "Elektrozaun", "Cerca Elétrica", "Pagar Listrik")
     }
 
     fun furnitureKindName(lang: GameLanguage, kind: FurnitureKind): String = when (kind) {
@@ -326,7 +406,9 @@ object GameWorldLocalization {
         FurnitureKind.CABINET -> pick(lang, "خزانة خشبية", "Cabinet", "Armoire", "Dolap", "کمد", "Armario", "柜子", "Шкаф", "캐비닛", "戸棚", "Armadietto", "अलमारी", "الماری", "Schrank", "Armário", "Lemari")
         FurnitureKind.CHEST -> pick(lang, "صندوق خشبي", "Chest", "Coffre", "Sandık", "صندوق", "Cofre", "木箱", "Сундук", "상자", "宝箱", "Baule", "संदूक", "صندوق", "Truhe", "Baú", "Peti")
         FurnitureKind.SAFE -> pick(lang, "الخزنة الحديدية", "Iron Safe", "Coffre-fort", "Demir Kasa", "گاوصندوق آهنی", "Caja Fuerte", "铁保险箱", "Сейф", "철제 금고", "鉄の金庫", "Cassaforte", "लोहे की तिजोरी", "آہنی تجوری", "Stahltresor", "Cofre de Ferro", "Brankas Besi")
-        FurnitureKind.RED_SAFE -> pick(lang, "الخزنة الحمراء", "Red Defense Safe", "Coffre Rouge", "Kırmızı Kasa", "گاوصندوق قرمز", "Caja Fuerte Roja", "红色防御保险箱", "Красный сейф", "붉은 방어 금고", "赤い防衛金庫", "Cassaforte Rossa", "लाल रक्षा तिजोरी", "سرخ دفاعی تجوری", "Roter Tresor", "Cofre Vermelho", "Brankas Merah")
+        FurnitureKind.RED_SAFE -> pick(lang, "الخزنة الحمراء", "Red Safe", "Coffre Rouge", "Kırmızı Kasa", "گاوصندوق قرمز", "Caja Fuerte Roja", "红色保险箱", "Красный сейф", "붉은 금고", "赤い金庫", "Cassaforte Rossa", "लाल तिजोरी", "سرخ تجوری", "Roter Tresor", "Cofre Vermelho", "Brankas Merah")
+        FurnitureKind.BLUE_SAFE -> pick(lang, "الخزنة الزرقاء", "Blue Safe", "Coffre Bleu", "Mavi Kasa", "گاوصندوق آبی", "Caja Fuerte Azul", "蓝色保险箱", "Синий сейф", "파란 금고", "青い金庫", "Cassaforte Blu", "नीली तिजोरी", "نیلی تجوری", "Blauer Tresor", "Cofre Azul", "Brankas Biru")
+        FurnitureKind.GREEN_SAFE -> pick(lang, "الخزنة الخضراء", "Green Safe", "Coffre Vert", "Yeşil Kasa", "گاوصندوق سبز", "Caja Fuerte Verde", "绿色保险箱", "Зелёный сейф", "초록 금고", "緑の金庫", "Cassaforte Verde", "हरी तिजोरी", "سبز تجوری", "Grüner Tresor", "Cofre Verde", "Brankas Hijau")
         FurnitureKind.BOOKSHELF_SECRET -> pick(lang, "رف كتب سري", "Secret Bookshelf", "Bibliothèque Secrète", "Gizli Kitaplık", "قفسه کتاب مخفی", "Estantería Secreta", "秘密书架", "Тайный шкаф", "비밀 책장", "秘密の本棚", "Libreria Segreta", "गुप्त किताबों की अलमारी", "خفیہ کتابوں کی الماری", "Geheimregal", "Estante Secreta", "Rak Buku Rahasia")
         FurnitureKind.LAB_APPARATUS -> pick(lang, "أجهزة المعمل", "Lab Apparatus", "Appareil Labo", "Lab Cihazları", "تجهیزات آزمایشگاه", "Aparatos de Lab", "实验装置", "Приборы лаб.", "실험 장치", "実験器具", "Strumenti Lab", "प्रयोगशाला उपकरण", "لیب کے آلات", "Laborgeräte", "Aparelhos Lab", "Alat Lab")
         FurnitureKind.NOTE_STAND -> pick(lang, "مخطوطة القصر", "Palace Note", "Manuscrit", "Not", "یادداشت قصر", "Nota", "宫殿笔记", "Записка", "저택 기록", "屋敷の手記", "Nota", "नोट", "تحریر", "Notiz", "Nota", "Catatan")
@@ -337,6 +419,10 @@ object GameWorldLocalization {
         FurnitureKind.LANTERN_TABLE -> pick(lang, "طاولة استدعاء الفانوس", "Lantern Altar Table", "Table de la Lanterne", "Fener Masası", "میز فانوس", "Mesa de la Linterna", "神灯召唤桌", "Стол фонаря", "랜턴 제단 테이블", "ランタンの台座", "Tavolo della Lanterna", "लालटेन मेज़", "فانوس کی میز", "Laternentisch", "Mesa da Lanterna", "Meja Lentera")
         FurnitureKind.GENIE_NPC -> pick(lang, "مارد الفانوس", "Genie of the Lantern", "Génie de la Lanterne", "Fener Cini", "غول فانوس", "Genio de la Linterna", "神灯精灵", "Джинн Фонаря", "랜턴의 지니", "ランタンの魔人", "Genio della Lanterna", "लालटेन का जिन्न", "فانوس کا جن", "Flaschengeist", "Gênio da Lanterna", "Jin Lentera")
         FurnitureKind.BETA_DOOR_SIGN -> pick(lang, "بوابة إصدار البيتا", "Beta Release Gate", "Porte Version Bêta", "Beta Sürüm Kapısı", "دروازه نسخه بتا", "Puerta Versión Beta", "测试版大门", "Дверь Бета-версии", "베타 버전 문", "ベータ版の扉", "Porta Versione Beta", "बीटा संस्करण द्वार", "بیٹا ورژن دروازہ", "Beta-Version-Tor", "Porta Versão Beta", "Gerbang Versi Beta")
+        FurnitureKind.SECURITY_CONSOLE -> pick(lang, "شاشات غرفة المراقبة", "Surveillance Console", "Console de Surveillance", "Güvenlik Konsolu", "پنل مانیتورینگ", "Consola de Vigilancia", "监控控制台", "Пульт наблюдения", "감시 모니터 콘솔", "監視コンソール", "Console Sorveglianza", "निगरानी कंसोल", "نگرانی کنسول", "Überwachungskonsole", "Console de Vigilância", "Konsol Pengawasan")
+        FurnitureKind.ELECTRIC_BREAKER_BOX -> pick(lang, "لوحة قواطع الكهرباء", "Breaker Box", "Boîtier Électrique", "Sigorta Panosu", "جعبه فیوز برق", "Caja de Interruptores", "高压配电箱", "Электрощиток", "전력 차단기함", "配電盤ボックス", "Quadro Elettrico", "ब्रेकर बॉक्स", "بجلی بریکر باکس", "Schaltkasten", "Caixa de Disjuntores", "Kotak Pemutus Arus")
+        FurnitureKind.GIANT_GENERATOR -> pick(lang, "المولد الضخم الخارجي", "Massive Generator", "Générateur Géant", "Dev Jeneratör", "ژنراتور غول‌پیکر", "Generador Gigante", "巨型发电机", "Огромный генератор", "대형 발전기", "巨大発電機", "Generatore Gigante", "विशाल जनरेटर", "دیوہیکل جنریٹر", "Riesengenerator", "Gerador Gigante", "Generator Raksasa")
+        FurnitureKind.FILING_CABINET -> pick(lang, "خزانة ملفات حديدية", "Filing Cabinet", "Classeur Métallique", "Dosya Dolabı", "کمد پرونده فلزی", "Archivador", "档案文件柜", "Картотечный шкаф", "철제 서류함", "ファイリングキャビネット", "Schedario", "फ़ाइल कैबिनेट", "فائل کیبنٹ", "Aktenschrank", "Arquivo de Aço", "Lemari Arsip")
     }
 
     fun wardrobeName(lang: GameLanguage): String =
@@ -379,7 +465,96 @@ object GameWorldLocalization {
         "yellow_maze" -> pick(lang, "متاهة المصابيح الصفراء", "Yellow Lamp Maze", "Labyrinthe Jaune", "Sarı Lamba Labirenti", "هزارتوی زرد", "Laberinto Amarillo", "黄色明灯迷宫", "Жёлтый лабиринт", "노란 램프 미로", "黄色いランプ迷路", "Labirinto Giallo", "पीली भूलभुलैया", "پیلی بھول بھلیاں", "Gelbes Labyrinth", "Labirinto Amarelo", "Labirin Kuning")
         "dark_forest" -> pick(lang, "الغابة المظلمة (الجزء الثاني)", "The Dark Forest (Part 2)", "La Forêt Sombre (Partie 2)", "Karanlık Orman (Bölüm 2)", "جنگل تاریک (بخش ۲)", "El Bosque Oscuro (Parte 2)", "黑暗森林（第二部）", "Тёмный лес (Часть 2)", "어두운 숲 (파트 2)", "暗黒の森（パート2）", "Foresta Oscura (Parte 2)", "अंधेरा जंगल (भाग 2)", "تاریک جنگل (حصہ 2)", "Dunkler Wald (Teil 2)", "Floresta Sombria (Parte 2)", "Hutan Gelap (Bagian 2)")
         "garden_statues" -> pick(lang, "ساحة تماثيل نوسفراتو (الحديقة)", "Nosferatu Statue Courtyard", "Cour des Statues", "Nosferatu Heykel Bahçesi", "حیاط مجسمه‌های نوسفراتو", "Patio de Estatuas", "诺斯费拉图雕像花园", "Двор статуй Носферату", "노스페라투 석상 정원", "ノスフェラトゥ石像の庭", "Cortile delle Statue", "नोस्फेरातु प्रतिमा उद्यान", "نوسفراتو مجسمہ باغ", "Statuenhof", "Pátio das Estátuas", "Taman Patung Nosferatu")
-        else -> pick(lang, "ممرات طابق الملوك", "Kings' Promenade", "Promenade des Rois", "Krallar Koridoru", "راهروی شاهان", "Pasillo de Reyes", "王者长廊", "Коридор Королей", "왕의 복도", "王の回廊", "Corridoio dei Re", "शाही गलियारा", "شاہی راہداری", "Königsgang", "Corredor dos Reis", "Lorong Raja")
+        "sub_basement_crypt" -> pick(lang, "السرداب تحت السفلي", "Sub-Basement Crypt", "Crypte du Sous-sol", "Alt Mahzen", "سرداب زیرین", "Cripta Subterránea", "底层地下墓室", "Нижний склеп", "지하 납골당", "地下墓地の回廊", "Cripta Sotterranea", "निचला तहखाना", "زیر زمین سرداب", "Tiefe Gruft", "Cripta Subterrânea", "Ruang Bawah Tanah")
+        "sub_basement_ossuary" -> pick(lang, "قاعة العظام بالسرداب", "Ossuary Bone Vault", "Ossuaire de la Crypte", "Kemik Mahzeni", "اتاق استخوان‌های سرداب", "Osario Subterráneo", "地穴骨骸殿", "Костница склепа", "유골 보관실", "納骨堂", "Ossario Sotterraneo", "अस्थि कक्ष", "ہڈیوں کا تہہ خانہ", "Beinhaus", "Ossuário da Cripta", "Kubah Tulang")
+        "crypt_tomb" -> pick(lang, "ضريح السرداب المغلق", "Sealed Crypt Tomb", "Tombeau Scellé", "Mühürlü Mezar", "آرامگاه مهروموم‌شده", "Tumba Sellada", "封印墓室", "Запечатанная гробница", "봉인된 무덤", "封印された墓所", "Tomba Sigillata", "सीलबंद कब्र", "بند مزار", "Versiegeltes Grab", "Tumba Selada", "Makam Terkunci")
+        "interrogation_room" -> pick(lang, "غرفة التحقيق", "Interrogation Room", "Salle d'Interrogatoire", "Sorgu Odası", "اتاق بازجویی", "Sala de Interrogatorio", "审讯室", "Комната допросов", "심문실", "尋問室", "Sala Interrogatori", "पूछताछ कक्ष", "تفتیشی کمرہ", "Verhörraum", "Sala de Interrogatório", "Ruang Interogasi")
+        "prison_cell_1" -> pick(lang, "الزنزانة الأولى", "Prison Cell #1", "Cellule n°1", "Hücre #1", "سلول ۱", "Celda #1", "1号牢房", "Камера №1", "1번 감방", "第1独房", "Cella #1", "जेल कोठरी #1", "سیل 1", "Gefängniszelle 1", "Cela #1", "Sel #1")
+        "prison_cell_2" -> pick(lang, "الزنزانة الثانية", "Prison Cell #2", "Cellule n°2", "Hücre #2", "سلول ۲", "Celda #2", "2号牢房", "Камера №2", "2번 감방", "第2独房", "Cella #2", "जेल कोठरी #2", "سیل 2", "Gefängniszelle 2", "Cela #2", "Sel #2")
+        "stair_d" -> pick(lang, "درج السرداب العميق", "Sub-Basement Stairs", "Escalier de la Crypte", "Mahzen Merdiveni", "پله سرداب", "Escaleras Cripta", "通往地穴楼梯", "Лестница в склеп", "지하 납골당 계단", "地下墓地への階段", "Scale della Cripta", "तहखाना सीढ़ियाँ", "سرداب کی سیڑھیاں", "Grufttreppe", "Escada da Cripta", "Tangga Ruang Bawah")
+        "backyard_garden" -> pick(lang, "الحديقة الخلفية وبوابة الجبل", "Backyard & Mountain Gate", "Jardin & Portail Montagne", "Arka Bahçe ve Dağ Kapısı", "باغ پشتی و دروازه کوه", "Jardín Trasero y Portón", "后花园与山门", "Задний двор и врата", "뒷정원 및 산문", "裏庭と山門", "Giardino Posteriore", "पिछला बगीचा", "پچھلا باغ", "Hinterhof & Bergtor", "Jardim dos Fundos", "Taman Belakang")
+        "second_garden" -> pick(lang, "الحديقة الثانية (حديقة النافورة)", "Second Fountain Garden", "Second Jardin (Fontaine)", "İkinci Bahçe (Çeşme)", "باغ دوم (حوض فواره)", "Segundo Jardín (Fuente)", "第二花园（喷泉）", "Второй сад с фонтаном", "제2 정원 (분수대)", "第2庭園（噴水）", "Secondo Giardino", "दूसरा उद्यान (फव्वारा)", "دوسرا باغ (فوارہ)", "Zweiter Brunnengarten", "Segundo Jardim", "Taman Kedua (Air Mancur)")
+        "generator_room" -> pick(lang, "غرفة المولد الضخم", "Massive Generator Room", "Salle du Générateur", "Dev Jeneratör Odası", "اتاق ژنراتور غول‌پیکر", "Sala del Generador", "巨型发电机房", "Зал генератора", "대형 발전기실", "巨大発電機室", "Sala Generatore", "विशाल जनरेटर कक्ष", "دیوہیکل جنریٹر روم", "Generatorhalle", "Sala do Gerador", "Ruang Generator Raksasa")
+        "courtyard" -> pick(lang, "ساحة بيت الضيوف", "Guest House Courtyard", "Cour du Pavillon", "Misafirhane Avlusu", "حیاط مهمانسرا", "Patio del Hostal", "客房院落", "Двор флигеля", "별관 마당", "別館の中庭", "Cortile Dependance", "अतिथि गृह प्रांगण", "مہمان خانے کا صحن", "Gästehaus-Hof", "Pátio da Pousada", "Halaman Rumah Tamu")
+        "guesthouse_suite" -> pick(lang, "جناح الضيوف الفاخر (بيتا)", "Luxury Guest Suite (Beta)", "Suite de Luxe (Bêta)", "Lüks Süit (Beta)", "سوئیت مهمان (بتا)", "Suite de Lujo (Beta)", "豪华套房（测试版）", "Люкс-номер (Бета)", "특실 (베타)", "特別スイート（ベータ）", "Suite di Lusso (Beta)", "लक्ज़री सुइट (बीटा)", "شاہی کمرہ (بیٹا)", "Luxus-Suite (Beta)", "Suíte de Luxo (Beta)", "Suite Mewah (Beta)")
+        "guesthouse_reception" -> pick(lang, "استقبال بيت الضيوف", "Guest House Reception", "Réception du Pavillon", "Resepsiyon", "پذیرش مهمانسرا", "Recepción del Hostal", "客房前台", "Ресепшн флигеля", "별관 안내 데스크", "別館レセプション", "Reception Dependance", "अतिथि गृह स्वागत कक्ष", "مہمان خانہ استقبالیہ", "Gästehaus-Rezeption", "Recepção da Pousada", "Resepsionis Tamu")
+        "guesthouse_workers" -> pick(lang, "غرفة عمال بيت الضيوف", "Guest House Staff Quarters", "Quartier du Personnel", "Çalışan Odası", "اتاق کارگران مهمانسرا", "Cuarto de Empleados", "客房员工宿舍", "Комната работников", "별관 일꾼 숙소", "別館の作業員室", "Alloggio Lavoratori", "कर्मचारी कक्ष", "ملازمین کا کمرہ", "Arbeiterzimmer", "Quarto dos Operários", "Kamar Pekerja Tamu")
+        "guesthouse_room_1" -> pick(lang, "غرفة الضيوف #1", "Guest Room #1", "Chambre d'Hôtes #1", "Misafir Odası #1", "اتاق مهمان ۱", "Habitación #1", "1号客房", "Гостевая №1", "1번 객실", "客室 #1", "Camera Ospiti #1", "अतिथि कक्ष #1", "مہمان کمرہ 1", "Gästezimmer #1", "Quarto #1", "Kamar Tamu #1")
+        "guesthouse_room_2" -> pick(lang, "غرفة الضيوف #2", "Guest Room #2", "Chambre d'Hôtes #2", "Misafir Odası #2", "اتاق مهمان ۲", "Habitación #2", "2号客房", "Гостевая №2", "2번 객실", "客室 #2", "Camera Ospiti #2", "अतिथि कक्ष #2", "مہمان کمرہ 2", "Gästezimmer #2", "Quarto #2", "Kamar Tamu #2")
+        "guesthouse_bathroom" -> pick(lang, "حمام بيت الضيوف", "Guest House Bathroom", "Salle de Bain Pavillon", "Misafirhane Banyosu", "حمام مهمانسرا", "Baño del Hostal", "客房浴室", "Ванная флигеля", "별관 욕실", "別館の浴室", "Bagno Dependance", "अतिथि बाथरूम", "مہمان خانہ غسل خانہ", "Gästehausbad", "Banheiro da Pousada", "Kamar Mandi Tamu")
+        "guesthouse_hall" -> pick(lang, "ممر بيت الضيوف", "Guest House Corridor", "Couloir du Pavillon", "Misafirhane Koridoru", "راهروی مهمانسرا", "Pasillo del Hostal", "客房走廊", "Коридор флигеля", "별관 복도", "別館の廊下", "Corridoio Dependance", "अतिथि गृह गलियारा", "مہمان خانہ راہداری", "Gästehausflur", "Corredor da Pousada", "Lorong Rumah Tamu")
+        "grand_library" -> pick(lang, "المكتبة الكبرى", "Grand Manor Library", "Grande Bibliothèque", "Büyük Kütüphane", "کتابخانه بزرگ قصر", "Gran Biblioteca", "庄园大图书馆", "Большая библиотека", "저택 대도서관", "大図書館", "Grande Biblioteca", "महापुस्तकालय", "بڑی لائبریری", "Große Bibliothek", "Grande Biblioteca", "Perpustakaan Agung")
+        "records_room" -> pick(lang, "غرفة السجلات", "Records Room", "Salle des Archives", "Kayıt Odası", "اتاق اسناد و سوابق", "Sala de Archivos", "档案记录室", "Архив особняка", "기록 보관실", "記録室", "Archivio Storico", "अभिलेख कक्ष", "ریکارڈ کمرہ", "Archivraum", "Sala de Arquivos", "Ruang Arsip")
+        "surveillance_room" -> pick(lang, "غرفة المراقبة", "Surveillance Room", "Salle de Surveillance", "Gözetim Odası", "اتاق دوربین‌های مداربسته", "Sala de Vigilancia", "安全监控室", "Пост наблюдения", "보안 감시실", "監視ルーム", "Sala Sorveglianza", "निगरानी कक्ष", "نگرانی کمرہ", "Überwachungsraum", "Sala de Vigilância", "Ruang Pengawasan")
+        "east_foyer" -> pick(lang, "الرواق الشرقي للحديقة", "East Garden Foyer", "Foyer Jardin Est", "Doğu Bahçe Holü", "ورودی باغ شرقی", "Vestíbulo Este", "东花园前厅", "Восточное фойе", "동쪽 정원 현관", "東庭園ホール", "Atrio Est", "पूर्वी लॉबी", "مشرقی برآمدہ", "Ostfoyer", "Saguão Leste", "Serambi Timur")
+        "sitting_lounge" -> pick(lang, "صالة الاستراحة", "Sitting Lounge", "Salon de Repos", "Dinlenme Salonu", "سالن استراحت", "Salón de Descanso", "休息客厅", "Гостиная", "휴게 라운지", "応接ラウンジ", "Salotto", "बैठक कक्ष", "آرام گاہ", "Salon", "Sala de Estar", "Ruang Tamu")
+        "grand_main_hall" -> pick(lang, "البهو الرئيسي للقصر", "Grand Atrium Hall", "Grand Atrium", "Büyük Ana Hol", "تالار بزرگ قصر", "Gran Atrio Principal", "庄园主大厅", "Главный атриум", "그랜드 아트리움", "大アトリウム", "Grande Atrio", "मुख्य अलिंद", "مرکزی ہال", "Großes Atrium", "Grande Átrio", "Aula Utama")
+        "west_dining" -> pick(lang, "قاعة الطعام الغربية", "West Dining Hall", "Salle à Manger Ouest", "Batı Yemek Salonu", "سالن غذاخوری غربی", "Comedor Oeste", "西宴会厅", "Западная столовая", "서쪽 연회장", "西食堂", "Sala Pranzo Ovest", "पश्चिमी भोज कक्ष", "مغربی ڈائننگ ہال", "West-Speisesaal", "Refeitório Oeste", "Ruang Makan Barat")
+        "royal_dining" -> pick(lang, "قاعة المآدب الملكية", "Royal Banquet Hall", "Salle de Banquet Royale", "Kraliyet Ziyafet Salonu", "تالار ضیافت شاهی", "Comedor Real", "皇家宴会厅", "Королевская столовая", "왕실 연회장", "王室大食堂", "Salone Reale", "शाही भोज कक्ष", "شاہی ضیافت ہال", "Königsspeisesaal", "Salão de Banquetes", "Aula Jamuan Kerajaan")
+        "east_dining" -> pick(lang, "قاعة الطعام الشرقية", "East Dining Hall", "Salle à Manger Est", "Doğu Yemek Salonu", "سالن غذاخوری شرقی", "Comedor Este", "东宴会厅", "Восточная столовая", "동쪽 연회장", "東食堂", "Sala Pranzo Est", "पूर्वी भोज कक्ष", "مشرقی ڈائننگ ہال", "Ost-Speisesaal", "Refeitório Leste", "Ruang Makan Timur")
+        "nosferatu_chamber" -> pick(lang, "جناح نوسفراتو", "Nosferatu's Chamber", "Chambre de Nosferatu", "Nosferatu'nun Odası", "اتاق نوسفراتو", "Cámara de Nosferatu", "诺斯费拉图寝宫", "Покои Носферату", "노스페라투의 침실", "ノスフェラトゥの寝室", "Camera di Nosferatu", "नोस्फेरातु कक्ष", "نوسفراتو کا کمرہ", "Nosferatus Gemach", "Câmara de Nosferatu", "Kamar Nosferatu")
+        "assistant_chamber" -> pick(lang, "غرفة مساعد نوسفراتو", "Assistant's Chamber", "Chambre de l'Assistant", "Yardımcı Odası", "اتاق دستیار", "Cámara del Asistente", "老助手房间", "Комната помощника", "조수의 방", "助手の部屋", "Camera Assistente", "सहायक कक्ष", "معاون کا کمرہ", "Gehilfenkammer", "Quarto Assistente", "Kamar Asisten")
+        "kings_promenade" -> pick(lang, "رواق الملوك", "Kings' Promenade", "Promenade des Rois", "Krallar Koridoru", "راهروی شاهان", "Pasillo de Reyes", "王者长廊", "Коридор Королей", "왕의 회랑", "王の回廊", "Galleria dei Re", "शाही गलियारा", "شاہی راہداری", "Königsgang", "Corredor dos Reis", "Lorong Raja")
+        "beta_west_wing" -> pick(lang, "الجناح العلوي الغربي (بيتا)", "West Beta Wing", "Aile Bêta Ouest", "Batı Beta Kanadı", "بخش بتای غربی", "Ala Beta Oeste", "西侧测试翼", "Западное Бета-крыло", "서쪽 베타 구역", "西ベータ翼", "Ala Beta Ovest", "पश्चिमी बीटा कक्ष", "مغربی بیٹا حصہ", "West-Beta-Flügel", "Ala Beta Oeste", "Sayap Beta Barat")
+        "beta_east_wing" -> pick(lang, "الجناح العلوي الشرقي (بيتا)", "East Beta Wing", "Aile Bêta Est", "Doğu Beta Kanadı", "بخش بتای شرقی", "Ala Beta Este", "东侧测试翼", "Восточное Бета-крыло", "동쪽 베타 구역", "東ベータ翼", "Ala Beta Est", "पूर्वी बीटा कक्ष", "مشرقی بیٹا حصہ", "Ost-Beta-Flügel", "Ala Beta Leste", "Sayap Beta Timur")
+        "third_music_hall" -> pick(lang, "معرض الطابق الثالث", "Third Floor Gallery", "Galerie du 3e Étage", "3. Kat Galerisi", "گالری طبقه سوم", "Galería 3er Piso", "三楼展厅", "Галерея 3-го этажа", "3층 갤러리", "3階ギャラリー", "Galleria 3° Piano", "तीसरी मंजिल गैलरी", "تیسری منزل گیلری", "Galerie 3. Stock", "Galeria 3º Andar", "Galeri Lantai 3")
+        "front_garden" -> pick(lang, "الحديقة الأمامية", "Front Garden", "Jardin Avant", "Ön Bahçe", "باغ جلویی", "Jardín Delantero", "前院花园", "Передний сад", "앞정원", "前庭", "Giardino Anteriore", "सामने का बगीचा", "سامنے کا باغ", "Vorgarten", "Jardim Frontal", "Taman Depan")
+        "annex_garden" -> pick(lang, "حديقة المبنى الخارجي", "Annex Garden", "Jardin de l'Annexe", "Ek Bina Bahçesi", "باغ ساختمان بیرونی", "Jardín del Anexo", "附属花园", "Сад пристройки", "별관 정원", "別棟の庭", "Giardino Dependance", "बाहरी बगीचा", "بیرونی باغ", "Nebengarten", "Jardim do Anexo", "Taman Gedung Luar")
+        "annex_worker_1" -> pick(lang, "غرفة العمال #1", "Workers' Room #1", "Salle Ouvriers #1", "İşçi Odası #1", "اتاق کارگران ۱", "Cuarto Obreros #1", "1号工人房", "Комната рабочих 1", "일꾼 방 #1", "作業員室 #1", "Stanza Operai #1", "मजदूर कक्ष #1", "مزدور کمرہ 1", "Arbeiterzimmer 1", "Quarto Operários #1", "Kamar Pekerja #1")
+        "annex_worker_2" -> pick(lang, "غرفة العمال #2", "Workers' Room #2", "Salle Ouvriers #2", "İşçi Odası #2", "اتاق کارگران ۲", "Cuarto Obreros #2", "2号工人房", "Комната рабочих 2", "일꾼 방 #2", "作業員室 #2", "Stanza Operai #2", "मजदूर कक्ष #2", "مزدور کمرہ 2", "Arbeiterzimmer 2", "Quarto Operários #2", "Kamar Pekerja #2")
+        "annex_guest_1" -> pick(lang, "غرفة الضيوف #1", "Guest Room #1", "Chambre #1", "Misafir Odası #1", "اتاق مهمان ۱", "Habitación #1", "1号客房", "Гостевая #1", "객실 #1", "客室 #1", "Camera Ospiti #1", "अतिथि कक्ष #1", "مہمان کمرہ 1", "Gästezimmer 1", "Quarto #1", "Kamar Tamu #1")
+        "annex_guest_2" -> pick(lang, "غرفة الضيوف #2", "Guest Room #2", "Chambre #2", "Misafir Odası #2", "اتاق مهمان ۲", "Habitación #2", "2号客房", "Гостевая #2", "객실 #2", "客室 #2", "Camera Ospiti #2", "अतिथि कक्ष #2", "مہمان کمرہ 2", "Gästezimmer 2", "Quarto #2", "Kamar Tamu #2")
+        "annex_locked" -> pick(lang, "غرفة مغلقة", "Locked Room", "Pièce Verrouillée", "Kilitli Oda", "اتاق قفل‌شده", "Cuarto Cerrado", "上锁房间", "Запертая комната", "잠긴 방", "施錠された部屋", "Stanza Chiusa", "बंद कक्ष", "بند کمرہ", "Verschlossener Raum", "Sala Trancada", "Ruang Terkunci")
+        "annex_hall" -> pick(lang, "ممر المبنى الخارجي", "Annex Hallway", "Couloir Annexe", "Ek Bina Koridoru", "راهروی بیرونی", "Pasillo Anexo", "附属建筑走廊", "Коридор пристройки", "별관 복도", "別棟の廊下", "Corridoio Dependance", "बाहरी गलियारा", "بیرونی راہداری", "Nebengebäudeflur", "Corredor Anexo", "Lorong Gedung Luar")
+        "piano_room" -> pick(lang, "غرفة البيانو", "Piano Room", "Salon du Piano", "Piyano Odası", "اتاق پیانو", "Sala de Piano", "钢琴房", "Комната пианино", "피아노실", "ピアノ室", "Sala Pianoforte", "पियानो कक्ष", "پیانو روم", "Klavierzimmer", "Sala do Piano", "Ruang Piano")
+        "start_bedroom" -> pick(lang, "غرفة النوم", "Starting Bedroom", "Chambre de Départ", "Başlangıç Odası", "اتاق خواب شروع", "Dormitorio Inicial", "起始卧室", "Спальня", "시작 침실", "寝室", "Camera Iniziale", "शयनकक्ष", "بیڈروم", "Schlafzimmer", "Quarto Inicial", "Kamar Awal")
+        "storage_b" -> pick(lang, "المخزن الصغير B", "Small Storage B", "Petite Réserve B", "Küçük Depo B", "انبار کوچک B", "Almacén B", "B号小储藏室", "Малый склад B", "작은 창고 B", "小倉庫B", "Deposito B", "छोटा स्टोर B", "چھوٹا اسٹور B", "Kleines Lager B", "Depósito B", "Gudang Kecil B")
+        "fireplace_room" -> pick(lang, "غرفة المدفأة", "Fireplace Room", "Salon Cheminée", "Şömine Odası", "اتاق شومینه", "Sala Chimenea", "壁炉厅", "Каминный зал", "벽난로실", "暖炉室", "Sala Camino", "चिमनी कक्ष", "آتش دان کمرہ", "Kaminzimmer", "Sala da Lareira", "Ruang Perapian")
+        "dining_a" -> pick(lang, "غرفة الطعام A", "Dining Room A", "Salle à Manger A", "Yemek Odası A", "سالن غذاخوری A", "Comedor A", "A餐厅", "Столовая A", "식당 A", "食堂A", "Sala Pranzo A", "भोजन कक्ष A", "ڈائننگ روم A", "Speisesaal A", "Refeitório A", "Ruang Makan A")
+        "dining_b" -> pick(lang, "غرفة الطعام B", "Dining Room B", "Salle à Manger B", "Yemek Odası B", "سالن غذاخوری B", "Comedor B", "B餐厅", "Столовая B", "식당 B", "食堂B", "Sala Pranzo B", "भोजन कक्ष B", "ڈائننگ روم B", "Speisesaal B", "Refeitório B", "Ruang Makan B")
+        "f2_bedroom_west" -> pick(lang, "غرفة النوم الغربية", "West Bedroom", "Chambre Ouest", "Batı Yatak Odası", "اتاق خواب غربی", "Dormitorio Oeste", "西卧室", "Западная спальня", "서쪽 침실", "西寝室", "Camera Ovest", "पश्चिमी शयनकक्ष", "مغربی بیڈروم", "Westschlafzimmer", "Quarto Oeste", "Kamar Barat")
+        "f2_west_study" -> pick(lang, "المكتب الغربي", "West Study", "Bureau Ouest", "Batı Çalışma Odası", "اتاق مطالعه غربی", "Estudio Oeste", "西书房", "Западный кабинет", "서쪽 서재", "西書斎", "Studio Ovest", "पश्चिमी अध्ययन कक्ष", "مغربی اسٹڈی", "Weststudierstube", "Estudo Oeste", "Ruang Belajar Barat")
+        "f2_bedroom_east" -> pick(lang, "غرفة النوم الشرقية", "East Bedroom", "Chambre Est", "Doğu Yatak Odası", "اتاق خواب شرقی", "Dormitorio Este", "东卧室", "Восточная спальня", "동쪽 침실", "東寝室", "Camera Est", "पूर्वी शयनकक्ष", "مشرقی بیڈروم", "Ostschlafzimmer", "Quarto Leste", "Kamar Timur")
+        "f2_reading_nook" -> pick(lang, "ركن القراءة", "Reading Nook", "Coin Lecture", "Okuma Köşesi", "گوشه مطالعه", "Rincón Lectura", "阅读角", "Уголок чтения", "독서 코너", "読書コーナー", "Angolo Lettura", "वाचन कोना", "مطالعہ گوشہ", "Leseecke", "Canto de Leitura", "Sudut Baca")
+        else -> pick(lang, "ممرات القصر", "Manor Corridors", "Couloirs du Manoir", "Malikane Koridorları", "راهروهای قصر", "Pasillos de la Mansión", "庄园走廊", "Коридоры особняка", "저택 복도", "屋敷の廊下", "Corridoi del Maniero", "हवेली गलियारा", "حویلی کی راہداری", "Herrenhausflure", "Corredores da Mansão", "Lorong Puri")
+    }
+
+    fun beta010Subtitle(lang: GameLanguage): String = pick(
+        lang,
+        "مع نوسفراتو في القصر",
+        "With Nosferatu in the Manor",
+        "Avec Nosferatu dans le Manoir",
+        "Malikanede Nosferatu ile",
+        "با نوسفراتو در عمارت",
+        "Con Nosferatu en la Mansión",
+        "与诺斯费拉图同在古宅",
+        "С Носферату в особняке",
+        "저택에서 노스페라투와 함께",
+        "館でノスフェラトゥと共に",
+        "Con Nosferatu nel Maniero",
+        "हवेली में नोस्फेरातु के साथ",
+        "حویلی میں نوسفراتو کے ساتھ",
+        "Mit Nosferatu im Herrenhaus",
+        "Com Nosferatu na Mansão",
+        "Bersama Nosferatu di Puri"
+    )
+
+    fun surveillanceLiveNote(lang: GameLanguage, puzzle: com.example.game.model.PuzzleProgress): Pair<String, String> {
+        val title = furnitureKindName(lang, FurnitureKind.SECURITY_CONSOLE)
+        val genState = if (puzzle.fencePowered) "ON" else "OFF"
+        val fenceState = when {
+            puzzle.fenceOpened -> "OPEN"
+            puzzle.fencePowered -> "LOCKED (HANDLE)"
+            else -> "NO POWER (FUSE)"
+        }
+        val safesDone = (if (puzzle.blueSafeOpened) 1 else 0) +
+            (if (puzzle.redSafeOpened) 1 else 0) +
+            (if (puzzle.greenSafeOpened) 1 else 0)
+        val body = when (lang) {
+            GameLanguage.AR -> "تقرير المراقبة المباشر:\n• المولد الخارجي: ${if (puzzle.fencePowered) "يعمل" else "متوقف — يحتاج الفيوز"}\n• السياج الكهربائي: ${when { puzzle.fenceOpened -> "مفتوح"; puzzle.fencePowered -> "مكهرب — يحتاج المقبض الميكانيكي"; else -> "بدون طاقة" }}\n• الخزائن المفتوحة: $safesDone / 3\n• البوابة الرئيسية: ${if (puzzle.gateUnlocked) "مفتوحة!" else "مغلقة — تحتاج مفتاح البوابة"}"
+            else -> "Live CCTV Status:\n• Generator: $genState\n• Electric Fence: $fenceState\n• Safes Opened: $safesDone / 3\n• Exit Gate: ${if (puzzle.gateUnlocked) "UNLOCKED" else "LOCKED (Gate Key)"}"
+        }
+        return title to body
     }
 
     fun noteContent(lang: GameLanguage, furnId: String): Pair<String, String> = when (furnId) {
@@ -479,24 +654,139 @@ object GameWorldLocalization {
             "\"Cada entregador acha que vai fugir pela montanha ou mina... mas seus passos os traem em cada andar!\"",
             "\"Setiap kurir mengira bisa kabur lewat gunung atau tambang... tapi langkah kaki mereka mengkhianati mereka!\""
         )
+        "b0_interrog_safe" -> furnitureKindName(lang, FurnitureKind.SAFE) to pick(
+            lang,
+            "ملف خزنة التحقيق:\n• بوابة طريق الجبل خلف القصر مقطوعة عن الكهرباء وتحتاج تشغيل المولد الضخم في الحديقة الثانية.\n• ستحتاج: مفكاً كهربائياً معزولاً + جالون وقود + صمام الجهد العالي + عجلة التدوير + العتلة الحديدية لخلع حاجز باب الحديقة!",
+            "Interrogation Evidence Safe:\n• The Mountain Exit Gate requires power from the Massive Generator in the Second Garden.\n• Gather: Insulated Screwdriver (Breaker Box) + Fuel Can + High-Voltage Fuse + Gate Crank Wheel + Rusted Crowbar for the Backyard Service Door!",
+            "Coffre des Preuves :\n• Le portail de montagne exige l'énergie du Générateur Géant dans le second jardin.\n• Trouvez : Tournevis isolé, Carburant, Fusible HT, Volant du portail et Pied-de-biche !",
+            "Delil Kasası Notu:\n• Dağ kapısı İkinci Bahçedeki Dev Jeneratörden güç alır.\n• Gerekenler: Yalıtımlı Tornavida, Yakıt Bidonu, Yüksek Voltaj Sigortası, Çark ve Levye!",
+            "پرونده گاوصندوق بازجویی:\n• دروازه کوه برای باز شدن به برق ژنراتور غول‌پیکر در باغ دوم نیاز دارد.\n• ابزار لازم: پیچ‌گوشتی عایق، سوخت، فیوز، چرخ‌دنده و دیلم!",
+            "Caja de Pruebas:\n• El portón de montaña necesita energía del Generador Gigante en el Segundo Jardín.\n• Reúne: Destornillador aislado, Combustible, Fusible, Volante y Palanca.",
+            "证物保险箱档案：\n• 山路逃生门需要第二花园巨型发电机供电。\n• 收集：绝缘螺丝刀（配电箱）+ 燃料桶 + 高压保险丝 + 大门摇柄轮 + 生锈撬棍！",
+            "Сейф улик:\n• Горные ворота питаются от Огромного генератора во Втором саду.\n• Найдите: Изолированную отвёртку, Топливо, Предохранитель, Штурвал и Лом!",
+            "심문실 증거 금고:\n• 산문 탈출구에는 제2 정원의 대형 발전기 전력이 필요합니다.\n• 절연 드라이버, 연료통, 고전압 퓨즈, 크랭크 휠, 쇠지렛대를 모으세요!",
+            "尋問室証拠金庫：\n・山門は第2庭園の巨大発電機からの電力が必要です。\n・絶縁ドライバー・燃料缶・高電圧ヒューズ・クランク輪・バールを集めよ！",
+            "Cassaforte Prove:\n• Il cancello richiede energia dal Generatore Gigante nel Secondo Giardino.\n• Trova: Cacciavite isolato, Carburante, Fusibile, Volantino e Piede di porco!",
+            "सबूत तिजोरी:\n• पहाड़ी गेट को दूसरे बगीचे के विशाल जनरेटर से बिजली चाहिए।\n• पेचकस, ईंधन, फ्यूज, क्रैंक पहिया और क्रोबार इकट्ठा करें!",
+            "ثبوت تجوری:\n• پہاڑی گیٹ کو دوسرے باغ کے دیوہیکل جنریٹر سے بجلی چاہیے۔\n• پیچ کس، ایندھن، فیوز، پہیہ اور لوہے کی سلاخ تلاش کریں!",
+            "Beweistresor:\n• Das Bergtor braucht Strom vom Riesengenerator im Zweiten Garten.\n• Finde: Isolierten Schraubendreher, Treibstoff, Sicherung, Handrad & Brechstange!",
+            "Cofre de Provas:\n• O portão precisa da energia do Gerador Gigante no Segundo Jardim.\n• Reúna: Chave isolada, Combustível, Fusível, Volante e Pé de cabra!",
+            "Brankas Bukti:\n• Gerbang gunung butuh daya dari Generator Raksasa di Taman Kedua.\n• Kumpulkan: Obeng, Bahan Bakar, Sekring, Roda Engkol & Linggis!"
+        )
+        "b0_interrog_note" -> pick(lang, "محضر التحقيق السري", "Interrogation Report", "Rapport d'Interrogatoire", "Sorgu Raporu", "گزارش بازجویی", "Informe de Interrogatorio", "秘密审讯报告", "Протокол допроса", "비밀 심문 보고서", "極秘尋問記録", "Rapporto Interrogatorio", "गुप्त पूछताछ रिपोर्ट", "خفیہ تفتیشی رپورٹ", "Verhörbericht", "Relatório de Interrogatório", "Laporan Interogasi") to pick(
+            lang,
+            "«فتحنا غرفة التحقيق أخيراً... تم إخفاء تصريح دخول بيت الضيوف ومفتاح الجبل داخل خزنة الأدلة. تذكّر وجود درج سري يؤدي إلى السرداب تحت السفلي!»",
+            "\"The Interrogation Room is open at last... We locked the Guest House Key and Mountain Gate Key inside the Evidence Safe. Remember the hidden staircase down to the Sub-Basement Crypt!\"",
+            "« La salle d'interrogatoire est enfin ouverte... La clé du pavillon et celle de la montagne sont dans le coffre. »",
+            "\"Sorgu odası sonunda açıldı... Misafirhane ve Dağ Anahtarı delil kasasında saklı.\"",
+            "«اتاق بازجویی بالاخره باز شد... کلید مهمانسرا و کلید کوه در گاوصندوق مدارک است.»",
+            "\"La sala de interrogatorio está abierta... Guardamos la llave del hostal en la caja de pruebas.\"",
+            "「审讯室终于打开了……客房钥匙与山门钥匙锁在证物保险箱里。别忘了通往底层地穴的楼梯！」",
+            "«Допросная наконец открыта... Ключи от флигеля и гор спрятаны в сейфе улик.»",
+            "「마침내 심문실이 열렸다... 별관 열쇠와 산문 열쇠는 증거 금고 안에 보관되어 있다.」",
+            "「ついに尋問室が開いた……別館と山門の鍵は証拠金庫の中だ。地下墓地への階段を忘れるな！」",
+            "«Sala interrogatori aperta... Le chiavi della dependance e del cancello sono nella cassaforte.»",
+            "\"पूछताछ कक्ष आखिरकार खुल गया... अतिथि गृह और पहाड़ी गेट की चाबी सबूत तिजोरी में हैं।\"",
+            "\"تفتیشی کمرہ بالآخر کھل گیا... مہمان خانے اور پہاڑی گیٹ کی چابیاں ثبوت تجوری میں ہیں۔\"",
+            "„Der Verhörraum ist offen... Gästehaus- und Bergtorschlüssel liegen im Beweistresor.“",
+            "\"A sala de interrogatório abriu... As chaves da pousada e do portão estão no cofre de provas.\"",
+            "\"Ruang interogasi akhirnya terbuka... Kunci rumah tamu dan gerbang ada di brankas bukti.\""
+        )
+        "sb_crypt_note" -> pick(lang, "نقش السرداب العظمي", "Crypt Ossuary Inscription", "Inscription de la Crypte", "Mahzen Yazıtı", "کتیبه سرداب", "Inscripción de la Cripta", "地穴铭文", "Надпись в склепе", "지하 납골당 비문", "地下墓地の碑文", "Iscrizione della Cripta", "तहखाना शिलालेख", "سرداب کا کتبہ", "Gruft-Inschrift", "Inscrição da Cripta", "Prasasti Ruang Bawah") to pick(
+            lang,
+            "«هنا في السرداب تحت السفلي يرقد هيكل السرداب العظمي حارساً للتوابيت القديمة وبوابة التحديث القادم...»",
+            "\"Down here in the Sub-Basement Crypt, the Crypt Skeleton guards the ancient sarcophagi and the sealed Beta Tomb...\"",
+            "« Ici dans la crypte profonde, le Squelette garde les sarcophages anciens et la tombe Bêta... »",
+            "\"Burada, en alt mahzende Mahzen İskeleti eski lahitleri ve mühürlü Beta mezarını koruyor...\"",
+            "«اینجا در سرداب زیرین، اسکلت سرداب از تابوت‌های باستانی و آرامگاه بسته بتا محافظت می‌کند...»",
+            "\"Aquí en la cripta subterránea, el Esqueleto vigila los sarcófagos antiguos y la tumba Beta...\"",
+            "「在这最底层的地穴中，骨窖骷髅守护着古老石棺与测试版封印之墓……」",
+            "«Здесь, в нижнем склепе, скелет стережёт древние саркофаги и запечатанную бета-гробницу...»",
+            "「이 최하층 납골당에서 지하 해골이 고대 석관과 봉인된 베타 무덤을 지킨다...」",
+            "「ここ地下墓地では、ガイコツが古の石棺と封印されたベータ墓所を守っている……」",
+            "«Qui nella cripta profonda, lo Scheletro veglia sui sarcofagi e sulla tomba Beta...»",
+            "\"यहाँ नीचे तहखाने में, कंकाल प्राचीन ताबूतों और सीलबंद बीटा मकबरे की रक्षा करता है...\"",
+            "\"یہاں زیر زمین سرداب میں ڈھانچہ قدیم تابوتوں اور بند بیٹا مزار کی حفاظت کرتا ہے...\"",
+            "„Hier unten in der Tiefgruft bewacht das Gruftskelett die alten Sarkophage und das Beta-Grab...“",
+            "\"Aqui na cripta subterrânea, o Esqueleto guarda os sarcófagos antigos e a tumba Beta...\"",
+            "\"Di bawah sini di ruang bawah tanah, Kerangka menjaga sarkofagus kuno dan makam Beta...\""
+        )
+        "f1_lounge_note" -> pick(lang, "دليل بيت الضيوف والحديقة", "Guest House & Garden Guide", "Guide Pavillon et Jardin", "Misafirhane ve Bahçe Rehberi", "راهنمای مهمانسرا و باغ", "Guía del Hostal y Jardín", "客房大楼与花园指南", "Путеводитель по флигелю", "별관 및 정원 안내서", "別館と庭園の案内", "Guida Dependance e Giardino", "अतिथि गृह व उद्यान गाइड", "مہمان خانہ اور باغ کی گائیڈ", "Gästehaus- & Gartenführer", "Guia Pousada e Jardim", "Panduan Rumah Tamu") to pick(
+            lang,
+            "دليل المناطق الجديدة:\n١) بيت الضيوف المنفصل في الحديقة يحرسه العامل الجديد — لا يغادر المبنى!\n٢) الحديقة الثانية وغرفة المولد يحرسها القزم الأصم في الخارج فقط — لا يسمع الضوضاء إطلاقاً لكنه يرى من بعيد!",
+            "New Grounds Guide:\n1) The detached Guest House is patrolled indoors by the Worker — he never steps outside!\n2) The Second Garden & courtyard are patrolled outdoors by the Deaf Dwarf — 100% deaf to sound, yet sharp-eyed!",
+            "Guide :\n1) Le Pavillon est gardé à l'intérieur par l'Employé.\n2) Le Second Jardin est gardé dehors par le Nain Sourd (insensible au bruit mais vue perçante !).",
+            "Rehber:\n1) Ayrı Misafirhaneyi içeride İşçi korur — dışarı çıkmaz!\n2) İkinci Bahçeyi dışarıda Sağır Cüce korur — hiç duymaz ama çok iyi görür!",
+            "راهنمای مناطق جدید:\n۱) داخل مهمانسرا کارگر نگهبانی می‌دهد و بیرون نمی‌آید.\n۲) در باغ دوم کوتوله ناشنوا نگهبانی می‌دهد — اصلاً نمی‌شنود اما دید قوی دارد!",
+            "Guía:\n1) El Hostal es vigilado adentro por el Trabajador.\n2) El Segundo Jardín lo patrulla el Enano Sordo: ¡100% sordo, pero con vista aguda!",
+            "新区域指南：\n1) 独立客房大楼由新工人巡逻（只在室内）。\n2) 第二花园由失聪矮人巡逻（只在室外，完全听不见任何声音，但视力极佳！）。",
+            "Памятка:\n1) Во флигеле патрулирует Работник (только внутри).\n2) Во Втором саду — Глухой карлик (не слышит шум, но зоркий!).",
+            "신규 구역 안내:\n1) 별관 내부는 일꾼이 순찰합니다.\n2) 제2 정원은 귀머거리 난쟁이가 순찰합니다 — 소리는 전혀 못 듣지만 시야가 넓습니다!",
+            "新エリア案内：\n1) 別館内は作業員が巡回（外へは出ない）。\n2) 第2庭園は耳の聞こえない小人が巡回（音には完全無反応だが視力が鋭い！）。",
+            "Guida:\n1) La Dependance è sorvegliata all'interno dal Lavoratore.\n2) Il Secondo Giardino è pattugliato dal Nano Sordo: sordo al 100% ma vista acuta!",
+            "नई जगह गाइड:\n1) अलग अतिथि गृह के अंदर कर्मी गश्त करता है।\n2) दूसरे बगीचे में बहरा बौना है — बिल्कुल नहीं सुनता, पर नज़र तेज़ है!",
+            "نئے علاقوں کی گائیڈ:\n1) الگ مہمان خانے کے اندر مزدور گشت کرتا ہے۔\n2) دوسرے باغ میں بہرا بونا ہے — آواز نہیں سنتا مگر نظر تیز ہے!",
+            "Gebietsführer:\n1) Im Gästehaus patrouilliert der Arbeiter (nur drinnen).\n2) Draußen im Zweiten Garten wacht der Taube Zwerg — 100% taub, aber scharfäugig!",
+            "Guia:\n1) A Pousada é vigiada por dentro pelo Trabalhador.\n2) O Segundo Jardim é patrulhado pelo Anão Surdo — 100% surdo, mas de visão aguçada!",
+            "Panduan Area Baru:\n1) Rumah Tamu dijaga pekerja di dalam saja.\n2) Taman Kedua dijaga Kurcaci Tuli — 100% tuli tapi bermata tajam!"
+        )
+        "f1_rec_note" -> pick(lang, "سجل القصر الرسمي", "Official Manor Ledger", "Registre Officiel", "Resmi Malikane Kaydı", "دفتر کل عمارت", "Registro Oficial", "庄园官方档案", "Официальный реестр", "저택 공식 기록부", "屋敷の公式台帳", "Registro Ufficiale", "आधिकारिक हवेली बही", "حویلی کا سرکاری ریکارڈ", "Offizielles Register", "Registro Oficial", "Buku Catatan Resmi") to pick(
+            lang,
+            "«بعد إغلاق نفق المنجم وغرف المارد لتحديثات البيتا، فُتحت غرفة السجلات وغرفة المراقبة وغرفة التحقيق أمام موظفي القصر فقط.»",
+            "\"With the Mine and Genie sectors sealed for upcoming Beta builds, the Records Room, Surveillance Room, and Interrogation Room are now unlocked.\"",
+            "« La mine étant scellée pour la Bêta, les Archives, la Surveillance et l'Interrogatoire sont désormais accessibles. »",
+            "\"Maden Beta için kapalı olduğundan Kayıt, Gözetim ve Sorgu odaları açılmıştır.\"",
+            "«با بسته شدن معدن برای بتا، اتاق اسناد، مراقبت و بازجویی باز شده‌اند.»",
+            "\"Con la mina sellada, las salas de Archivos, Vigilancia e Interrogatorio están abiertas.\"",
+            "「随着矿洞封存至测试版，档案室、监控室与审讯室现已正式开放。」",
+            "«Архив, пост наблюдения и допросная теперь открыты.»",
+            "「기록실, 감시실, 심문실이 이제 개방되었습니다.」",
+            "「記録室、監視室、尋問室が開放された。」",
+            "«Archivio, Sorveglianza e Interrogatorio sono ora accessibili.»",
+            "\"अभिलेख कक्ष, निगरानी कक्ष और पूछताछ कक्ष अब खुल गए हैं।\"",
+            "\"ریکارڈ کمرہ، نگرانی کمرہ اور تفتیشی کمرہ اب کھول دیے گئے ہیں۔\"",
+            "„Archiv-, Überwachungs- und Verhörraum sind nun zugänglich.“",
+            "\"As salas de Arquivos, Vigilância e Interrogatório agora estão abertas.\"",
+            "\"Ruang Arsip, Pengawasan, dan Interogasi kini telah dibuka.\""
+        )
+        "f1_surv_console" -> furnitureKindName(lang, FurnitureKind.SECURITY_CONSOLE) to pick(
+            lang,
+            "تقرير شاشات المراقبة:\n• الكاميرا 1 (البوابة الجبلية): التيار مفصول — شغّل المولد الضخم.\n• الكاميرا 2 (الحديقة الثانية): القزم الأصم يتحرك حول النافورة.\n• الكاميرا 3 (بيت الضيوف): العامل يتفقد الحمامات وغرف النزلاء.",
+            "Security Monitor Log:\n• Cam 1 (Mountain Gate): Offline — power up the Massive Generator.\n• Cam 2 (Second Garden): Deaf Dwarf patrolling near the stone fountain.\n• Cam 3 (Guest House): Worker inspecting guest bedrooms & bathrooms.",
+            "Caméras de Surveillance :\n• Cam 1 (Portail) : Hors ligne — allumez le Générateur.\n• Cam 2 (Jardin) : Nain Sourd près de la fontaine.\n• Cam 3 (Pavillon) : L'Employé patrouille les chambres.",
+            "Güvenlik Kameraları:\n• Kam 1 (Dağ Kapısı): Elektrik yok — Jeneratörü çalıştır.\n• Kam 2 (2. Bahçe): Sağır Cüce çeşme etrafında.\n• Kam 3 (Misafirhane): İşçi odaları kontrol ediyor.",
+            "گزارش دوربین‌ها:\n• دوربین ۱ (دروازه): برق قطع است — ژنراتور را روشن کنید.\n• دوربین ۲ (باغ دوم): کوتوله ناشنوا کنار فواره.\n• دوربین ۳ (مهمانسرا): کارگر در حال گشت‌زنی.",
+            "Cámaras de Seguridad:\n• Cám 1 (Portón): Sin energía — enciende el Generador.\n• Cám 2 (Segundo Jardín): Enano Sordo en la fuente.\n• Cám 3 (Hostal): Trabajador revisando habitaciones.",
+            "监控画面记录：\n• 1号镜头（山门）：断电中 — 请启动巨型发电机。\n• 2号镜头（第二花园）：失聪矮人在喷泉附近巡逻。\n• 3号镜头（客房大楼）：工人正在巡查客房与浴室。",
+            "Журнал камер:\n• Камера 1 (Ворота): Обесточены — запустите Генератор.\n• Камера 2 (Второй сад): Глухой карлик у фонтана.\n• Камера 3 (Флигель): Работник обходит комнаты.",
+            "보안 모니터 기록:\n• Cam 1 (산문): 전력 차단됨 — 대형 발전기를 가동하세요.\n• Cam 2 (제2 정원): 귀머거리 난쟁이 순찰 중.\n• Cam 3 (별관): 일꾼이 객실과 욕실을 점검 중.",
+            "監視モニター記録：\n・カメラ1（山門）：停電中 — 巨大発電機を起動せよ。\n・カメラ2（第2庭園）：小人が噴水付近を巡回中。\n・カメラ3（別館）：作業員が客室と浴室を巡回中。",
+            "Log Telecamere:\n• Cam 1 (Cancello): Spento — avvia il Generatore.\n• Cam 2 (Secondo Giardino): Nano Sordo alla fontana.\n• Cam 3 (Dependance): Lavoratore nelle camere.",
+            "सुरक्षा कैमरा लॉग:\n• कैम 1 (गेट): बिजली बंद — जनरेटर चालू करें।\n• कैम 2 (दूसरा उद्यान): बहरा बौना फव्वारे के पास।\n• कैम 3 (अतिथि गृह): कर्मी कमरों की जांच में।",
+            "سیکیورٹی کیمرہ لاگ:\n• کیم 1 (گیٹ): بجلی بند — جنریٹر چلائیں۔\n• کیم 2 (دوسرا باغ): بہرا بونا فوارے کے پاس۔\n• کیم 3 (مہمان خانہ): مزدور کمروں میں۔",
+            "Kamera-Protokoll:\n• Cam 1 (Tor): Stromlos — starte den Generator.\n• Cam 2 (Zweiter Garten): Tauber Zwerg am Brunnen.\n• Cam 3 (Gästehaus): Arbeiter kontrolliert Zimmer.",
+            "Registro das Câmeras:\n• Câm 1 (Portão): Sem energia — ligue o Gerador.\n• Câm 2 (Segundo Jardim): Anão Surdo na fonte.\n• Câm 3 (Pousada): Trabalhador nos quartos.",
+            "Log Kamera Keamanan:\n• Kam 1 (Gerbang): Mati listrik — nyalakan Generator.\n• Kam 2 (Taman Kedua): Kurcaci Tuli di air mancur.\n• Kam 3 (Rumah Tamu): Pekerja memeriksa kamar."
+        )
+        "f3_beta_sign_1" -> furnitureKindName(lang, FurnitureKind.BETA_DOOR_SIGN) to betaComingMessage(lang)
         else -> furnitureKindName(lang, FurnitureKind.NOTE_STAND) to pick(
             lang,
-            "سجل قصر نوسفراتو:\nيضم القصر طريقين مستقلين للهروب:\n١) طريق الجبل خلف الحديقة الخلفية.\n٢) نفق المنجم أسفل الطابق السفلي.\nتلميح: في الطابق الثالث غرفة دفاع صغيرة بها خزنة حمراء تحتوي سلاح التخدير الخشبي!",
-            "Nosferatu Palace Chronicle:\nTwo independent escape routes exist:\n1) Mountain Road behind the Backyard Garden.\n2) Underground Mine Tunnel in the Basement.\nHint: On the 3rd floor, a small Defense Room holds a Red Safe with the Wooden Tranquilizer Gun!",
-            "Chronique du Palais :\nDeux routes d'évasion existent :\n1) La Route de Montagne derrière le jardin.\n2) Le Tunnel de la Mine au sous-sol.\nIndice : Au 3e étage, la salle de défense abrite un coffre rouge contenant le pistolet tranquillisant !",
-            "Saray Kaydı:\nİki bağımsız kaçış yolu var:\n1) Arka bahçedeki Dağ Yolu.\n2) Bodrumdaki Maden Tüneli.\nİpucu: 3. kattaki küçük Savunma Odasında Kırmızı Kasa içinde Ahşap Bayıltıcı Silah var!",
-            "تاریخچه قصر:\nدو مسیر مستقل برای فرار وجود دارد:\n۱) جاده کوه پشت باغ.\n۲) تونل معدن در زیرزمین.\nنکته: در طبقه سوم اتاق دفاع کوچکی با گاوصندوق قرمز و تفنگ بیهوشی چوبی وجود دارد!",
-            "Crónica del Palacio:\nExisten dos rutas de escape:\n1) Camino de Montaña tras el jardín.\n2) Túnel de la Mina en el sótano.\nPista: En el 3.º piso, una Sala de Defensa guarda la Pistola Sedante en una Caja Roja.",
-            "宫殿日志：\n共有两条独立逃生路线：\n1) 后花园外的山路。\n2) 地下室的矿洞隧道。\n提示：三楼小防御室的红色保险箱里藏着木刺麻醉枪！",
-            "Летопись дворца:\nЕсть два пути побега:\n1) Горная дорога за садом.\n2) Шахтный тоннель в подвале.\nПодсказка: на 3-м этаже в комнате защиты в красном сейфе лежит транквилизатор!",
-            "저택 기록:\n두 가지 탈출 경로가 있습니다:\n1) 뒷정원 너머 산길.\n2) 지하실 광산 터널.\n힌트: 3층 작은 방어실의 붉은 금고 안에 나무 마취총이 있습니다!",
-            "屋敷の記録：\n2つの脱出ルートが存在します：\n1) 裏庭の先にある山道。\n2) 地下の鉱山トンネル。\nヒント：3階の小さな防衛室の赤い金庫に木製麻酔銃があります！",
-            "Cronaca del Palazzo:\nEsistono due vie di fuga:\n1) Sentiero di Montagna dietro il giardino.\n2) Tunnel della Miniera nel seminterrato.\nIndizio: Al 3° piano, nella Sala Difesa c'è la Pistola Sedativa nella Cassaforte Rossa!",
-            "महल का अभिलेख:\nभागने के दो अलग रास्ते हैं:\n1) बगीचे के पीछे पहाड़ी रास्ता।\n2) तहखाने में खान सुरंग।\nसुझाव: तीसरी मंजिल के रक्षा कक्ष की लाल तिजोरी में लकड़ी की बेहोशी गन है!",
-            "محل کا ریکارڈ:\nفرار کے دو الگ راستے ہیں:\n1) باغ کے پیچھے پہاڑی راستہ۔\n2) تہہ خانے میں کان کی سرنگ۔\nاشارہ: تیسری منزل کے دفاعی کمرے کی سرخ تجوری میں لکڑی کی بے ہوشی گن ہے!",
-            "Palastchronik:\nZwei unabhängige Fluchtwege:\n1) Bergstraße hinter dem Garten.\n2) Minentunnel im Keller.\nTipp: Im 3. Stock liegt im Roten Tresor des Verteidigungsraums die Betäubungspistole!",
-            "Crônica do Palácio:\nHá duas rotas de fuga:\n1) Estrada da Montanha atrás do jardim.\n2) Túnel da Mina no porão.\nDica: No 3º andar, o Cofre Vermelho na Sala de Defesa guarda a Pistola Tranquilizante!",
-            "Catatan Istana:\nAda dua rute kabur:\n1) Jalan Gunung di belakang taman.\n2) Terowongan Tambang di ruang bawah tanah.\nPetunjuk: Di lantai 3, Brankas Merah di Ruang Pertahanan berisi Pistol Bius Kayu!"
+            "سجل قصر نوسفراتو (Beta 1):\nتمت إعادة تصميم القصر بالكامل وإضافة بيت الضيوف والحديقة الثانية وغرفة المولد الضخم والسرداب السفلي.\nالهدف: فعّل المولد الضخم في الحديقة الثانية، اخلع باب الخدمة بالعتلة، ركّب عجلة البوابة واهرب عبر طريق الجبل!",
+            "Nosferatu Manor Chronicle (Beta 1):\nThe Manor has been redesigned with a detached Guest House, Second Fountain Garden, Massive Generator Room, and Sub-Basement Crypt.\nGoal: Power the Massive Generator, pry the Backyard Service Door with the Rusted Crowbar, fit the Gate Crank Wheel, and escape!",
+            "Chronique du Manoir (Bêta 1) :\nAlimentez le Générateur Géant, forcez la porte du jardin au pied-de-biche, posez le volant et fuyez !",
+            "Malikane Kaydı (Beta 1):\nDev Jeneratörü çalıştırın, bahçe kapısını levyeyle açın, çarkı takın ve dağ kapısından kaçın!",
+            "تاریخچه قصر (بتا ۱):\nژنراتور غول‌پیکر را در باغ دوم روشن کنید، درِ باغ را با دیلم باز کنید، چرخ‌دنده را نصب کنید و فرار کنید!",
+            "Crónica de la Mansión (Beta 1):\nEnciende el Generador Gigante, abre la puerta trasera con la palanca, coloca el volante y escapa.",
+            "诺斯费拉图庄园日志（Beta 1）：\n启动第二花园的巨型发电机，用撬棍撬开后院服务门，装上大门摇柄轮并逃出生天！",
+            "Летопись особняка (Бета 1):\nЗапустите Огромный генератор, взломайте дверь ломом, установите штурвал и сбегите!",
+            "저택 기록 (베타 1):\n대형 발전기를 가동하고 쇠지렛대로 뒷문을 연 뒤, 크랭크 휠을 장착해 탈출하세요!",
+            "屋敷の記録 (Beta 1)：\n巨大発電機を動かし、バールで裏庭の扉を開け、クランク輪を取り付けて脱出せよ！",
+            "Cronaca del Maniero (Beta 1):\nAvvia il Generatore Gigante, forza la porta sul retro con il piede di porco, monta il volantino e fuggi!",
+            "हवेली अभिलेख (बीटा 1):\nविशाल जनरेटर चालू करें, क्रोबार से दरवाजा खोलें, क्रैंक पहिया लगाएं और भाग निकलें!",
+            "حویلی کا ریکارڈ (بیٹا 1):\nدیوہیکل جنریٹر چلائیں، لوہے کی سلاخ سے دروازہ کھولیں، پہیہ لگائیں اور فرار ہوں!",
+            "Anwesen-Chronik (Beta 1):\nStarte den Riesengenerator, heble die Gartentür auf, montiere das Handrad und fliehe!",
+            "Crônica da Mansão (Beta 1):\nLigue o Gerador Gigante, force a porta com o pé de cabra, instale o volante e fuja!",
+            "Catatan Puri (Beta 1):\nNyalakan Generator Raksasa, congkel pintu taman dengan linggis, pasang roda engkol, dan kaburlah!"
         )
     }
 
@@ -625,12 +915,14 @@ object GameWorldLocalization {
 
     fun escapeRouteMilestones(lang: GameLanguage, kind: EscapeEndingKind, p: PuzzleProgress): List<Pair<String, Boolean>> = when (kind) {
         EscapeEndingKind.MOUNTAIN -> listOf(
-            pick(lang, "الخروج من الزنزانة الأولى", "Escape Prison Cell #1", "Quitter la cellule 1", "1. Hücreden çık", "خروج از سلول ۱", "Salir de la Celda 1", "逃出1号牢房", "Выйти из камеры 1", "1번 감방 탈출", "第1独房から脱出", "Esci dalla Cella 1", "कोठरी 1 से बाहर निकलें", "سیل 1 سے نکلیں", "Zelle 1 verlassen", "Sair da Cela 1", "Keluar dari Sel 1") to p.cellUnlocked,
-            pick(lang, "قص حاجز باب الحديقة بالكماشة", "Cut Garden Door with Pliers", "Couper porte du jardin", "Bahçe kapısını penseyle aç", "بریدن در باغ با انبردست", "Cortar puerta del jardín", "用钳子打开花园门", "Открыть дверь в сад", "펜치로 정원 문 열기", "ペンチで庭園扉を開ける", "Taglia porta giardino", "प्लास से बगीचा द्वार खोलें", "پلاس سے باغ دروازہ کھولیں", "Gartentür aufschneiden", "Cortar porta do jardim", "Potong pintu taman") to p.gardenServiceCleared,
-            pick(lang, "فتح الخزنة الحديدية في الإدارة", "Open Manager's Iron Safe", "Ouvrir le coffre-fort", "Demir kasayı aç", "باز کردن گاوصندوق آهنی", "Abrir la caja fuerte", "打开管理室保险箱", "Открыть сейф", "관리실 금고 열기", "管理室の金庫を開ける", "Apri la cassaforte", "लोहे की तिजोरी खोलें", "آہنی تجوری کھولیں", "Tresor öffnen", "Abrir cofre de ferro", "Buka brankas besi") to p.safeOpened,
-            pick(lang, "تركيب المقبض الميكانيكي", "Install Mechanical Handle", "Poser la poignée mécanique", "Mekanik kolu tak", "نصب دسته مکانیکی", "Instalar manivela mecánica", "安装机械手柄", "Установить рукоять", "기계 손잡이 장착", "機械ハンドルを取付", "Installa maniglia", "मैकेनिकल हैंडल लगाएं", "مکینیکل ہینڈل لگائیں", "Mechanikgriff montieren", "Instalar alavanca", "Pasang tuas mekanik") to p.mountainHandleInstalled,
-            pick(lang, "فك سلسلة الطريق بمفتاح الطريق", "Unlock chain with Road Key", "Ouvrir chaîne (Clé Route)", "Yol zincirini aç", "باز کردن زنجیر جاده", "Abrir cadena del camino", "用山路钥匙解开锁链", "Снять цепь дороги", "산길 사슬 해제", "山道の鎖を解錠", "Sblocca catena", "रास्ते की चेन खोलें", "سڑک کی زنجیر کھولیں", "Kette lösen", "Abrir corrente", "Buka rantai jalan") to p.mountainRoadUnlocked,
-            pick(lang, "فتح بوابة الجبل والخروج", "Open Mountain Gate & Escape", "Ouvrir le portail et fuir", "Dağ kapısını aç ve kaç", "باز کردن دروازه کوه و فرار", "Abrir portón y escapar", "打开山门逃脱", "Открыть ворота и сбежать", "산문 열고 탈출", "山門を開けて脱出", "Apri cancello e fuggi", "पहाड़ी गेट खोलकर भागें", "پہاڑی گیٹ کھول کر فرار ہوں", "Bergtor öffnen & fliehen", "Abrir portão e fugir", "Buka gerbang gunung & kabur") to p.mountainGateUnlocked
+            pick(lang, "فتح غرفة السجلات", "Unlock Records Room", "Ouvrir les Archives", "Kayıt Odasını aç", "باز کردن اتاق اسناد", "Abrir Sala de Archivos", "打开档案室", "Открыть архив", "기록실 열기", "記録室を開ける", "Apri Archivio", "अभिलेख कक्ष खोलें", "ریکارڈ کمرہ کھولیں", "Archiv öffnen", "Abrir Arquivos", "Buka Ruang Arsip") to p.recordsUnlocked,
+            pick(lang, "فتح غرفة المراقبة", "Unlock Surveillance Room", "Ouvrir la Surveillance", "Gözetim Odasını aç", "باز کردن اتاق مراقبت", "Abrir Sala Vigilancia", "打开监控室", "Открыть пост охраны", "감시실 열기", "監視室を開ける", "Apri Sorveglianza", "निगरानी कक्ष खोलें", "نگرانی کمرہ کھولیں", "Überwachung öffnen", "Abrir Vigilância", "Buka Pengawasan") to p.surveillanceUnlocked,
+            pick(lang, "فتح غرفة التحقيق السرية", "Unlock Interrogation Room", "Ouvrir l'Interrogatoire", "Sorgu Odasını aç", "باز کردن اتاق بازجویی", "Abrir Interrogatorio", "打开审讯室", "Открыть допросную", "심문실 열기", "尋問室を開ける", "Apri Interrogatori", "पूछताछ कक्ष खोलें", "تفتیشی کمرہ کھولیں", "Verhörraum öffnen", "Abrir Interrogatório", "Buka Interogasi") to p.interrogationUnlocked,
+            pick(lang, "دخول مبنى بيت الضيوف", "Enter Detached Guest House", "Entrer dans le Pavillon", "Misafirhaneye gir", "ورود به مهمانسرا", "Entrar al Hostal", "进入独立客房大楼", "Войти во флигель", "별관 들어가기", "別館に入る", "Entra nella Dependance", "अतिथि गृह में प्रवेश", "مہمان خانے میں داخل ہوں", "Gästehaus betreten", "Entrar na Pousada", "Masuk Rumah Tamu") to p.guestHouseUnlocked,
+            pick(lang, "تشغيل المولد الضخم الخارجي", "Power Up Massive Generator", "Alimenter le Générateur", "Dev Jeneratörü çalıştır", "روشن کردن ژنراتور", "Encender el Generador", "启动巨型发电机", "Запустить генератор", "대형 발전기 가동", "巨大発電機を起動", "Avvia il Generatore", "विशाल जनरेटर चलाएं", "دیوہیکل جنریٹر چلائیں", "Riesengenerator starten", "Ligar o Gerador", "Nyalakan Generator") to p.generatorPowered,
+            pick(lang, "خلع حاجز الحديقة بالعتلة", "Pry Service Door with Crowbar", "Forcer porte au pied-de-biche", "Kapıyı levyeyle aç", "باز کردن در با دیلم", "Forzar puerta con palanca", "用撬棍撬开服务门", "Взломать дверь ломом", "쇠지렛대로 문 열기", "バールで扉をこじ開ける", "Forza porta col piede di porco", "क्रोबार से दरवाजा खोलें", "لوہے کی سلاخ سے دروازہ کھولیں", "Tür aufhebeln", "Forçar porta", "Congkel pintu taman") to p.gardenServiceCleared,
+            pick(lang, "تركيب عجلة تدوير البوابة", "Install Gate Crank Wheel", "Poser le volant du portail", "Kapı çarkını tak", "نصب چرخ‌دنده دروازه", "Instalar volante del portón", "安装大门摇柄轮", "Установить штурвал", "크랭크 휠 장착", "クランク輪を取り付け", "Monta il volantino", "क्रैंक पहिया लगाएं", "گیٹ کا پہیہ لگائیں", "Handrad montieren", "Instalar volante", "Pasang roda engkol") to p.mountainHandleInstalled,
+            pick(lang, "فتح بوابة الجبل والهروب", "Open Mountain Gate & Escape", "Ouvrir le portail et fuir", "Dağ kapısını aç ve kaç", "باز کردن دروازه کوه و فرار", "Abrir portón y escapar", "打开山门逃脱", "Открыть ворота и сбежать", "산문 열고 탈출", "山門を開けて脱出", "Apri cancello e fuggi", "पहाड़ी गेट खोलकर भागें", "پہاڑی گیٹ کھول کر فرار ہوں", "Bergtor öffnen & fliehen", "Abrir portão e fugir", "Buka gerbang gunung & kabur") to p.mountainGateUnlocked
         )
         EscapeEndingKind.MINE -> listOf(
             pick(lang, "فتح مخزن القبو الحديدي", "Unlock Iron Storage (Rusty Key)", "Ouvrir entrepôt fer", "Demir depoyu aç", "باز کردن انبار آهنی", "Abrir almacén hierro", "打开地下铁储藏室", "Открыть железный склад", "철제 창고 열기", "鉄倉庫を開ける", "Apri deposito ferro", "लोहे का गोदाम खोलें", "آہنی اسٹور کھولیں", "Eisenspeicher öffnen", "Abrir depósito de ferro", "Buka gudang besi") to p.ironStorageUnlocked,
@@ -762,6 +1054,12 @@ object GameWorldLocalization {
         ToastKey.GHOST_BANISHED -> pick(lang, "أصبت شبح نوسفراتو وتبدد مؤقتاً! واصل الركض!", "Ghost slashed & banished back into the mist!", "Fantôme repoussé dans la brume !", "Hayalet kesilip sise dağıldı! Koşmaya devam!", "شبح پراکنده شد! به دویدن ادامه بده!", "¡Fantasma disipado en la niebla!", "击中绿色幽灵并将其驱散！继续奔跑！", "Призрак рассеян в тумане! Бегите дальше!", "유령을 베어 안개 속으로 쫓아냈습니다!", "亡霊を斬り霧の中へ追い払った！", "Spettro respinto nella nebbia!", "प्रेत को मारकर धुंध में भगाया! भागते रहें!", "بھوت کو دھند میں بھگا دیا! دوڑتے رہیں!", "Geist vertrieben! Lauf weiter!", "Fantasma banido na névoa! Continue correndo!", "Hantu ditebas ke kabut! Terus berlari!")
         ToastKey.STAIR_DROP_LANDED -> pick(lang, "قفزت بنجاح عبر نقطة النزول إلى درج الطابق الرئيسي!", "Dropped safely down onto the Main Staircase!", "Saut réussi sur l'escalier principal !", "Ana merdivene güvenle atladın!", "با موفقیت روی پله اصلی پریدی!", "¡Descendiste con éxito a la escalera principal!", "成功从下落点跳至主楼梯！", "Удачный прыжок на главную лестницу!", "주 계단으로 안전하게 뛰어내렸습니다!", "落下ポイントから主階段へ着地！", "Disceso sulle scale principali!", "मुख्य सीढ़ी पर सुरक्षित उतर गए!", "مرکزی سیڑھی پر محفوظ اتر گئے!", "Sicher auf der Haupttreppe gelandet!", "Caiu com segurança na escada principal!", "Berhasil turun ke tangga utama!")
         ToastKey.WARDROBE_FOUND -> pick(lang, "لقد رآك تختبئ في الخزانة!", "They saw you hide inside the wardrobe!", "Il vous a vu entrer dans l'armoire !", "Dolaba saklandığını gördü!", "دید که در کمد قایم شدی!", "¡Te vio esconderte en el armario!", "它看见你躲进衣柜了！", "Он видел, как вы спрятались в шкафу!", "옷장에 숨는 것을 들켰습니다!", "クローゼットに隠れるのを見られた！", "Ti ha visto nasconderti nell'armadio!", "उसने तुम्हें अलमारी में छिपते देख लिया!", "اس نے آپ کو الماری میں چھپتے دیکھ لیا!", "Er hat gesehen, wie du dich versteckt hast!", "Ele viu você se esconder no armário!", "Dia melihatmu bersembunyi di lemari!")
+        ToastKey.NEED_CROWBAR -> pick(lang, "تحتاج إلى العتلة الحديدية لخلع حاجز باب الحديقة!", "Need the Rusted Crowbar to pry open the Garden Door!", "Il faut le Pied-de-biche pour forcer la porte !", "Bahçe kapısı için Paslı Levye gerekiyor!", "برای باز کردن در باغ به دیلم نیاز دارید!", "¡Necesitas la Palanca Oxidada para abrir!", "需要生锈撬棍来撬开花园服务门！", "Нужен ржавый лом, чтобы взломать дверь!", "정원 문을 열려면 녹슨 쇠지렛대가 필요합니다!", "庭園の扉をこじ開けるにはバールが必要だ！", "Serve il Piede di Porco per forzare la porta!", "बगीचे का दरवाजा खोलने के लिए क्रोबार चाहिए!", "باغ کا دروازہ کھولنے کے لیے لوہے کی سلاخ چاہیے!", "Du brauchst die Brechstange für die Gartentür!", "Precisa do Pé de Cabra para forçar a porta!", "Butuh Linggis Berkarat untuk membuka pintu!")
+        ToastKey.NEED_GENERATOR_POWER -> pick(lang, "تيار بوابة الجبل مقطوع! شغّل المولد الضخم في الحديقة الثانية أولاً!", "Mountain Gate has no power! Start the Massive Generator first!", "Portail hors tension ! Allumez le Générateur d'abord !", "Dağ Kapısında elektrik yok! Önce Jeneratörü çalıştır!", "برق دروازه قطع است! ابتدا ژنراتور را روشن کنید!", "¡El portón no tiene energía! Enciende el Generador.", "山门断电了！请先启动第二花园的巨型发电机！", "Ворота обесточены! Сначала запустите Генератор!", "산문에 전력이 없습니다! 먼저 대형 발전기를 켜세요!", "山門に電力が来ていない！先に巨大発電機を起動しろ！", "Cancello senza corrente! Avvia prima il Generatore!", "गेट में बिजली नहीं है! पहले विशाल जनरेटर चलाएं!", "گیٹ میں بجلی نہیں ہے! پہلے جنریٹر چلائیں!", "Kein Strom am Bergtor! Starte zuerst den Generator!", "Portão sem energia! Ligue o Gerador primeiro!", "Gerbang tanpa listrik! Nyalakan Generator dulu!")
+        ToastKey.NEED_BREAKER_WIRED -> pick(lang, "أصلح لوحة قواطع الكهرباء بالمفك المعزول أولاً!", "Wire the Electric Breaker Box with the Insulated Screwdriver first!", "Réparez d'abord le boîtier électrique avec le tournevis !", "Önce yalıtımlı tornavidayla sigorta panosunu tamir et!", "ابتدا جعبه فیوز را با پیچ‌گوشتی عایق تعمیر کنید!", "¡Conecta primero la caja eléctrica con el destornillador!", "请先用绝缘螺丝刀修复配电箱！", "Сначала почините электрощиток отвёрткой!", "먼저 절연 드라이버로 차단기함을 수리하세요!", "先に絶縁ドライバーで配電盤を修理しろ！", "Ripara prima il quadro elettrico col cacciavite!", "पहले इंसुलेटेड पेचकस से ब्रेकर बॉक्स ठीक करें!", "پہلے پیچ کس سے بجلی بریکر باکس ٹھیک کریں!", "Repariere zuerst den Schaltkasten!", "Conserte primeiro a caixa de disjuntores!", "Perbaiki kotak pemutus arus dengan obeng dulu!")
+        ToastKey.GENERATOR_WIRED -> pick(lang, "تم توصيل لوحة القواطع! الآن زوّد المولد بالوقود وصمام الجهد!", "Breaker Box wired! Now fuel the Generator & insert Fuse!", "Boîtier réparé ! Ajoutez le carburant et le fusible !", "Pano tamir edildi! Yakıt ve sigortayı ekle!", "جعبه فیوز وصل شد! حالا سوخت و فیوز را اضافه کنید!", "¡Caja conectada! Añade combustible y fusible.", "配电箱已修复！请添加燃料和高压保险丝！", "Щиток подключён! Залейте топливо и вставьте предохранитель!", "차단기 배선 완료! 연료와 퓨즈를 넣으세요!", "配電盤を修理した！次は燃料とヒューズだ！", "Quadro riparato! Aggiungi carburante e fusibile!", "ब्रेकर जुड़ गया! अब ईंधन और फ्यूज डालें!", "بریکر جڑ گیا! اب ایندھن اور فیوز لگائیں!", "Schaltkasten verdrahtet! Jetzt Treibstoff & Sicherung!", "Caixa conectada! Adicione combustível e fusível!", "Kotak pemutus terpasang! Isi bahan bakar & sekring!")
+        ToastKey.GENERATOR_FUELED -> pick(lang, "تم تعبئة المولد بالوقود! أضف صمام الجهد العالي الآن!", "Generator fueled! Insert the High-Voltage Fuse next!", "Générateur alimenté ! Insérez le fusible haute tension !", "Yakıt dolduruldu! Şimdi yüksek voltaj sigortasını tak!", "سوخت ریخته شد! حالا فیوز ولتاژ بالا را بگذارید!", "¡Generador con combustible! Inserta el fusible.", "燃料已加满！现在放入高压保险丝！", "Топливо залито! Вставьте высоковольтный предохранитель!", "연료 주입 완료! 고전압 퓨즈를 끼우세요!", "燃料を補給した！高電圧ヒューズを差し込め！", "Carburante aggiunto! Inserisci il fusibile!", "ईंधन भर गया! अब हाई-वोल्टेज फ्यूज लगाएं!", "ایندھن بھر گیا! اب ہائی وولٹیج فیوز لگائیں!", "Generator betankt! Jetzt Hochspannungssicherung einsetzen!", "Gerador abastecido! Insira o fusível!", "Generator terisi bahan bakar! Pasang sekring!")
+        ToastKey.GENERATOR_POWERED -> pick(lang, "يعمل المولد الضخم بكامل طاقته! بوابة الجبل متصلة بالكهرباء الآن!", "Massive Generator roaring at full power! Mountain Gate is electrified!", "Générateur en marche ! Le portail est alimenté !", "Dev Jeneratör çalışıyor! Dağ Kapısına elektrik geldi!", "ژنراتور روشن شد! برق دروازه کوه وصل شد!", "¡Generador al máximo! ¡Portón alimentado!", "巨型发电机轰鸣启动！山门已通电！", "Генератор запущен! На ворота подано питание!", "대형 발전기 가동! 산문에 전력이 공급되었습니다!", "巨大発電機が全開稼働！山門に通電した！", "Generatore attivo! Il cancello ha corrente!", "विशाल जनरेटर चालू! पहाड़ी गेट में बिजली आ गई!", "جنریٹر چل پڑا! پہاڑی گیٹ میں بجلی آ گئی!", "Riesengenerator läuft! Das Bergtor hat Strom!", "Gerador ligado! O Portão da Montanha tem energia!", "Generator menyala penuh! Gerbang Gunung dialiri listrik!")
     }
 
     fun dayShortBadge(lang: GameLanguage, day: Int): String {

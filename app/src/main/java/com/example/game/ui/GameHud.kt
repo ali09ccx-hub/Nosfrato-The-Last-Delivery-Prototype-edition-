@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Brush
 import com.example.game.i18n.GameStrings
 import com.example.game.i18n.GameWorldLocalization
+import com.example.game.model.BETA_010_ACTIVE
 import com.example.game.model.InteractionTargetKind
 import com.example.game.model.ItemId
 import com.example.game.state.GameUiState
@@ -125,8 +126,8 @@ fun GameHudOverlay(
 
     val lang = state.settings.language
     val ui = GameStrings.of(lang)
-    val holdingGun = state.activeHeldItem == ItemId.WOODEN_TRANQ_GUN && !state.player.isHiding
-    val holdingKnife = state.activeHeldItem == ItemId.FOREST_KNIFE && !state.player.isHiding
+    val holdingGun = !BETA_010_ACTIVE && state.activeHeldItem == ItemId.WOODEN_TRANQ_GUN && !state.player.isHiding
+    val holdingKnife = !BETA_010_ACTIVE && state.activeHeldItem == ItemId.FOREST_KNIFE && !state.player.isHiding
     val hasTarget = (state.aimTarget != null && !state.player.isHiding) || state.player.isHiding
     val enemyLocked = (holdingGun || holdingKnife) && state.aimEnemyInRange
 

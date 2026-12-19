@@ -10,6 +10,7 @@ import com.example.game.i18n.GameStrings
 import com.example.game.i18n.GameWorldLocalization
 import com.example.game.i18n.ToastKey
 import com.example.game.model.AimTarget
+import com.example.game.model.BETA_010_ACTIVE
 import com.example.game.model.BatSwarm
 import com.example.game.model.CaptureCutsceneState
 import com.example.game.model.DeathCutsceneKind
@@ -71,8 +72,8 @@ data class GameUiState(
         flashlightOn = false
     ),
     val doors: List<DoorState> = ManorMap.initialDoors(),
-    val items: List<WorldItem> = ManorMap.initialWorldItems(),
-    val furniture: List<InteractiveFurniture> = ManorMap.initialFurniture(),
+    val items: List<WorldItem> = ManorMap.initialWorldItems(0),
+    val furniture: List<InteractiveFurniture> = ManorMap.initialFurniture(0),
     val hidingSpots: List<HidingSpot> = ManorMap.initialHidingSpots(),
     val floorTraps: List<NoiseFloorTrap> = ManorMap.initialFloorTraps(),
     val projectiles: List<ThrownProjectile> = emptyList(),
@@ -125,7 +126,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val saveStore = GameSaveStore(application.applicationContext)
-    private val soundEngine = SoundEngine()
+    private val soundEngine = SoundEngine().also {
+        it.initAudioAssets(application.applicationContext)
+    }
 
     private val _state = MutableStateFlow(loadInitialUiState())
     val state: StateFlow<GameUiState> = _state.asStateFlow()
@@ -193,7 +196,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             settings = settings,
             hasSavedGame = hasSave,
             completedEndings = endings,
-            currentRoomAr = GameWorldLocalization.roomName(settings.language, "cell_1")
+            currentRoomAr = GameWorldLocalization.roomName(settings.language, "prison_cell_1")
         )
     }
 
@@ -218,7 +221,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = s.copy(
             mode = GameScreenMode.TITLE,
             settings = updated,
-            currentRoomAr = GameWorldLocalization.roomName(language, "cell_1")
+            currentRoomAr = GameWorldLocalization.roomName(language, "prison_cell_1")
         )
         emitHudImmediate()
     }
@@ -500,7 +503,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         introSfxFlags = 0
         deathSfxFlags = 0
         _state.value = GameUiState(
-            mode = if (skipIntro) GameScreenMode.PLAYING else GameScreenMode.INTRO,
+            mode = if (skipIntro || BETA_010_ACTIVE) GameScreenMode.PLAYING else GameScreenMode.INTRO,
             difficulty = _state.value.difficulty,
             settings = _state.value.settings,
             hasSavedGame = false,
@@ -518,7 +521,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             currentDay = 1,
             dayTransitionTimer = 0f,
             itemPresetIndex = preset,
-            currentRoomAr = GameWorldLocalization.roomName(lang, ManorMap.roomKeyAt(0, sx, sz)),
+            currentRoomAr = GameWorldLocalization.roomName(lang, ManorMap.roomKeyAt(ManorMap.PLAYER_SPAWN_FLOOR, sx, sz)),
             intro = IntroState(
                 stage = 0,
                 timer = 0f,
@@ -562,7 +565,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val preset = data.itemPresetIndex.coerceIn(0, ManorMap.ITEM_PRESET_COUNT - 1)
         val doors = ManorMap.initialDoors().map { d ->
             if (d.id in data.unlockedDoorIds) {
-                d.copy(isLocked = false, isMetalBarred = false, isOpen = d.id == DoorId.CELL_1_DOOR, openProgress = if (d.id == DoorId.CELL_1_DOOR) 1f else 0f)
+                val keepOpen = if (BETA_010_ACTIVE) d.isElectricFence else d.id == DoorId.CELL_1_DOOR
+                d.copy(
+                    isLocked = false,
+                    isMetalBarred = false,
+                    isOpen = keepOpen,
+                    openProgress = if (keepOpen) 1f else 0f
+                )
             } else d
         }
         val furniture = ManorMap.initialFurniture(preset).map { f ->
@@ -869,20 +878,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun itemPhysicsProfile(itemId: ItemId): Triple<Float, Float, Float> = when (itemId) {
-        ItemId.CELL_KEY, ItemId.RUSTY_KEY, ItemId.OFFICE_KEY, ItemId.SAFE_KEY,
+        ItemId.CELL_KEY, ItemId.RECORDS_KEY, ItemId.SURVEILLANCE_KEYCARD, ItemId.INTERROGATION_KEY,
+        ItemId.EVIDENCE_SAFE_KEY, ItemId.GUESTHOUSE_PASS, ItemId.GENERATOR_ROOM_KEY,
+        ItemId.RUSTY_KEY, ItemId.OFFICE_KEY, ItemId.SAFE_KEY,
+        ItemId.LIBRARY_KEY, ItemId.STORAGE_B_KEY, ItemId.BLUE_KEY, ItemId.RED_KEY, ItemId.GREEN_KEY,
         ItemId.MOUNTAIN_GATE_KEY, ItemId.ROAD_KEY, ItemId.MINE_KEY,
         ItemId.MINE_CONTROL_KEY, ItemId.DEFENSE_KEY -> Triple(6.8f, 0.46f, 1.00f)
         ItemId.WOODEN_TRANQ_GUN, ItemId.WOODEN_DART -> Triple(5.9f, 0.36f, 1.06f)
+        ItemId.RUSTED_CROWBAR, ItemId.INSULATED_SCREWDRIVER, ItemId.GENERATOR_FUEL,
+        ItemId.HIGH_VOLTAGE_FUSE, ItemId.GATE_CRANK_WHEEL,
         ItemId.PLIERS, ItemId.MECHANICAL_HANDLE, ItemId.MINECART_HANDLE,
         ItemId.BLAST_CHARGE, ItemId.DETONATOR_TRIGGER -> Triple(5.1f, 0.28f, 1.24f)
         else -> Triple(5.8f, 0.38f, 1.05f)
     }
 
     private fun dropSfxForItem(itemId: ItemId): SoundEffect = when (itemId) {
-        ItemId.CELL_KEY, ItemId.RUSTY_KEY, ItemId.OFFICE_KEY, ItemId.SAFE_KEY,
+        ItemId.CELL_KEY, ItemId.RECORDS_KEY, ItemId.SURVEILLANCE_KEYCARD, ItemId.INTERROGATION_KEY,
+        ItemId.EVIDENCE_SAFE_KEY, ItemId.GUESTHOUSE_PASS, ItemId.GENERATOR_ROOM_KEY,
+        ItemId.RUSTY_KEY, ItemId.OFFICE_KEY, ItemId.SAFE_KEY,
+        ItemId.LIBRARY_KEY, ItemId.STORAGE_B_KEY, ItemId.BLUE_KEY, ItemId.RED_KEY, ItemId.GREEN_KEY,
         ItemId.MOUNTAIN_GATE_KEY, ItemId.ROAD_KEY, ItemId.MINE_KEY,
         ItemId.MINE_CONTROL_KEY, ItemId.DEFENSE_KEY -> SoundEffect.KEY_DROP
         ItemId.WOODEN_TRANQ_GUN, ItemId.WOODEN_DART -> SoundEffect.WOOD_DROP
+        ItemId.RUSTED_CROWBAR, ItemId.INSULATED_SCREWDRIVER, ItemId.GENERATOR_FUEL,
+        ItemId.HIGH_VOLTAGE_FUSE, ItemId.GATE_CRANK_WHEEL,
         ItemId.PLIERS, ItemId.MECHANICAL_HANDLE, ItemId.MINECART_HANDLE,
         ItemId.BLAST_CHARGE, ItemId.DETONATOR_TRIGGER -> SoundEffect.METAL_DROP
         else -> SoundEffect.ITEM_LAND
@@ -892,6 +911,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
      * Reloads the Wooden Tranquilizer Gun up to its 2-dart wooden magazine capacity.
      */
     fun reloadWoodenTranqGun() {
+        if (BETA_010_ACTIVE) return
         val s = _state.value
         if (s.mode != GameScreenMode.PLAYING || s.player.isHiding) return
         if (s.activeHeldItem != ItemId.WOODEN_TRANQ_GUN) return
@@ -927,6 +947,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
      * - Nosferatu suddenly dashes sharply LEFT on the 1st dart and collapses on the 2nd dart!
      */
     fun fireWoodenTranqGun() {
+        if (BETA_010_ACTIVE) return
         val s = _state.value
         val lang = s.settings.language
         if (s.mode != GameScreenMode.PLAYING || s.player.isHiding) return
@@ -1137,7 +1158,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             InteractionTargetKind.DOOR, InteractionTargetKind.BETA_DOOR, InteractionTargetKind.FOREST_EXIT ->
                 handleInteractDoor(target.targetId)
             InteractionTargetKind.FURNITURE, InteractionTargetKind.RECORD_PLAYER,
-            InteractionTargetKind.LANTERN_TABLE, InteractionTargetKind.GENIE_NPC ->
+            InteractionTargetKind.LANTERN_TABLE, InteractionTargetKind.GENIE_NPC,
+            InteractionTargetKind.SECURITY_CONSOLE, InteractionTargetKind.BREAKER_BOX,
+            InteractionTargetKind.GIANT_GENERATOR ->
                 handleInteractFurniture(target.targetId)
             InteractionTargetKind.HIDING_SPOT -> handleEnterHidingSpot(target.targetId)
             InteractionTargetKind.MOUNTAIN_MECHANISM -> handleMountainMechanism()
@@ -1373,19 +1396,76 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // Special Ending 1 Mountain Exit Gate checks ALL 3 mountain mechanisms!
-        if (door.isMountainGate && door.isLocked) {
-            if (!s.puzzle.mountainHandleInstalled) {
-                soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
-                showToastKey(ToastKey.NEED_MECH_HANDLE_FIRST)
-                showLockFeedback(ItemId.MECHANICAL_HANDLE)
+        // Beta 0.10: Electric Fence Gate stays locked until Generator Fuse powers it, then opens with Mechanical Handle!
+        if (door.isElectricFence) {
+            if (!door.isLocked && door.isOpen) return
+            if (!s.puzzle.fencePowered) {
+                soundEngine.play(SoundEffect.LOCK_RATTLE, 0.80f)
+                showToastKey(ToastKey.NEED_GENERATOR_POWER)
+                showLockFeedback(ItemId.HIGH_VOLTAGE_FUSE)
                 return
             }
-            if (!s.puzzle.mountainRoadUnlocked) {
-                soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
-                showToastKey(ToastKey.NEED_ROAD_KEY_FIRST)
-                showLockFeedback(ItemId.ROAD_KEY)
+            val req = ItemId.MECHANICAL_HANDLE
+            if (held != req && req !in s.inventory) {
+                soundEngine.play(SoundEffect.LOCK_RATTLE, 0.80f)
+                showToastKey(ToastKey.NEED_MECH_HANDLE_FIRST)
+                showLockFeedback(req)
                 return
+            }
+            soundEngine.play(SoundEffect.LEVER_CLUNK, 0.92f)
+            soundEngine.play(SoundEffect.FUSE_SNAP, 0.72f)
+            val (dx, dz) = ManorMap.tileCenter(door.gridX, door.gridZ)
+            pendingNoises += NoiseEvent(door.floor, dx, dz, 13f, 0.70f)
+            val nextInv = s.inventory.filterNot { it == req }
+            val nextDoors = s.doors.map {
+                if (it.id == door.id) it.copy(isLocked = false, isOpen = true) else it
+            }
+            _state.value = s.copy(
+                doors = nextDoors,
+                inventory = nextInv,
+                selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
+                puzzle = s.puzzle.copy(fenceOpened = true, mountainHandleInstalled = true),
+                lockFeedbackMessage = "",
+                lockFeedbackTimer = 0f
+            )
+            showToastKey(ToastKey.DOOR_UNLOCKED, GameWorldLocalization.doorName(lang, door.id))
+            emitHudImmediate()
+            return
+        }
+
+        // Exit Gate (Beta 0.10: requires Fence powered + opened + Gate Key; Beta 1 legacy preserved)
+        if (door.isMountainGate && door.isLocked) {
+            if (BETA_010_ACTIVE) {
+                if (!s.puzzle.fencePowered) {
+                    soundEngine.play(SoundEffect.LOCK_RATTLE, 0.75f)
+                    showToastKey(ToastKey.NEED_GENERATOR_POWER)
+                    showLockFeedback(ItemId.HIGH_VOLTAGE_FUSE)
+                    return
+                }
+                if (!s.puzzle.fenceOpened) {
+                    soundEngine.play(SoundEffect.LOCK_RATTLE, 0.75f)
+                    showToastKey(ToastKey.NEED_MECH_HANDLE_FIRST)
+                    showLockFeedback(ItemId.MECHANICAL_HANDLE)
+                    return
+                }
+            } else {
+                if (!s.puzzle.generatorPowered) {
+                    val missingGenItem = when {
+                        !s.puzzle.breakerWired -> ItemId.INSULATED_SCREWDRIVER
+                        !s.puzzle.generatorFueled -> ItemId.GENERATOR_FUEL
+                        else -> ItemId.HIGH_VOLTAGE_FUSE
+                    }
+                    soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
+                    showToastKey(ToastKey.NEED_GENERATOR_POWER)
+                    showLockFeedback(missingGenItem)
+                    return
+                }
+                if (!s.puzzle.mountainHandleInstalled) {
+                    soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
+                    showToastKey(ToastKey.NEED_MECH_HANDLE_FIRST)
+                    showLockFeedback(ItemId.GATE_CRANK_WHEEL)
+                    return
+                }
             }
             if (held != ItemId.MOUNTAIN_GATE_KEY && ItemId.MOUNTAIN_GATE_KEY !in s.inventory) {
                 soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
@@ -1402,7 +1482,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 doors = nextDoors,
                 inventory = nextInv,
                 selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
-                puzzle = s.puzzle.copy(mountainGateUnlocked = true),
+                puzzle = s.puzzle.copy(gateUnlocked = true, mountainGateUnlocked = true),
                 lockFeedbackMessage = "",
                 lockFeedbackTimer = 0f
             )
@@ -1411,18 +1491,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // Metal-barred Garden Service Door requires PLIERS
+        // Barred doors (Dining B, Annex Workers, legacy Garden Service Door) require RUSTED_CROWBAR (not consumed)
         if (door.isMetalBarred) {
-            if (held == ItemId.PLIERS || ItemId.PLIERS in s.inventory) {
-                soundEngine.play(SoundEffect.WIRE_CUT, 0.90f)
+            val reqTool = door.requiredKey ?: ItemId.RUSTED_CROWBAR
+            if (held == reqTool || reqTool in s.inventory) {
+                soundEngine.play(SoundEffect.CROWBAR_PRY, 0.92f)
                 val (dx, dz) = ManorMap.tileCenter(door.gridX, door.gridZ)
                 pendingNoises += NoiseEvent(door.floor, dx, dz, 14f, 0.78f)
                 val nextDoors = s.doors.map {
                     if (it.id == door.id) it.copy(isMetalBarred = false, isLocked = false, isOpen = true) else it
                 }
+                val nextPuzzle = when (door.id) {
+                    DoorId.DINING_B_DOOR -> s.puzzle.copy(diningBUnlocked = true)
+                    DoorId.ANNEX_WORKER_1_DOOR, DoorId.ANNEX_WORKER_2_DOOR -> s.puzzle.copy(annexWorkersUnlocked = true)
+                    else -> s.puzzle.copy(gardenServiceCleared = true)
+                }
                 _state.value = s.copy(
                     doors = nextDoors,
-                    puzzle = s.puzzle.copy(gardenServiceCleared = true),
+                    puzzle = nextPuzzle,
                     lockFeedbackMessage = "",
                     lockFeedbackTimer = 0f
                 )
@@ -1430,8 +1516,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 emitHudImmediate()
             } else {
                 soundEngine.play(SoundEffect.LOCK_RATTLE, 0.75f)
-                showToastKey(ToastKey.NEED_PLIERS)
-                showLockFeedback(ItemId.PLIERS)
+                showToastKey(ToastKey.NEED_CROWBAR)
+                showLockFeedback(reqTool)
             }
             return
         }
@@ -1444,18 +1530,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 soundEngine.play(SoundEffect.DOOR_CREAK, 0.70f)
                 val (dx, dz) = ManorMap.tileCenter(door.gridX, door.gridZ)
                 pendingNoises += NoiseEvent(door.floor, dx, dz, 11f, 0.55f)
-                val consumeKey = req != ItemId.PLIERS
+                val consumeKey = req != ItemId.PLIERS && req != ItemId.RUSTED_CROWBAR
                 val nextInv = if (consumeKey) s.inventory.filterNot { it == req } else s.inventory
                 val nextDoors = s.doors.map {
                     if (it.id == door.id) it.copy(isLocked = false, isOpen = true) else it
                 }
                 var nextPuzzle = s.puzzle
                 if (door.id == DoorId.CELL_1_DOOR) nextPuzzle = nextPuzzle.copy(cellUnlocked = true)
+                if (door.id == DoorId.RECORDS_ROOM_DOOR) nextPuzzle = nextPuzzle.copy(recordsUnlocked = true)
+                if (door.id == DoorId.SURVEILLANCE_DOOR) nextPuzzle = nextPuzzle.copy(surveillanceUnlocked = true)
+                if (door.id == DoorId.INTERROGATION_DOOR) nextPuzzle = nextPuzzle.copy(interrogationUnlocked = true)
+                if (door.id == DoorId.GUESTHOUSE_FRONT_DOOR) nextPuzzle = nextPuzzle.copy(guestHouseUnlocked = true)
+                if (door.id == DoorId.GENERATOR_ROOM_DOOR) nextPuzzle = nextPuzzle.copy(generatorUnlocked = true)
                 if (door.id == DoorId.BASEMENT_IRON_STORAGE_DOOR) nextPuzzle = nextPuzzle.copy(ironStorageUnlocked = true)
                 if (door.id == DoorId.MANAGER_OFFICE_DOOR) nextPuzzle = nextPuzzle.copy(managerOfficeUnlocked = true)
                 if (door.id == DoorId.MINE_ENTRANCE_GATE) nextPuzzle = nextPuzzle.copy(mineGateUnlocked = true)
                 if (door.id == DoorId.MINE_CONTROL_DOOR) nextPuzzle = nextPuzzle.copy(mineControlUnlocked = true)
                 if (door.id == DoorId.LOWER_CORRIDOR_DOOR) nextPuzzle = nextPuzzle.copy(lowerCorridorUnlocked = true)
+                if (door.id == DoorId.WEST_LIBRARY_DOOR) nextPuzzle = nextPuzzle.copy(libraryUnlocked = true)
+                if (door.id == DoorId.STORAGE_B_DOOR) nextPuzzle = nextPuzzle.copy(storageBUnlocked = true)
 
                 _state.value = s.copy(
                     doors = nextDoors,
@@ -1520,6 +1613,132 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 activeNoteTitleAr = nTitle,
                 activeNoteBodyAr = nBody
             )
+            emitHudImmediate()
+            return
+        }
+
+        // Surveillance Control Room Monitor Wall -> Shows live Beta 0.10 status brief & marks surveillanceChecked
+        if (furn.kind == FurnitureKind.SECURITY_CONSOLE) {
+            moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+            soundEngine.play(SoundEffect.MONITOR_BEEP, 0.86f)
+            val (nTitle, nBody) = if (BETA_010_ACTIVE) {
+                GameWorldLocalization.surveillanceLiveNote(lang, s.puzzle)
+            } else {
+                GameWorldLocalization.noteContent(lang, furn.id)
+            }
+            _state.value = s.copy(
+                puzzle = s.puzzle.copy(surveillanceChecked = true),
+                activeNoteTitleAr = nTitle,
+                activeNoteBodyAr = nBody
+            )
+            emitHudImmediate()
+            return
+        }
+
+        // Beta 1: High-Voltage Breaker Box -> Wired with INSULATED_SCREWDRIVER
+        if (furn.kind == FurnitureKind.ELECTRIC_BREAKER_BOX) {
+            if (s.puzzle.breakerWired) {
+                showToastKey(ToastKey.GENERATOR_WIRED)
+                return
+            }
+            if (s.activeHeldItem != ItemId.INSULATED_SCREWDRIVER && ItemId.INSULATED_SCREWDRIVER !in s.inventory) {
+                soundEngine.play(SoundEffect.LOCK_RATTLE, 0.74f)
+                showToastKey(ToastKey.DOOR_LOCKED_NEED, GameWorldLocalization.itemName(lang, ItemId.INSULATED_SCREWDRIVER))
+                showLockFeedback(ItemId.INSULATED_SCREWDRIVER)
+                return
+            }
+            soundEngine.play(SoundEffect.SCREWDRIVER_WIRE, 0.90f)
+            val nextInv = s.inventory.filterNot { it == ItemId.INSULATED_SCREWDRIVER }
+            _state.value = s.copy(
+                inventory = nextInv,
+                selectedSlot = 0,
+                puzzle = s.puzzle.copy(breakerWired = true),
+                lockFeedbackMessage = "",
+                lockFeedbackTimer = 0f
+            )
+            showToastKey(ToastKey.GENERATOR_WIRED)
+            emitHudImmediate()
+            return
+        }
+
+        // Outdoor Generator (Beta 0.10: Fuse ONLY powers electric fence! Legacy Beta 1 preserved)
+        if (furn.kind == FurnitureKind.GIANT_GENERATOR) {
+            if (BETA_010_ACTIVE) {
+                if (s.puzzle.fencePowered) {
+                    soundEngine.play(SoundEffect.GENERATOR_START, 0.65f)
+                    showToastKey(ToastKey.GENERATOR_POWERED)
+                    return
+                }
+                if (s.activeHeldItem != ItemId.HIGH_VOLTAGE_FUSE && ItemId.HIGH_VOLTAGE_FUSE !in s.inventory) {
+                    soundEngine.play(SoundEffect.LOCK_RATTLE, 0.75f)
+                    showToastKey(ToastKey.SAFE_LOCKED_NEED, GameWorldLocalization.itemName(lang, ItemId.HIGH_VOLTAGE_FUSE))
+                    showLockFeedback(ItemId.HIGH_VOLTAGE_FUSE)
+                    return
+                }
+                soundEngine.play(SoundEffect.FUSE_SNAP, 0.92f)
+                soundEngine.play(SoundEffect.GENERATOR_START, 0.98f)
+                pendingNoises += NoiseEvent(furn.floor, furn.worldX, furn.worldZ, 20f, 0.88f)
+                val nextInv = s.inventory.filterNot { it == ItemId.HIGH_VOLTAGE_FUSE }
+                _state.value = s.copy(
+                    inventory = nextInv,
+                    selectedSlot = 0,
+                    puzzle = s.puzzle.copy(generatorFuseInserted = true, fencePowered = true),
+                    lockFeedbackMessage = "",
+                    lockFeedbackTimer = 0f
+                )
+                showToastKey(ToastKey.GENERATOR_POWERED)
+                emitHudImmediate()
+                return
+            }
+            if (s.puzzle.generatorPowered) {
+                soundEngine.play(SoundEffect.GENERATOR_START, 0.65f)
+                showToastKey(ToastKey.GENERATOR_POWERED)
+                return
+            }
+            if (!s.puzzle.breakerWired) {
+                soundEngine.play(SoundEffect.LOCK_RATTLE, 0.75f)
+                showToastKey(ToastKey.NEED_BREAKER_WIRED)
+                showLockFeedback(ItemId.INSULATED_SCREWDRIVER)
+                return
+            }
+            if (!s.puzzle.generatorFueled) {
+                if (s.activeHeldItem != ItemId.GENERATOR_FUEL && ItemId.GENERATOR_FUEL !in s.inventory) {
+                    soundEngine.play(SoundEffect.LOCK_RATTLE, 0.75f)
+                    showToastKey(ToastKey.SAFE_LOCKED_NEED, GameWorldLocalization.itemName(lang, ItemId.GENERATOR_FUEL))
+                    showLockFeedback(ItemId.GENERATOR_FUEL)
+                    return
+                }
+                soundEngine.play(SoundEffect.FUEL_POUR, 0.92f)
+                val nextInv = s.inventory.filterNot { it == ItemId.GENERATOR_FUEL }
+                _state.value = s.copy(
+                    inventory = nextInv,
+                    selectedSlot = 0,
+                    puzzle = s.puzzle.copy(generatorFueled = true),
+                    lockFeedbackMessage = "",
+                    lockFeedbackTimer = 0f
+                )
+                showToastKey(ToastKey.GENERATOR_FUELED)
+                emitHudImmediate()
+                return
+            }
+            if (s.activeHeldItem != ItemId.HIGH_VOLTAGE_FUSE && ItemId.HIGH_VOLTAGE_FUSE !in s.inventory) {
+                soundEngine.play(SoundEffect.LOCK_RATTLE, 0.75f)
+                showToastKey(ToastKey.SAFE_LOCKED_NEED, GameWorldLocalization.itemName(lang, ItemId.HIGH_VOLTAGE_FUSE))
+                showLockFeedback(ItemId.HIGH_VOLTAGE_FUSE)
+                return
+            }
+            soundEngine.play(SoundEffect.FUSE_SNAP, 0.88f)
+            soundEngine.play(SoundEffect.GENERATOR_START, 0.96f)
+            pendingNoises += NoiseEvent(furn.floor, furn.worldX, furn.worldZ, 24f, 0.95f)
+            val nextInv = s.inventory.filterNot { it == ItemId.HIGH_VOLTAGE_FUSE }
+            _state.value = s.copy(
+                inventory = nextInv,
+                selectedSlot = 0,
+                puzzle = s.puzzle.copy(generatorFuseInserted = true),
+                lockFeedbackMessage = "",
+                lockFeedbackTimer = 0f
+            )
+            showToastKey(ToastKey.GENERATOR_POWERED)
             emitHudImmediate()
             return
         }
@@ -1660,7 +1879,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val openedFurn = s.furniture.map { if (it.id == furn.id) it.copy(isOpen = true) else it }
             val revealedItems = revealContainerItems(s.items, furn.copy(isOpen = true, openProgress = 1f))
             val nextPuzzle = when (furn.kind) {
-                FurnitureKind.RED_SAFE -> s.puzzle.copy(defenseSafeOpened = true)
+                FurnitureKind.BLUE_SAFE -> s.puzzle.copy(blueSafeOpened = true)
+                FurnitureKind.GREEN_SAFE -> s.puzzle.copy(greenSafeOpened = true)
+                FurnitureKind.RED_SAFE -> s.puzzle.copy(redSafeOpened = true, defenseSafeOpened = true)
                 FurnitureKind.LAB_SAFE -> s.puzzle.copy(labSafeOpened = true)
                 else -> s.puzzle.copy(safeOpened = true)
             }
@@ -1693,7 +1914,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val nextOpen = !furn.isOpen
         val sfx = when (furn.kind) {
             FurnitureKind.CHEST -> SoundEffect.CHEST_OPEN
-            FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.LAB_SAFE -> SoundEffect.SAFE_UNLOCK
+            FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.BLUE_SAFE,
+            FurnitureKind.GREEN_SAFE, FurnitureKind.LAB_SAFE -> SoundEffect.SAFE_UNLOCK
             else -> SoundEffect.DRAWER_OPEN
         }
         soundEngine.play(sfx, 0.72f)
@@ -1785,14 +2007,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             showToastKey(ToastKey.MECH_ALREADY_INSTALLED)
             return
         }
-        if (s.activeHeldItem != ItemId.MECHANICAL_HANDLE && ItemId.MECHANICAL_HANDLE !in s.inventory) {
+        val reqItem = if (ItemId.GATE_CRANK_WHEEL in s.inventory || s.activeHeldItem == ItemId.GATE_CRANK_WHEEL) {
+            ItemId.GATE_CRANK_WHEEL
+        } else if (ItemId.MECHANICAL_HANDLE in s.inventory || s.activeHeldItem == ItemId.MECHANICAL_HANDLE) {
+            ItemId.MECHANICAL_HANDLE
+        } else {
+            null
+        }
+        if (reqItem == null) {
             soundEngine.play(SoundEffect.LOCK_RATTLE, 0.7f)
             showToastKey(ToastKey.NEED_MECH_HANDLE)
-            showLockFeedback(ItemId.MECHANICAL_HANDLE)
+            showLockFeedback(ItemId.GATE_CRANK_WHEEL)
             return
         }
         soundEngine.play(SoundEffect.LEVER_CLUNK, 0.90f)
-        val nextInv = s.inventory.filterNot { it == ItemId.MECHANICAL_HANDLE }
+        val nextInv = s.inventory.filterNot { it == reqItem }
         _state.value = s.copy(
             inventory = nextInv,
             selectedSlot = s.selectedSlot.coerceAtMost((nextInv.size - 1).coerceAtLeast(0)),
@@ -2088,7 +2317,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         aimTarget = null,
                         aimEnemyInRange = false,
                         aimEnemyNameAr = "",
-                        currentRoomAr = GameWorldLocalization.roomName(lang, ManorMap.roomKeyAt(0, sx, sz))
+                        currentRoomAr = GameWorldLocalization.roomName(lang, ManorMap.roomKeyAt(ManorMap.PLAYER_SPAWN_FLOOR, sx, sz))
                     )
                     saveCurrentProgress()
                     soundEngine.play(SoundEffect.WIND_GUST, 0.65f)
@@ -2322,13 +2551,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 newZ = slidZ
             }
 
-            // Alpha 2 Intentional Staircase A Drop Point (Floor 1 East gap in safety railing -> drops safely onto Stair A!)
-            if (newFloor == ManorMap.FLOOR_MAIN &&
+            // Beta 1 Intentional Staircase A Drop Point (dormant in Beta 0.10)
+            if (!BETA_010_ACTIVE &&
+                newFloor == ManorMap.FLOOR_MAIN &&
                 ManorMap.isStairDropPoint(newFloor, newX, newZ) &&
-                vx < -0.25f &&
-                newX < 12.12f * ManorMap.TILE_SIZE
+                vx > 0.25f &&
+                newX < 8.32f * ManorMap.TILE_SIZE
             ) {
-                val (sx, sz) = ManorMap.tileCenter(11, 11)
+                val (sx, sz) = ManorMap.tileCenter(8, 17)
                 newX = sx
                 newZ = sz
                 soundEngine.play(SoundEffect.STAIR_DROP_THUD, 0.88f)
@@ -2635,6 +2865,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     soundEngine.play(SoundEffect.SKELETON_CHATTER, 0.90f, minIntervalMs = 200L)
                 EnemyType.MAZE_SPIDER -> soundEngine.play(SoundEffect.SPIDER_HISS, 0.92f, minIntervalMs = 200L)
                 EnemyType.NOSFERATU_GHOST -> soundEngine.play(SoundEffect.GHOST_WAIL, 0.92f, minIntervalMs = 200L)
+                EnemyType.GUEST_WORKER -> soundEngine.play(SoundEffect.WORKER_ALERT, 0.92f, minIntervalMs = 200L)
+                EnemyType.DEAF_DWARF -> soundEngine.play(SoundEffect.DEAF_DWARF_GRUNT, 0.94f, minIntervalMs = 200L)
             }
         }
         for (type in ai.alertSfxEnemies) {
@@ -2648,6 +2880,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 EnemyType.OLD_ASSISTANT -> soundEngine.play(SoundEffect.ASSISTANT_MUTTER, 0.74f, minIntervalMs = 1700L)
                 EnemyType.MAZE_SPIDER -> soundEngine.play(SoundEffect.SPIDER_SKITTER, 0.78f, minIntervalMs = 1800L)
                 EnemyType.NOSFERATU_GHOST -> soundEngine.play(SoundEffect.GHOST_WAIL, 0.72f, minIntervalMs = 2200L)
+                EnemyType.GUEST_WORKER -> soundEngine.play(SoundEffect.WORKER_MUTTER, 0.76f, minIntervalMs = 1700L)
+                EnemyType.DEAF_DWARF -> soundEngine.play(SoundEffect.DEAF_DWARF_GRUNT, 0.78f, minIntervalMs = 1700L)
             }
         }
         for ((type, vol) in ai.ambientVoiceSfxEnemies) {
@@ -2661,6 +2895,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN -> SoundEffect.SKELETON_CHATTER
                 EnemyType.MAZE_SPIDER -> SoundEffect.SPIDER_HISS
                 EnemyType.NOSFERATU_GHOST -> SoundEffect.GHOST_WAIL
+                EnemyType.GUEST_WORKER -> SoundEffect.WORKER_MUTTER
+                EnemyType.DEAF_DWARF -> SoundEffect.DEAF_DWARF_GRUNT
             }
             val minGap = if (sfx == SoundEffect.COOK_CHOP) 650L else 2800L
             soundEngine.play(sfx, vol, minIntervalMs = minGap)
@@ -2675,6 +2911,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 EnemyType.SKELETON_MAIN, EnemyType.SKELETON_SECOND, EnemyType.SKELETON_GARDEN -> SoundEffect.STEP_SKELETON
                 EnemyType.MAZE_SPIDER -> SoundEffect.SPIDER_SKITTER
                 EnemyType.NOSFERATU_GHOST -> SoundEffect.GHOST_WAIL
+                EnemyType.GUEST_WORKER -> SoundEffect.STEP_WORKER
+                EnemyType.DEAF_DWARF -> SoundEffect.STEP_DWARF
             }
             soundEngine.play(sfx, vol, minIntervalMs = 230L)
         }
@@ -2739,31 +2977,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 8. Check ALL 3 Independent Manor Escape Endings (ALL transition into Part 2: The Dark Forest!) + Part 2 Exit
+        // 8. Check Active Beta 1 Escape Ending (Backyard Garden Mountain Gate)
         var completedEnding = s.completedEnding
         var completedEndings = s.completedEndings
-        var triggeredPart2Ending: EscapeEndingKind? = null
         if (nextMode == GameScreenMode.PLAYING) {
             val (ptx, ptz) = ManorMap.worldToTile(p.x, p.z)
-            // ENDING 1: Mountain Escape -> Part 2 Dark Forest
             val mountainGateOpen = updatedDoors.any { it.id == DoorId.MOUNTAIN_EXIT_GATE && it.isOpen }
             if (mountainGateOpen && ManorMap.isMountainEscapeZone(p.floor, ptx, ptz)) {
-                triggeredPart2Ending = EscapeEndingKind.MOUNTAIN
-            }
-            // ENDING 2: Mine Escape -> Part 2 Dark Forest
-            if (s.puzzle.mineWallBreached && ManorMap.isMineEscapeZone(p.floor, ptx, ptz)) {
-                triggeredPart2Ending = EscapeEndingKind.MINE
-            }
-            // ENDING 3: Genie Escape -> Part 2 Dark Forest
-            val genieDoorOpen = updatedDoors.any { it.id == DoorId.GENIE_ESCAPE_DOOR && it.isOpen }
-            if (genieDoorOpen && ManorMap.isGenieEscapeZone(p.floor, ptx, ptz)) {
-                triggeredPart2Ending = EscapeEndingKind.GENIE
-            }
-            // PART 2 FULL VICTORY: Dark Forest Sanctuary Exit Gate!
-            if (p.floor == ManorMap.FLOOR_DARK_FOREST && ManorMap.isForestEscapeZone(p.floor, ptx, ptz)) {
-                nextMode = GameScreenMode.ESCAPED
+                saveStore.recordCompletedEnding(EscapeEndingKind.MOUNTAIN)
                 saveStore.clearSave()
+                completedEnding = EscapeEndingKind.MOUNTAIN
                 completedEndings = saveStore.loadCompletedEndingKinds()
+                nextMode = GameScreenMode.ESCAPED
+                soundEngine.stopDiscTrack()
                 soundEngine.play(SoundEffect.ESCAPE_CHIME, 1.0f)
             }
         }
@@ -2813,11 +3039,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             elapsedTimeSec = s.elapsedTimeSec + dt
         )
         _state.value = nextState
-
-        if (triggeredPart2Ending != null) {
-            triggerPart2AfterEnding(triggeredPart2Ending)
-            return
-        }
 
         // Continuously drive real-time Gothic Horror & Dynamic Chase Music Mixer!
         soundEngine.updateMusicState(
@@ -2974,12 +3195,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             val missingReq = when {
                 d.isBetaLocked -> null
+                d.isElectricFence && d.isLocked -> when {
+                    !puzzle.fencePowered -> ItemId.HIGH_VOLTAGE_FUSE
+                    else -> ItemId.MECHANICAL_HANDLE
+                }
                 d.isMountainGate && d.isLocked -> when {
-                    !puzzle.mountainHandleInstalled -> ItemId.MECHANICAL_HANDLE
-                    !puzzle.mountainRoadUnlocked -> ItemId.ROAD_KEY
+                    BETA_010_ACTIVE -> when {
+                        !puzzle.fencePowered -> ItemId.HIGH_VOLTAGE_FUSE
+                        !puzzle.fenceOpened -> ItemId.MECHANICAL_HANDLE
+                        else -> ItemId.MOUNTAIN_GATE_KEY
+                    }
+                    !puzzle.generatorPowered -> when {
+                        !puzzle.breakerWired -> ItemId.INSULATED_SCREWDRIVER
+                        !puzzle.generatorFueled -> ItemId.GENERATOR_FUEL
+                        else -> ItemId.HIGH_VOLTAGE_FUSE
+                    }
+                    !puzzle.mountainHandleInstalled -> ItemId.GATE_CRANK_WHEEL
                     else -> ItemId.MOUNTAIN_GATE_KEY
                 }
-                d.isMetalBarred -> ItemId.PLIERS
+                d.isMetalBarred -> d.requiredKey ?: ItemId.RUSTED_CROWBAR
                 d.isLocked -> d.requiredKey
                 else -> null
             }
@@ -2999,17 +3233,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        // 3. Interactive Furniture (Safe, Red Safe, Lab Safe, Record Player, Clue Paintings, Lantern Table & Genie NPC!)
+        // 3. Interactive Furniture (Safes, Cabinets, Surveillance Console, Breaker Box, Giant Generator, Note Stands)
         for (f in furniture) {
             if (f.floor != p.floor) continue
-            if ((f.kind == FurnitureKind.SAFE || f.kind == FurnitureKind.RED_SAFE || f.kind == FurnitureKind.LAB_SAFE) && f.isOpen) continue
+            if ((f.kind == FurnitureKind.SAFE || f.kind == FurnitureKind.RED_SAFE ||
+                    f.kind == FurnitureKind.BLUE_SAFE || f.kind == FurnitureKind.GREEN_SAFE ||
+                    f.kind == FurnitureKind.LAB_SAFE) && f.isOpen
+            ) continue
             if (f.kind == FurnitureKind.GENIE_NPC && !puzzle.genieSummoned) continue
             val fName = GameWorldLocalization.furnitureKindName(lang, f.kind)
             val label = when (f.kind) {
                 FurnitureKind.ALPHA2_SIGN -> ui.alpha2Prompt
                 FurnitureKind.NOTE_STAND -> "${ui.readPrefix} $fName"
-                FurnitureKind.LAB_APPARATUS -> "${ui.inspectPrefix} $fName"
-                FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.LAB_SAFE -> "${ui.openPrefix} $fName"
+                FurnitureKind.LAB_APPARATUS, FurnitureKind.SECURITY_CONSOLE,
+                FurnitureKind.ELECTRIC_BREAKER_BOX, FurnitureKind.GIANT_GENERATOR -> "${ui.inspectPrefix} $fName"
+                FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.BLUE_SAFE,
+                FurnitureKind.GREEN_SAFE, FurnitureKind.LAB_SAFE -> "${ui.openPrefix} $fName"
                 FurnitureKind.RECORD_PLAYER -> fName
                 FurnitureKind.LANTERN_TABLE -> fName
                 FurnitureKind.GENIE_NPC -> fName
@@ -3017,6 +3256,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 else -> if (f.isOpen) "${ui.closePrefix} $fName" else "${ui.openPrefix} $fName"
             }
             val reqHint = when {
+                f.kind == FurnitureKind.ELECTRIC_BREAKER_BOX && !puzzle.breakerWired ->
+                    needHintIfMissing(ItemId.INSULATED_SCREWDRIVER)
+                f.kind == FurnitureKind.GIANT_GENERATOR && BETA_010_ACTIVE && !puzzle.fencePowered ->
+                    needHintIfMissing(ItemId.HIGH_VOLTAGE_FUSE)
+                f.kind == FurnitureKind.GIANT_GENERATOR && !puzzle.generatorPowered -> when {
+                    !puzzle.breakerWired -> needHintIfMissing(ItemId.INSULATED_SCREWDRIVER)
+                    !puzzle.generatorFueled -> needHintIfMissing(ItemId.GENERATOR_FUEL)
+                    else -> needHintIfMissing(ItemId.HIGH_VOLTAGE_FUSE)
+                }
                 f.kind == FurnitureKind.RECORD_PLAYER && !puzzle.recordPlayerSolved -> {
                     val nextDisc = when (puzzle.discsPlacedCount + 1) {
                         1 -> ItemId.MUSIC_DISC_1
@@ -3034,9 +3282,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 FurnitureKind.RECORD_PLAYER -> InteractionTargetKind.RECORD_PLAYER
                 FurnitureKind.LANTERN_TABLE -> InteractionTargetKind.LANTERN_TABLE
                 FurnitureKind.GENIE_NPC -> InteractionTargetKind.GENIE_NPC
+                FurnitureKind.SECURITY_CONSOLE -> InteractionTargetKind.SECURITY_CONSOLE
+                FurnitureKind.ELECTRIC_BREAKER_BOX -> InteractionTargetKind.BREAKER_BOX
+                FurnitureKind.GIANT_GENERATOR -> InteractionTargetKind.GIANT_GENERATOR
                 else -> InteractionTargetKind.FURNITURE
             }
-            val targetY = if (f.kind == FurnitureKind.CLUE_PAINTING || f.kind == FurnitureKind.GENIE_NPC) baseY + 1.48f else f.worldY
+            val targetY = if (f.kind == FurnitureKind.CLUE_PAINTING || f.kind == FurnitureKind.GENIE_NPC || f.kind == FurnitureKind.SECURITY_CONSOLE) baseY + 1.48f else f.worldY
             consider(
                 targetKind, f.id, label,
                 f.worldX, targetY, f.worldZ, 2.75f, 0.78f,
@@ -3051,44 +3302,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             consider(InteractionTargetKind.HIDING_SPOT, h.id, "${ui.hideInPrefix} $wardrobeTitle", h.worldX, baseY + 1.15f, h.worldZ, 2.55f, 0.78f)
         }
 
-        // 5. Mountain Gate Mechanisms (Floor 1 Garden)
-        if (p.floor == 1) {
+        // 5. Mountain Gate Crank Mechanism (legacy Beta 1 only — Beta 0.10 uses ELECTRIC_FENCE_GATE directly!)
+        if (!BETA_010_ACTIVE && p.floor == 1) {
             val (mx, mz) = ManorMap.MOUNTAIN_MECHANISM_POS
             if (!puzzle.mountainHandleInstalled) {
                 consider(
                     InteractionTargetKind.MOUNTAIN_MECHANISM, "mountain_mech", ui.installHandlePrompt,
                     mx, baseY + 1.05f, mz, 2.7f, 0.78f,
-                    requiredItemHint = needHintIfMissing(ItemId.MECHANICAL_HANDLE)
-                )
-            }
-            val (rx, rz) = ManorMap.MOUNTAIN_ROAD_LOCK_POS
-            if (!puzzle.mountainRoadUnlocked) {
-                consider(
-                    InteractionTargetKind.MOUNTAIN_ROAD_LOCK, "mountain_road", ui.unlockRoadPrompt,
-                    rx, baseY + 1.05f, rz, 2.7f, 0.78f,
-                    requiredItemHint = needHintIfMissing(ItemId.ROAD_KEY)
-                )
-            }
-        }
-
-        // 6. Mine Tunnel Mechanisms (Floor 0 Mine)
-        if (p.floor == 0) {
-            if (!puzzle.minecartMoved) {
-                val (mcx, mcz) = ManorMap.MINECART_POS
-                consider(
-                    InteractionTargetKind.MINECART, "minecart", ui.moveMinecartPrompt,
-                    mcx, baseY + 0.75f, mcz, 3.0f, 0.74f,
-                    requiredItemHint = needHintIfMissing(ItemId.MINECART_HANDLE)
-                )
-            }
-            if (!puzzle.mineWallBreached) {
-                val (wx, wz) = ManorMap.MINE_STONE_WALL_POS
-                val reqItem = if (!puzzle.blastChargePlaced) ItemId.BLAST_CHARGE else ItemId.DETONATOR_TRIGGER
-                val label = if (!puzzle.blastChargePlaced) ui.placeChargePrompt else ui.activateDetonatorPrompt
-                consider(
-                    InteractionTargetKind.MINE_STONE_WALL, "mine_wall", label,
-                    wx, baseY + 1.25f, wz + 0.9f, 3.2f, 0.74f,
-                    requiredItemHint = needHintIfMissing(reqItem)
+                    requiredItemHint = needHintIfMissing(ItemId.GATE_CRANK_WHEEL)
                 )
             }
         }

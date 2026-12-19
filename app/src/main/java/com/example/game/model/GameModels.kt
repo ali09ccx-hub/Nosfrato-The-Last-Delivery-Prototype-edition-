@@ -48,7 +48,8 @@ enum class FloorLevel(val index: Int, val titleAr: String, val baseY: Float) {
     KINGS_FLOOR(2, "الطابق الثاني — طابق الملوك", 8.0f),
     THIRD_FLOOR(3, "الطابق الثالث — قاعة الأسطوانات", 12.0f),
     YELLOW_MAZE(4, "متاهة المصابيح الصفراء", 16.0f),
-    DARK_FOREST(5, "الجزء الثاني — الغابة المظلمة", 20.0f);
+    DARK_FOREST(5, "الجزء الثاني — الغابة المظلمة", 20.0f),
+    SUB_BASEMENT(6, "الطابق تحت السفلي — السرداب", -4.0f);
 
     companion object {
         fun fromIndex(i: Int): FloorLevel = entries.firstOrNull { it.index == i } ?: BASEMENT
@@ -74,12 +75,16 @@ data class GameSettings(
     val isMuted: Boolean = false,
     val musicEnabled: Boolean = true,
     val cuteSpiderMode: Boolean = false,
-    val graphicsQuality: GraphicsQuality = GraphicsQuality.STANDARD,
+    val graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
     val shaderQuality: Int = 2, // 0 = Low, 1 = Medium, 2 = Ultra
     val targetFps: Int = 60,    // 30, 45, 60
     val language: GameLanguage = GameLanguage.AR,
     val showObjectiveHint: Boolean = true
 )
+
+/** Global ruleset toggle for NOSFERATO: LAST DELIVERY — Beta 0.10 («مع نوسفراتو في القصر»). */
+const val BETA_010_ACTIVE = true
+const val BETA_010_VERSION_LABEL = "Beta 0.10"
 
 enum class DecorKind {
     ROYAL_BED,
@@ -106,7 +111,25 @@ enum class DecorKind {
     STAIR_RAILING,
     STAIR_DROP_MARKER,
     WALL_CLUE_SIGN,
-    CROUCH_TUNNEL_ARCH
+    CROUCH_TUNNEL_ARCH,
+    // Beta 1 New Furniture & Outdoor Props
+    TOILET_PORCELAIN,
+    SINK_VANITY,
+    INTERROGATION_TABLE,
+    BUNK_BED,
+    STONE_FOUNTAIN,
+    PARK_BENCH,
+    GARGOYLE_STATUE,
+    WEEPING_TREE,
+    CONTROL_MONITOR_WALL,
+    ARCHIVE_RACK,
+    RECEPTION_COUNTER,
+    CRYPT_SARCOPHAGUS,
+    // Beta 0.10 Signature Setpieces (ZERO crosses!)
+    NOSFERATU_COFFIN,
+    GRAND_PIANO,
+    GOTHIC_FIREPLACE,
+    ELECTRIC_FENCE_CONDUIT
 }
 
 data class DecorProp(
@@ -227,7 +250,27 @@ enum class ItemId(
     SMALL_LAMP("مصباح صغير", "أحد المصابيح الثمانية المطلوبة لمارد الفانوس داخل المتاهة الصفراء."),
     GENIE_ESCAPE_KEY("مفتاح هروب المارد", "هدية مارد الفانوس بعد جمع المصابيح الثمانية — يفتح باب الهروب الثالث."),
 
-    // Alpha 2 — Part 2: The Dark Forest Weapon
+    // Beta 1 — Overhauled Escape Tools & Puzzle Chain
+    RECORDS_KEY("مفتاح السجلات", "يفتح باب غرفة السجلات المفتوحة في القصر الجديد."),
+    SURVEILLANCE_KEYCARD("بطاقة المراقبة", "تفتح باب غرفة المراقبة لمراجعة الشاشات وكشف الأدلة."),
+    INTERROGATION_KEY("مفتاح التحقيق", "يفتح غرفة التحقيق السرية داخل القصر."),
+    EVIDENCE_SAFE_KEY("مفتاح خزنة الأدلة", "مخبأ في القصر — يفتح خزنة الأدلة المقفلة داخل غرفة التحقيق."),
+    RUSTED_CROWBAR("العتلة الحديدية", "تخلع الألواح والحواجز المعدنية عن باب الخدمة المؤدي للحديقة الخلفية."),
+    GUESTHOUSE_PASS("مفتاح بيت الضيوف", "يفتح البوابة الرئيسية لمبنى بيت الضيوف المنفصل في الحديقة."),
+    GENERATOR_ROOM_KEY("مفتاح غرفة المولد", "يفتح غرفة المولد الضخم في الحديقة الثانية."),
+    INSULATED_SCREWDRIVER("مفك كهربائي معزول", "يصلح لوحة قواطع الكهرباء داخل غرفة المولد الضخم."),
+    GENERATOR_FUEL("جالون وقود", "يزوّد المولد الضخم بالوقود اللازم لتشغيله."),
+    HIGH_VOLTAGE_FUSE("صمام الجهد العالي", "يكمل دائرة المولد الضخم لإيصال الطاقة لبوابة الخروج."),
+    GATE_CRANK_WHEEL("عجلة تدوير البوابة", "تُركّب في آلية رفع بوابة الجبل في الحديقة الخلفية."),
+
+    // Beta 0.10 — Exact 9-Tool Active Set (reuses MOUNTAIN_GATE_KEY, RUSTED_CROWBAR, MECHANICAL_HANDLE, HIGH_VOLTAGE_FUSE)
+    LIBRARY_KEY("مفتاح المكتبة", "يفتح باب المكتبة في الطابق الرئيسي."),
+    STORAGE_B_KEY("مفتاح المخزن B", "يفتح باب المخزن الصغير B في الطابق الرئيسي."),
+    BLUE_KEY("المفتاح الأزرق", "يفتح الخزنة الزرقاء داخل المكتبة."),
+    RED_KEY("المفتاح الأحمر", "يفتح الخزنة الحمراء داخل القصر."),
+    GREEN_KEY("المفتاح الأخضر", "يفتح الخزنة الخضراء داخل المبنى الخارجي."),
+
+    // Alpha 2 — Part 2: The Dark Forest Weapon (Dormant in Beta 0.10)
     FOREST_KNIFE("السكين", "سكين حادة على أرض الغابة للدفاع عن نفسك ضد أشباح نوسفراتو الطائرة.");
 
     val shortLabelAr: String
@@ -239,7 +282,7 @@ enum class ItemId(
             OFFICE_KEY -> "المكتب"
             SAFE_KEY -> "الخزنة"
             PLIERS -> "كماشة"
-            MOUNTAIN_GATE_KEY -> "الجبل"
+            MOUNTAIN_GATE_KEY -> "البوابة"
             MECHANICAL_HANDLE -> "مقبض"
             ROAD_KEY -> "الطريق"
             MINE_KEY -> "المنجم"
@@ -259,6 +302,22 @@ enum class ItemId(
             LOWER_CORRIDOR_KEY -> "الممر"
             SMALL_LAMP -> "مصباح"
             GENIE_ESCAPE_KEY -> "المارد"
+            RECORDS_KEY -> "السجلات"
+            SURVEILLANCE_KEYCARD -> "المراقبة"
+            INTERROGATION_KEY -> "التحقيق"
+            EVIDENCE_SAFE_KEY -> "الأدلة"
+            RUSTED_CROWBAR -> "العتلة"
+            GUESTHOUSE_PASS -> "الضيوف"
+            GENERATOR_ROOM_KEY -> "المولد"
+            INSULATED_SCREWDRIVER -> "المفك"
+            GENERATOR_FUEL -> "الوقود"
+            HIGH_VOLTAGE_FUSE -> "الفيوز"
+            GATE_CRANK_WHEEL -> "العجلة"
+            LIBRARY_KEY -> "المكتبة"
+            STORAGE_B_KEY -> "المخزن B"
+            BLUE_KEY -> "أزرق"
+            RED_KEY -> "أحمر"
+            GREEN_KEY -> "أخضر"
             FOREST_KNIFE -> "السكين"
         }
 }
@@ -300,7 +359,38 @@ enum class DoorId {
     GENIE_ESCAPE_DOOR,
     BETA_DOOR_1,
     BETA_DOOR_2,
-    FOREST_EXIT_GATE
+    FOREST_EXIT_GATE,
+
+    // Beta 1 — Newly Opened Manor Rooms, Separate Guest House, Generator Room & Sub-Basement Sealed Tomb
+    RECORDS_ROOM_DOOR,
+    SURVEILLANCE_DOOR,
+    INTERROGATION_DOOR,
+    MANOR_EAST_GARDEN_DOOR,
+    GUESTHOUSE_FRONT_DOOR,
+    GUESTHOUSE_ROOM_1_DOOR,
+    GUESTHOUSE_ROOM_2_DOOR,
+    GUESTHOUSE_WORKERS_DOOR,
+    GUESTHOUSE_BATHROOM_DOOR,
+    GENERATOR_ROOM_DOOR,
+    BETA_SUB_BASEMENT_DOOR,
+    BETA_GUEST_SUITE_DOOR,
+
+    // Beta 0.10 — Compact 2-Floor Manor + Front Garden Electric Fence + Outdoor Annex Doors
+    START_BEDROOM_DOOR,
+    PIANO_ROOM_DOOR,
+    FIREPLACE_ROOM_DOOR,
+    DINING_A_DOOR,
+    DINING_B_DOOR,
+    STORAGE_B_DOOR,
+    F2_BEDROOM_WEST_DOOR,
+    F2_BEDROOM_EAST_DOOR,
+    ANNEX_FRONT_DOOR,
+    ANNEX_WORKER_1_DOOR,
+    ANNEX_WORKER_2_DOOR,
+    ANNEX_GUEST_1_DOOR,
+    ANNEX_GUEST_2_DOOR,
+    ANNEX_LOCKED_DOOR,
+    ELECTRIC_FENCE_GATE
 }
 
 data class DoorState(
@@ -320,7 +410,8 @@ data class DoorState(
     val isBetaLocked: Boolean = false,
     val isMazePortal: Boolean = false,
     val isGenieEscapeDoor: Boolean = false,
-    val isForestExitGate: Boolean = false
+    val isForestExitGate: Boolean = false,
+    val isElectricFence: Boolean = false
 )
 
 enum class FurnitureKind {
@@ -338,7 +429,15 @@ enum class FurnitureKind {
     LAB_SAFE,
     LANTERN_TABLE,
     GENIE_NPC,
-    BETA_DOOR_SIGN
+    BETA_DOOR_SIGN,
+    // Beta 1 Interactables
+    SECURITY_CONSOLE,
+    ELECTRIC_BREAKER_BOX,
+    GIANT_GENERATOR,
+    FILING_CABINET,
+    // Beta 0.10 Color-Coded Safes
+    BLUE_SAFE,
+    GREEN_SAFE
 }
 
 data class InteractiveFurniture(
@@ -454,17 +553,59 @@ data class PuzzleProgress(
     val genieSummoned: Boolean = false,
     val lampsCollected: Int = 0,
     val genieRewardClaimed: Boolean = false,
-    val genieDoorUnlocked: Boolean = false
+    val genieDoorUnlocked: Boolean = false,
+
+    // Beta 1 — Redesigned Manor, Guest House, Generator & Backyard Mountain Gate Progression
+    val recordsUnlocked: Boolean = false,
+    val surveillanceUnlocked: Boolean = false,
+    val surveillanceChecked: Boolean = false,
+    val interrogationUnlocked: Boolean = false,
+    val guestHouseUnlocked: Boolean = false,
+    val generatorUnlocked: Boolean = false,
+    val breakerWired: Boolean = false,
+    val generatorFueled: Boolean = false,
+    val generatorFuseInserted: Boolean = false,
+
+    // Beta 0.10 — «مع نوسفراتو في القصر» Gate & Safe Flags
+    val libraryUnlocked: Boolean = false,
+    val storageBUnlocked: Boolean = false,
+    val diningBUnlocked: Boolean = false,
+    val annexWorkersUnlocked: Boolean = false,
+    val fencePowered: Boolean = false,
+    val fenceOpened: Boolean = false,
+    val gateUnlocked: Boolean = false,
+    val blueSafeOpened: Boolean = false,
+    val redSafeOpened: Boolean = false,
+    val greenSafeOpened: Boolean = false
 ) {
     val discsPlacedCount: Int
         get() = listOf(disc1Placed, disc2Placed, disc3Placed, disc4Placed).count { it }
 
-    val mountainStepsDone: Int
+    val generatorPowered: Boolean
+        get() = fencePowered || (breakerWired && generatorFueled && generatorFuseInserted)
+
+    val beta010StepsDone: Int
         get() = listOf(
+            libraryUnlocked,
+            storageBUnlocked,
+            diningBUnlocked,
+            blueSafeOpened,
+            redSafeOpened,
+            greenSafeOpened,
+            fencePowered,
+            fenceOpened,
+            gateUnlocked
+        ).count { it }
+
+    val mountainStepsDone: Int
+        get() = if (BETA_010_ACTIVE) beta010StepsDone else listOf(
+            recordsUnlocked,
+            surveillanceUnlocked,
+            interrogationUnlocked,
+            guestHouseUnlocked,
+            generatorPowered,
             gardenServiceCleared,
-            safeOpened,
             mountainHandleInstalled,
-            mountainRoadUnlocked,
             mountainGateUnlocked
         ).count { it }
 
@@ -493,13 +634,15 @@ enum class EnemyType(val nameAr: String) {
     NOSFERATU("نوسفراتو"),
     OLD_ASSISTANT("مساعد نوسفراتو العجوز"),
     SKELETON_MAIN("الهيكل العظمي (الطابق الرئيسي)"),
-    SKELETON_SECOND("الهيكل العظمي (طابق الملوك)"),
+    SKELETON_SECOND("هيكل السرداب العظمي"),
     SKELETON_GARDEN("الهيكل العظمي (الحديقة الخلفية)"),
     FAT_COOK("الطباخ السمين"),
     MAD_SCIENTIST("العالم المجنون العجوز"),
     MINE_GIANT("مارد المنجم"),
     MAZE_SPIDER("العنكبوت الضخم"),
-    NOSFERATU_GHOST("شبح نوسفراتو")
+    NOSFERATU_GHOST("شبح نوسفراتو"),
+    GUEST_WORKER("عامل بيت الضيوف"),
+    DEAF_DWARF("القزم الأصم")
 }
 
 enum class EnemyAiState {
@@ -569,10 +712,16 @@ data class EnemyEntity(
     val workActivityTimer: Float = 0f,
     val isFlying: Boolean = false,
     val hoverY: Float = 0f,
+    val witnessFadeTimer: Float = 0f,
     val witnessedHidingSpotId: String? = null,
     val checkWardrobeTimer: Float = 0f,
     val ghostBanishTimer: Float = 0f,
-    val hasSpottedScreamPlayed: Boolean = false
+    val hasSpottedScreamPlayed: Boolean = false,
+    val isDeaf: Boolean = false,
+    val outdoorZoneOnly: Boolean = false,
+    val guestHouseOnly: Boolean = false,
+    val frontGardenOnly: Boolean = false,
+    val manorOnly: Boolean = false
 )
 
 data class BatSwarm(
@@ -612,7 +761,10 @@ enum class InteractionTargetKind {
     LANTERN_TABLE,
     GENIE_NPC,
     BETA_DOOR,
-    FOREST_EXIT
+    FOREST_EXIT,
+    SECURITY_CONSOLE,
+    BREAKER_BOX,
+    GIANT_GENERATOR
 }
 
 data class InteractionPrompt(

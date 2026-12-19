@@ -18,30 +18,32 @@ interface EscapeRoute {
 
 object MountainEscapeRoute : EscapeRoute {
     override val kind: EscapeEndingKind = EscapeEndingKind.MOUNTAIN
-    override val titleAr: String = "النهاية ١: طريق الجبل (الحديقة الخلفية)"
+    override val titleAr: String = "نهاية البوابة (Beta 0.10): مع نوسفراتو في القصر"
 
     override fun isReadyToEscape(progress: PuzzleProgress): Boolean =
-        progress.mountainHandleInstalled &&
-            progress.mountainRoadUnlocked &&
-            progress.mountainGateUnlocked
+        progress.fencePowered &&
+            progress.fenceOpened &&
+            (progress.gateUnlocked || progress.mountainGateUnlocked)
 
     override fun milestones(progress: PuzzleProgress): List<Pair<String, Boolean>> = listOf(
-        "الخروج من الزنزانة الأولى" to progress.cellUnlocked,
-        "قص حاجز باب الخدمة للحديقة بالكماشة" to progress.gardenServiceCleared,
-        "فتح الخزنة الحديدية في مكتب الإدارة" to progress.safeOpened,
-        "تركيب المقبض الميكانيكي على بوابة الجبل" to progress.mountainHandleInstalled,
-        "فك قفل السلسلة بمفتاح الطريق" to progress.mountainRoadUnlocked,
-        "فتح بوابة طريق الجبل والخروج" to progress.mountainGateUnlocked
+        "فتح المكتبة (مفتاح المكتبة) والمخزن الصغير B" to (progress.libraryUnlocked && progress.storageBUnlocked),
+        "فتح غرف العمال أو قاعة الطعام الثانية بالعتلة" to (progress.diningBUnlocked || progress.annexWorkersUnlocked),
+        "فتح الخزائن الثلاث (الزرقاء والحمراء والخضراء)" to (progress.blueSafeOpened && progress.redSafeOpened && progress.greenSafeOpened),
+        "وضع الفيوز في محرك المولد لكهربة السياج" to progress.fencePowered,
+        "استخدام المقبض الميكانيكي لفتح السياج الكهربائي" to progress.fenceOpened,
+        "فتح البوابة الرئيسية بمفتاح البوابة والهروب" to (progress.gateUnlocked || progress.mountainGateUnlocked)
     )
 
     override fun nextHintAr(progress: PuzzleProgress): String = when {
-        !progress.cellUnlocked -> "ابحث عن مفتاح الزنزانة للخروج من السجن"
-        !progress.gardenServiceCleared -> "اعثر على الكماشة في مخزن الطابق الرئيسي لفتح باب الحديقة"
-        !progress.safeOpened -> "ابحث عن مفتاح الخزنة بين كتب المكتبة وافتح الخزنة في مكتب الإدارة"
-        !progress.mountainHandleInstalled -> "ركّب المقبض الميكانيكي في آلية بوابة الجبل بالحديقة الخلفية"
-        !progress.mountainRoadUnlocked -> "استخدم مفتاح الطريق لفك سلسلة طريق الجبل"
-        !progress.mountainGateUnlocked -> "افتح بوابة الجبل باستخدام مفتاح بوابة الجبل"
-        else -> "طريق الجبل مفتوح! اخرج عبر البوابة للهروب!"
+        !progress.libraryUnlocked && !progress.storageBUnlocked ->
+            "ابحث عن مفتاح المكتبة ومفتاح المخزن B وتجنّب نوسفراتو عبر فتحات الانحناء"
+        !progress.fencePowered ->
+            "اعثر على الفيوز داخل إحدى الخزائن وضعه في محرك المولد الخارجي لكهربة السياج"
+        !progress.fenceOpened ->
+            "السياج مفعّل! استخدم المقبض الميكانيكي عند بوابة السياج في الحديقة الأمامية"
+        !progress.gateUnlocked && !progress.mountainGateUnlocked ->
+            "افتح البوابة الرئيسية باستخدام مفتاح البوابة واهرب!"
+        else -> "السياج والبوابة مفتوحان! اهرب الآن!"
     }
 }
 

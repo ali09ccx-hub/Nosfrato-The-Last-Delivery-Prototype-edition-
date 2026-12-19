@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.i18n.GameStrings
 import com.example.game.i18n.GameWorldLocalization
+import com.example.game.model.BETA_010_ACTIVE
+import com.example.game.model.BETA_010_VERSION_LABEL
 import com.example.game.model.DeathCutsceneKind
 import com.example.game.model.DeathCutsceneState
 import com.example.game.model.DifficultyLevel
@@ -532,7 +534,7 @@ fun TitleMenuOverlay(
                             .padding(horizontal = 10.dp, vertical = 3.dp)
                     ) {
                         Text(
-                            text = "ALPHA 2",
+                            text = if (BETA_010_ACTIVE) BETA_010_VERSION_LABEL.uppercase() else "BETA 1",
                             color = AntiqueGold,
                             fontFamily = GothicDisplayFont,
                             fontSize = 11.sp,
@@ -570,6 +572,24 @@ fun TitleMenuOverlay(
                             )
                         )
                     )
+                    if (BETA_010_ACTIVE) {
+                        Text(
+                            text = GameWorldLocalization.beta010Subtitle(lang),
+                            color = BoneText.copy(alpha = 0.90f),
+                            fontFamily = ArabicBodyFont,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(
+                                shadow = Shadow(
+                                    color = Color(0xEE000000),
+                                    offset = Offset(1f, 2f),
+                                    blurRadius = 6f
+                                )
+                            )
+                        )
+                    }
                 }
 
             // Right: Play & Get Out primary buttons
@@ -2277,7 +2297,11 @@ fun EndingVictoryOverlay(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "ALPHA 2 • ${GameWorldLocalization.part2Title(lang)}",
+                    text = if (BETA_010_ACTIVE) {
+                        "${BETA_010_VERSION_LABEL.uppercase()} • ${GameWorldLocalization.beta010Subtitle(lang)}"
+                    } else {
+                        "BETA 1 • ${GameWorldLocalization.part2Title(lang)}"
+                    },
                     color = Color(0xFF7BE8B4),
                     fontFamily = ArabicBodyFont,
                     fontSize = 11.sp,

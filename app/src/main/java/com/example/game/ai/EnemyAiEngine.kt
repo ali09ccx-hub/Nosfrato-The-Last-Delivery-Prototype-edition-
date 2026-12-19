@@ -109,6 +109,18 @@ object EnemyAiEngine {
                 DifficultyLevel.HARD -> 2.60f to 3.45f
                 DifficultyLevel.IMPOSSIBLE -> 2.85f to 3.72f
             }
+            EnemyType.GUEST_WORKER -> when (difficulty) {
+                DifficultyLevel.EASY -> 1.55f to 2.25f
+                DifficultyLevel.NORMAL -> 1.95f to 2.90f
+                DifficultyLevel.HARD -> 2.38f to 3.45f
+                DifficultyLevel.IMPOSSIBLE -> 2.55f to 3.70f
+            }
+            EnemyType.DEAF_DWARF -> when (difficulty) {
+                DifficultyLevel.EASY -> 1.75f to 2.55f
+                DifficultyLevel.NORMAL -> 2.15f to 3.18f
+                DifficultyLevel.HARD -> 2.50f to 3.55f
+                DifficultyLevel.IMPOSSIBLE -> 2.75f to 3.85f
+            }
         }
     }
 
@@ -347,6 +359,10 @@ object EnemyAiEngine {
             val (patrolSpeed, chaseSpeed) = resolveEnemySpeeds(e.type, difficulty)
             val isCook = e.type == EnemyType.FAT_COOK
             val mineOnly = e.type == EnemyType.MINE_GIANT
+            val outdoorOnly = e.outdoorZoneOnly || e.type == EnemyType.DEAF_DWARF
+            val guestOnly = e.guestHouseOnly || e.type == EnemyType.GUEST_WORKER
+            val frontGardenOnly = e.frontGardenOnly
+            val manorOnly = e.manorOnly
 
             var isProvoked = e.isProvoked
             var aiState = e.aiState
@@ -403,14 +419,16 @@ object EnemyAiEngine {
                 }
             }
 
-            // --- RELIABLE VISION CHECK (Includes Same-Floor & Shared Staircase A/B/C Sightlines!) ---
+            // --- RELIABLE VISION CHECK (Includes Same-Floor & Shared Staircase A/B/C/D Sightlines!) ---
             var canSeePlayer = false
             if (!graceActive && !e.isBlind && (!e.requiresProvocation || isProvoked) && (sameFloor || onSharedStair) && !player.isHiding) {
-                val playerAllowedForCook = !isCook || run {
-                    val (ptx, ptz) = ManorMap.worldToTile(player.x, player.z)
-                    ManorMap.isInCookZone(player.floor, ptx, ptz)
-                }
-                if (playerAllowedForCook) {
+                val (ptx, ptz) = ManorMap.worldToTile(player.x, player.z)
+                val playerInAllowedZone = (!isCook || ManorMap.isInCookZone(player.floor, ptx, ptz)) &&
+                    (!outdoorOnly || ManorMap.isInOutdoorTile(player.floor, ptx, ptz)) &&
+                    (!guestOnly || ManorMap.isInGuestHouseTile(player.floor, ptx, ptz)) &&
+                    (!frontGardenOnly || ManorMap.isInFrontGardenTile(player.floor, ptx, ptz)) &&
+                    (!manorOnly || ManorMap.isInManorTile(player.floor, ptx, ptz))
+                if (playerInAllowedZone) {
                     val effectiveSight = e.sightRange * sightMult *
                         (if (player.isCrouching) 0.78f else 1.0f) *
                         (if (player.flashlightOn) 1.20f else 0.92f)
@@ -434,9 +452,9 @@ object EnemyAiEngine {
                 }
             }
 
-            // --- HEARING CHECK (Wall-attenuated acoustics: thick walls muffle faint steps, loud noises still travel!) ---
+            // --- HEARING CHECK (Wall-attenuated acoustics; Deaf Dwarf is 100% immune to ALL sounds!) ---
             var heardNoise: NoiseEvent? = null
-            if (!e.requiresProvocation || isProvoked) {
+            if (!e.isDeaf && (!e.requiresProvocation || isProvoked)) {
                 var bestScore = -1f
                 for (n in allNoises) {
                     if (n.loudness < e.minNoiseThreshold) continue
@@ -447,6 +465,18 @@ object EnemyAiEngine {
                     if (isCook) {
                         val (ntx, ntz) = ManorMap.worldToTile(n.x, n.z)
                         if (!ManorMap.isInCookZone(n.floor, ntx, ntz)) continue
+                    }
+                    if (guestOnly) {
+                        val (ntx, ntz) = ManorMap.worldToTile(n.x, n.z)
+                        if (!ManorMap.isInGuestHouseTile(n.floor, ntx, ntz)) continue
+                    }
+                    if (frontGardenOnly) {
+                        val (ntx, ntz) = ManorMap.worldToTile(n.x, n.z)
+                        if (!ManorMap.isInFrontGardenTile(n.floor, ntx, ntz)) continue
+                    }
+                    if (manorOnly) {
+                        val (ntx, ntz) = ManorMap.worldToTile(n.x, n.z)
+                        if (!ManorMap.isInManorTile(n.floor, ntx, ntz)) continue
                     }
                     val floorGap = abs(n.floor - e.floor)
                     if (!e.canChangeFloors && floorGap > 0) continue
@@ -484,11 +514,15 @@ object EnemyAiEngine {
                 if (pSpeed > 0.6f) {
                     val candPredX = player.x + (playerVelX / pSpeed) * 1.35f
                     val candPredZ = player.z + (playerVelZ / pSpeed) * 1.35f
-                    val cookOk = !isCook || run {
+                    val zoneOk = run {
                         val (ptx, ptz) = ManorMap.worldToTile(candPredX, candPredZ)
-                        ManorMap.isInCookZone(player.floor, ptx, ptz)
+                        (!isCook || ManorMap.isInCookZone(player.floor, ptx, ptz)) &&
+                            (!outdoorOnly || ManorMap.isInOutdoorTile(player.floor, ptx, ptz)) &&
+                            (!guestOnly || ManorMap.isInGuestHouseTile(player.floor, ptx, ptz)) &&
+                            (!frontGardenOnly || ManorMap.isInFrontGardenTile(player.floor, ptx, ptz)) &&
+                            (!manorOnly || ManorMap.isInManorTile(player.floor, ptx, ptz))
                     }
-                    if (cookOk && ManorMap.isWalkable(player.floor, candPredX, candPredZ, 0.36f, doors, puzzle, ignoreUnlockedDoors = !mineOnly, isCrouching = false, isEnemy = true)) {
+                    if (zoneOk && ManorMap.isWalkable(player.floor, candPredX, candPredZ, 0.36f, doors, puzzle, ignoreUnlockedDoors = !mineOnly, isCrouching = false, isEnemy = true)) {
                         predX = candPredX
                         predZ = candPredZ
                     }
@@ -512,7 +546,7 @@ object EnemyAiEngine {
                         spottedBy = e.type
                     }
                     aiState = EnemyAiState.CHASE
-                    memoryTimer = if (e.type == EnemyType.NOSFERATU) 10.5f else 7.8f
+                    memoryTimer = if (e.type == EnemyType.NOSFERATU) 14.0f else 10.5f
                 } else {
                     aiState = EnemyAiState.SUSPICIOUS
                     memoryTimer = 3.2f
@@ -560,12 +594,24 @@ object EnemyAiEngine {
                             hasSpottedScreamPlayed = true
                             alertCooldown = 3.5f
                         }
-                    } else if (aiState != EnemyAiState.CHASE) {
+                    } else if (aiState == EnemyAiState.CHASE) {
+                        // Track sprinting footsteps / slamming doors around corners during active chase!
+                        if (heardNoise.loudness >= 0.42f) {
+                            lastSeenFloor = heardNoise.floor
+                            lastSeenX = heardNoise.x
+                            lastSeenZ = heardNoise.z
+                            targetFloor = heardNoise.floor
+                            targetX = heardNoise.x
+                            targetZ = heardNoise.z
+                            memoryTimer = maxOf(memoryTimer, if (e.type == EnemyType.NOSFERATU) 9.5f else 7.2f)
+                            if (pathTimer > 0.16f) pathTimer = 0f
+                        }
+                    } else {
                         aiState = EnemyAiState.INVESTIGATE
                         targetFloor = heardNoise.floor
                         targetX = heardNoise.x
                         targetZ = heardNoise.z
-                        memoryTimer = 7.6f
+                        memoryTimer = 8.4f
                         pathTimer = 0f
                         if (wasPassive && alertCooldown <= 0f) {
                             alertSfx += e.type
@@ -576,15 +622,17 @@ object EnemyAiEngine {
                     targetFloor = lastSeenFloor
                     targetX = lastSeenX
                     targetZ = lastSeenZ
-                    val cookTargetOutside = isCook && run {
-                        val (ttx, ttz) = ManorMap.worldToTile(targetX, targetZ)
-                        !ManorMap.isInCookZone(targetFloor, ttx, ttz)
-                    }
-                    if (cookTargetOutside || memoryTimer <= 0f || (e.floor == lastSeenFloor && hypot(lastSeenX - e.x, lastSeenZ - e.z) < 0.90f)) {
+                    val (ttx, ttz) = ManorMap.worldToTile(targetX, targetZ)
+                    val zoneTargetOutside = (isCook && !ManorMap.isInCookZone(targetFloor, ttx, ttz)) ||
+                        (outdoorOnly && !ManorMap.isInOutdoorTile(targetFloor, ttx, ttz)) ||
+                        (guestOnly && !ManorMap.isInGuestHouseTile(targetFloor, ttx, ttz)) ||
+                        (frontGardenOnly && !ManorMap.isInFrontGardenTile(targetFloor, ttx, ttz)) ||
+                        (manorOnly && !ManorMap.isInManorTile(targetFloor, ttx, ttz))
+                    if (zoneTargetOutside || memoryTimer <= 0f || (e.floor == lastSeenFloor && hypot(lastSeenX - e.x, lastSeenZ - e.z) < 0.65f)) {
                         aiState = EnemyAiState.INSPECTING
                         hasSpottedScreamPlayed = false
                         inspectionVariant = (inspectionVariant + 1) % 4
-                        inspectionTimer = if (e.type == EnemyType.NOSFERATU) 4.0f else 3.6f
+                        inspectionTimer = if (e.type == EnemyType.NOSFERATU) 4.4f else 3.8f
                         searchSweep = 0f
                     }
                 } else if (aiState == EnemyAiState.SUSPICIOUS) {
@@ -640,7 +688,7 @@ object EnemyAiEngine {
                 if (workActivityTimer > 0f) {
                     shouldPauseAtWorkstation = true
                     workstationYaw = when (e.type) {
-                        EnemyType.FAT_COOK -> -PI.toFloat() * 0.5f // Face West toward kitchen butcher table (3,11)
+                        EnemyType.FAT_COOK -> 0f // Face South toward kitchen butcher table (3,13)
                         EnemyType.MAD_SCIENTIST -> PI.toFloat()    // Face North toward chemical apparatus (18,3)
                         else -> e.yaw
                     }
@@ -666,11 +714,11 @@ object EnemyAiEngine {
 
                             // Role-specific workstation pauses & varied patrol inspections!
                             when {
-                                isCook && prevWp.tx == 4 && prevWp.tz == 11 && e.animPhase > 0.2f -> {
+                                isCook && prevWp.tx == 3 && prevWp.tz == 12 && e.animPhase > 0.2f -> {
                                     aiState = EnemyAiState.PASSIVE_WORK
                                     workActivityTimer = 5.5f
                                     shouldPauseAtWorkstation = true
-                                    workstationYaw = -PI.toFloat() * 0.5f
+                                    workstationYaw = 0f
                                 }
                                 e.type == EnemyType.MAD_SCIENTIST && !isProvoked && (prevWp.tx == 18 || prevWp.tx == 16) -> {
                                     aiState = EnemyAiState.PASSIVE_WORK
@@ -704,9 +752,13 @@ object EnemyAiEngine {
                         goalFloor = targetFloor, goalWorldX = targetX, goalWorldZ = targetZ,
                         doors = doors, puzzle = puzzle,
                         canChangeFloors = e.canChangeFloors,
-                        canOpenUnlockedDoors = !mineOnly,
+                        canOpenUnlockedDoors = !mineOnly && !outdoorOnly && !frontGardenOnly,
                         mineZoneOnly = mineOnly,
-                        cookZoneOnly = isCook
+                        cookZoneOnly = isCook,
+                        outdoorZoneOnly = outdoorOnly,
+                        guestHouseOnly = guestOnly,
+                        frontGardenOnly = frontGardenOnly,
+                        manorOnly = manorOnly
                     )
                     pathTimer = if (aiState == EnemyAiState.CHASE) 0.28f else 0.65f
                 }
@@ -857,7 +909,7 @@ object EnemyAiEngine {
                     val ignoreUnlocked = !mineOnly && e.type != EnemyType.MAZE_SPIDER
 
                     // Auto-open unlocked closed doors along enemy's path
-                    if (!mineOnly && e.type != EnemyType.MAZE_SPIDER) {
+                    if (!mineOnly && !outdoorOnly && e.type != EnemyType.MAZE_SPIDER) {
                         val (ctx, ctz) = ManorMap.worldToTile(candX, candZ)
                         val doorAhead = doors.firstOrNull {
                             it.floor == newFloor &&
@@ -869,8 +921,16 @@ object EnemyAiEngine {
                         if (doorAhead != null) {
                             val (dcx, dcz) = ManorMap.tileCenter(doorAhead.gridX, doorAhead.gridZ)
                             if (hypot(dcx - newX, dcz - newZ) < 1.55f) {
-                                // Fat Cook only opens doors inside his Kitchen & Dining territory
-                                if (!isCook || ManorMap.isInCookZone(newFloor, doorAhead.gridX, doorAhead.gridZ)) {
+                                // Fat Cook stays in Kitchen/Dining; Worker stays strictly inside Guest House (never opens front exit)
+                                val cookAllowed = !isCook || ManorMap.isInCookZone(newFloor, doorAhead.gridX, doorAhead.gridZ)
+                                val workerAllowed = !guestOnly || (doorAhead.id != DoorId.ANNEX_FRONT_DOOR &&
+                                    doorAhead.id != DoorId.GUESTHOUSE_FRONT_DOOR &&
+                                    ManorMap.isInGuestHouseTile(newFloor, doorAhead.gridX, doorAhead.gridZ))
+                                val nosfAllowed = !manorOnly || (doorAhead.id != DoorId.GARDEN_SERVICE_DOOR &&
+                                    doorAhead.id != DoorId.MANOR_EAST_GARDEN_DOOR &&
+                                    ManorMap.isInManorTile(newFloor, doorAhead.gridX, doorAhead.gridZ))
+                                val skelAllowed = !frontGardenOnly || ManorMap.isInFrontGardenTile(newFloor, doorAhead.gridX, doorAhead.gridZ)
+                                if (cookAllowed && workerAllowed && nosfAllowed && skelAllowed && !doorAhead.isElectricFence) {
                                     doorsOpened += doorAhead.id
                                 }
                             }
@@ -885,6 +945,22 @@ object EnemyAiEngine {
                         if (mineOnly) {
                             val (tx, tz) = ManorMap.worldToTile(fx, fz)
                             if (!ManorMap.isInMineTile(newFloor, tx, tz)) return false
+                        }
+                        if (outdoorOnly) {
+                            val (tx, tz) = ManorMap.worldToTile(fx, fz)
+                            if (!ManorMap.isInOutdoorTile(newFloor, tx, tz)) return false
+                        }
+                        if (guestOnly) {
+                            val (tx, tz) = ManorMap.worldToTile(fx, fz)
+                            if (!ManorMap.isInGuestHouseTile(newFloor, tx, tz)) return false
+                        }
+                        if (frontGardenOnly) {
+                            val (tx, tz) = ManorMap.worldToTile(fx, fz)
+                            if (!ManorMap.isInFrontGardenTile(newFloor, tx, tz)) return false
+                        }
+                        if (manorOnly) {
+                            val (tx, tz) = ManorMap.worldToTile(fx, fz)
+                            if (!ManorMap.isInManorTile(newFloor, tx, tz)) return false
                         }
                         return ManorMap.isWalkable(
                             newFloor, fx, fz, radius, doors, puzzle,

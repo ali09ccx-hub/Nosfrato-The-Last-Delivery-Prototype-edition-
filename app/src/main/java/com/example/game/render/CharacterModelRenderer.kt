@@ -169,6 +169,8 @@ class CharacterModelRenderer(
             EnemyType.MINE_GIANT -> drawMineGiant(enemy, baseY, scale, timeSec)
             EnemyType.MAZE_SPIDER -> drawMazeSpider(enemy, baseY, scale, timeSec, cuteSpiderMode)
             EnemyType.NOSFERATU_GHOST -> drawNosferatuGhost(enemy, baseY, scale, timeSec)
+            EnemyType.GUEST_WORKER -> drawGuestWorker(enemy, baseY, scale, timeSec)
+            EnemyType.DEAF_DWARF -> drawDeafDwarf(enemy, baseY, scale, timeSec)
         }
     }
 
@@ -189,6 +191,8 @@ class CharacterModelRenderer(
         EnemyType.MINE_GIANT -> 1.54f
         EnemyType.MAZE_SPIDER -> 1.10f
         EnemyType.NOSFERATU_GHOST -> 1.18f
+        EnemyType.GUEST_WORKER -> 1.12f
+        EnemyType.DEAF_DWARF -> 0.84f
     }
 
     private fun drawCharacterContactShadow(e: EnemyEntity, baseY: Float, scale: Float) {
@@ -1173,6 +1177,217 @@ class CharacterModelRenderer(
     }
 
     // =========================================================================
+    // 6B. GUEST HOUSE WORKER — Rugged Coveralls, Peaked Cap & Heavy Pipe Wrench
+    // =========================================================================
+    private fun drawGuestWorker(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float) {
+        val asleep = e.aiState == EnemyAiState.TRANQUILIZED
+        val chasing = e.aiState == EnemyAiState.CHASE
+        computeCharacterAnim(e, timeSec, maxStrideDeg = 30f)
+
+        applyRootTransform(e, baseY, scale, rig.bob, timeSec = timeSec)
+        setSpecPower(0.28f)
+
+        drawTwoSegmentLeg(-0.12f, 0.84f, if (asleep) 5f else rig.stride, if (asleep) 8f else (-rig.stride).coerceAtLeast(0f) * 0.65f, 0.41f, 0.39f, 0.94f, TextureKind.GENERATOR_STEEL, 0.42f, 0.50f, 0.66f, anklePitch = rig.anklePitchL)
+        drawTwoSegmentLeg(0.12f, 0.84f, if (asleep) -5f else -rig.stride, if (asleep) 6f else rig.stride.coerceAtLeast(0f) * 0.65f, 0.41f, 0.39f, 0.94f, TextureKind.GENERATOR_STEEL, 0.42f, 0.50f, 0.66f, anklePitch = rig.anklePitchR)
+
+        drawLocalSphere(TextureKind.GENERATOR_STEEL, 0f, 0.84f, 0f, 0.42f, 0.22f, 0.28f, 0.44f, 0.52f, 0.68f)
+
+        ms.push()
+        ms.translate(0f, 0.84f + rig.breathChest * 0.22f, 0f)
+        ms.rotateX(if (asleep) 0f else (if (chasing) 18f else 6f) + rig.torsoPitch * 0.7f)
+        ms.rotateY(rig.torsoYaw)
+        ms.rotateZ(rig.torsoRoll)
+
+        ms.push()
+        ms.scale(1.04f + rig.breathChest * 0.4f, 1.0f + rig.breathChest * 0.3f, 1.02f + rig.breathChest * 0.5f)
+        drawCallback(taperedTorso, TextureKind.GENERATOR_STEEL, ms.current(), 0.44f, 0.52f, 0.68f)
+        ms.pop()
+        // Heavy utility leather tool belt + brass buckle + red neckerchief
+        drawLocalBeveledBox(TextureKind.DARK_WOOD, 0f, 0.08f, 0f, 0.40f, 0.075f, 0.27f, 0.46f, 0.30f, 0.20f)
+        drawLocalBeveledBox(TextureKind.GOLD_BRASS, 0f, 0.08f, 0.145f, 0.085f, 0.070f, 0.025f, 1.0f, 0.86f, 0.40f)
+        drawLocalBeveledBox(TextureKind.ITEM_RED, 0f, 0.56f, 0.11f, 0.18f, 0.12f, 0.045f, 0.84f, 0.24f, 0.22f)
+
+        drawAnatomicalArm(
+            shX = -0.215f, shY = 0.55f + rig.breathShoulder * 0.003f, shZ = 0.01f,
+            shPitch = if (asleep) 12f else rig.armPitchL,
+            shRollOut = rig.armRollL,
+            elbowPitch = rig.elbowPitchL,
+            upperLen = 0.33f, foreLen = 0.31f, thick = 0.96f, shoulderRadius = 0.106f,
+            sleeveTex = TextureKind.SERVANT_GARB, handTex = TextureKind.SERVANT_SKIN,
+            sleeveR = 0.68f, sleeveG = 0.64f, sleeveB = 0.58f,
+            handR = 0.88f, handG = 0.74f, handB = 0.64f,
+            wristPitch = rig.wristFlexL
+        )
+
+        // Right arm gripping heavy crimson-steel pipe wrench
+        ms.push()
+        ms.translate(0.215f, 0.55f + rig.breathShoulder * 0.003f, 0.01f)
+        drawLocalSphere(TextureKind.SERVANT_GARB, 0f, 0f, 0f, 0.21f, 0.21f, 0.19f, 0.68f, 0.64f, 0.58f)
+        val wrenchSwing = when {
+            asleep -> 10f
+            chasing -> -86f + sin(timeSec * 11.2f) * 32f
+            else -> rig.armPitchR - 18f
+        }
+        ms.rotateX(wrenchSwing)
+        ms.rotateZ(8f)
+        ms.push()
+        ms.scale(0.96f, 0.33f, 0.96f)
+        drawCallback(anchoredLimb, TextureKind.SERVANT_GARB, ms.current(), 0.68f, 0.64f, 0.58f)
+        ms.pop()
+        ms.translate(0f, -0.33f, 0f)
+        drawLocalSphere(TextureKind.SERVANT_SKIN, 0f, 0f, 0f, 0.16f, 0.16f, 0.16f, 0.88f, 0.74f, 0.64f)
+        ms.rotateX(if (asleep) -10f else rig.elbowPitchR - 16f)
+        ms.push()
+        ms.scale(0.86f, 0.31f, 0.86f)
+        drawCallback(anchoredLimb, TextureKind.SERVANT_SKIN, ms.current(), 0.88f, 0.74f, 0.64f)
+        ms.pop()
+        ms.push()
+        ms.translate(0f, -0.31f, 0f)
+        ms.rotateX(rig.wristFlexR)
+        drawCallback(sculptedHand, TextureKind.SERVANT_SKIN, ms.current(), 0.88f, 0.74f, 0.64f)
+        ms.pop()
+        // Pipe wrench mesh
+        ms.translate(0f, -0.34f, 0.12f)
+        setSpecPower(0.82f)
+        drawLocalBeveledBox(TextureKind.ITEM_RED, 0f, 0f, 0.10f, 0.045f, 0.048f, 0.44f, 0.82f, 0.22f, 0.18f)
+        drawLocalBeveledBox(TextureKind.SAFE_METAL, 0f, 0.03f, 0.34f, 0.056f, 0.125f, 0.10f, 0.88f, 0.92f, 0.96f)
+        setSpecPower(0.28f)
+        ms.pop()
+
+        // Head + rugged moustache + flat caretaker peaked cap
+        drawLocalCyl(TextureKind.SERVANT_SKIN, 0f, 0.66f, 0.02f, 0.135f, 0.21f, 0.135f, 0.88f, 0.74f, 0.64f)
+        ms.push()
+        ms.translate(0f, 0.69f, 0.03f)
+        ms.rotateY(rig.headYaw)
+        ms.rotateX(if (asleep) 10f else rig.headPitch)
+        ms.rotateZ(rig.headTilt)
+        drawCallback(humanHeadMesh, TextureKind.SERVANT_SKIN, ms.current(), 0.90f, 0.76f, 0.66f)
+        drawLocalBeveledBox(TextureKind.VAMPIRE_HAIR, -0.054f, 0.195f, 0.138f, 0.068f, 0.024f, 0.022f, 0.26f, 0.20f, 0.18f)
+        drawLocalBeveledBox(TextureKind.VAMPIRE_HAIR, 0.054f, 0.195f, 0.138f, 0.068f, 0.024f, 0.022f, 0.26f, 0.20f, 0.18f)
+        drawLocalBeveledBox(TextureKind.VAMPIRE_HAIR, 0f, 0.092f, 0.146f, 0.12f, 0.030f, 0.030f, 0.24f, 0.18f, 0.16f)
+        if (!asleep) {
+            setUnlit(true)
+            val glow = if (chasing || e.aiState == EnemyAiState.DETECTED) 1.0f else 0.78f
+            drawLocalSphere(TextureKind.EYE_AMBER, -0.054f, 0.168f, 0.136f, 0.022f, 0.020f, 0.016f, glow, 0.74f * glow, 0.42f * glow)
+            drawLocalSphere(TextureKind.EYE_AMBER, 0.054f, 0.168f, 0.136f, 0.022f, 0.020f, 0.016f, glow, 0.74f * glow, 0.42f * glow)
+            setUnlit(false)
+        }
+        // Peaked wool caretaker cap
+        drawLocalCyl(TextureKind.GENERATOR_STEEL, 0f, 0.27f, -0.01f, 0.27f, 0.10f, 0.29f, 0.32f, 0.38f, 0.48f)
+        drawLocalBeveledBox(TextureKind.VAMPIRE_HAIR, 0f, 0.23f, 0.14f, 0.22f, 0.026f, 0.14f, 0.18f, 0.18f, 0.20f)
+        ms.pop() // head
+        ms.pop() // torso
+    }
+
+    // =========================================================================
+    // 6C. THE DEAF DWARF — Stocky Outdoor Warden with Leather Ear-Hood & Heavy Mallet
+    // =========================================================================
+    private fun drawDeafDwarf(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float) {
+        val asleep = e.aiState == EnemyAiState.TRANQUILIZED
+        val chasing = e.aiState == EnemyAiState.CHASE
+        computeCharacterAnim(e, timeSec, maxStrideDeg = 32f)
+        val stockyBob = if (asleep) 0f else abs(sin(e.animPhase)) * 0.055f * rig.speedNorm
+
+        applyRootTransform(e, baseY, scale, stockyBob, timeSec = timeSec)
+        setSpecPower(0.24f)
+
+        // Broad compact legs
+        drawTwoSegmentLeg(-0.155f, 0.68f, if (asleep) 5f else rig.stride, if (asleep) 8f else (-rig.stride).coerceAtLeast(0f) * 0.6f, 0.34f, 0.32f, 1.24f, TextureKind.BARREL_WOOD, 0.44f, 0.36f, 0.30f, anklePitch = rig.anklePitchL)
+        drawTwoSegmentLeg(0.155f, 0.68f, if (asleep) -5f else -rig.stride, if (asleep) 6f else rig.stride.coerceAtLeast(0f) * 0.6f, 0.34f, 0.32f, 1.24f, TextureKind.BARREL_WOOD, 0.44f, 0.36f, 0.30f, anklePitch = rig.anklePitchR)
+
+        drawLocalSphere(TextureKind.BARREL_WOOD, 0f, 0.68f, 0f, 0.56f, 0.26f, 0.40f, 0.46f, 0.38f, 0.32f)
+
+        ms.push()
+        ms.translate(0f, 0.68f + rig.breathChest * 0.20f, 0f)
+        ms.rotateX(if (asleep) 0f else (if (chasing) 16f else 8f) + rig.torsoPitch * 0.6f)
+        ms.rotateY(rig.torsoYaw)
+        ms.rotateZ(sin(e.animPhase) * 4.5f * rig.speedNorm + rig.torsoRoll)
+
+        ms.push()
+        ms.scale(1.06f + rig.breathChest * 0.45f, 0.94f, 1.02f + rig.breathChest * 0.5f)
+        drawCallback(broadTorso, TextureKind.BARREL_WOOD, ms.current(), 0.56f, 0.42f, 0.32f)
+        ms.pop()
+        // Studded iron shoulder plates & thick apron belt
+        drawLocalBeveledBox(TextureKind.RUSTED_IRON, 0f, 0.08f, 0f, 0.56f, 0.09f, 0.38f, 0.54f, 0.56f, 0.62f)
+        drawLocalSphere(TextureKind.RUSTED_IRON, -0.27f, 0.55f, 0f, 0.24f, 0.18f, 0.24f, 0.56f, 0.58f, 0.64f)
+        drawLocalSphere(TextureKind.RUSTED_IRON, 0.27f, 0.55f, 0f, 0.24f, 0.18f, 0.24f, 0.56f, 0.58f, 0.64f)
+
+        drawAnatomicalArm(
+            shX = -0.295f, shY = 0.54f + rig.breathShoulder * 0.003f, shZ = 0.01f,
+            shPitch = if (asleep) 12f else rig.armPitchL,
+            shRollOut = -12f,
+            elbowPitch = rig.elbowPitchL,
+            upperLen = 0.31f, foreLen = 0.29f, thick = 1.18f, shoulderRadius = 0.125f,
+            sleeveTex = TextureKind.BARREL_WOOD, handTex = TextureKind.GIANT_SKIN,
+            sleeveR = 0.54f, sleeveG = 0.40f, sleeveB = 0.30f,
+            handR = 0.88f, handG = 0.72f, handB = 0.62f,
+            wristPitch = rig.wristFlexL
+        )
+
+        // Right arm hoisting heavy outdoor iron garden mallet
+        ms.push()
+        ms.translate(0.295f, 0.54f + rig.breathShoulder * 0.003f, 0.01f)
+        drawLocalSphere(TextureKind.BARREL_WOOD, 0f, 0f, 0f, 0.26f, 0.25f, 0.24f, 0.54f, 0.40f, 0.30f)
+        val malletPitch = when {
+            asleep -> 12f
+            chasing -> -84f + sin(timeSec * 10.2f) * 38f
+            else -> rig.armPitchR - 22f
+        }
+        ms.rotateX(malletPitch)
+        ms.rotateZ(12f)
+        ms.push()
+        ms.scale(1.18f, 0.31f, 1.18f)
+        drawCallback(anchoredLimb, TextureKind.BARREL_WOOD, ms.current(), 0.54f, 0.40f, 0.30f)
+        ms.pop()
+        ms.translate(0f, -0.31f, 0f)
+        drawLocalSphere(TextureKind.GIANT_SKIN, 0f, 0f, 0f, 0.18f, 0.18f, 0.18f, 0.88f, 0.72f, 0.62f)
+        ms.rotateX(if (asleep) -10f else rig.elbowPitchR - 14f)
+        ms.push()
+        ms.scale(1.06f, 0.29f, 1.06f)
+        drawCallback(anchoredLimb, TextureKind.GIANT_SKIN, ms.current(), 0.88f, 0.72f, 0.62f)
+        ms.pop()
+        ms.push()
+        ms.translate(0f, -0.29f, 0f)
+        drawCallback(sculptedHand, TextureKind.GIANT_SKIN, ms.current(), 0.88f, 0.72f, 0.62f)
+        ms.pop()
+        // Heavy oak & iron mallet
+        ms.translate(0f, -0.32f, 0.18f)
+        drawLocalCyl(TextureKind.DARK_WOOD, 0f, 0f, 0.14f, 0.055f, 0.055f, 0.56f, 0.64f, 0.42f, 0.26f)
+        setSpecPower(0.75f)
+        drawLocalBeveledBox(TextureKind.RUSTED_IRON, 0f, 0.02f, 0.42f, 0.24f, 0.16f, 0.16f, 0.62f, 0.64f, 0.70f)
+        setSpecPower(0.24f)
+        ms.pop()
+
+        // Head + thick leather ear-muffling hood + rugged beard + glowing amber eyes (scans constantly because deaf!)
+        drawLocalCyl(TextureKind.GIANT_SKIN, 0f, 0.66f, 0.02f, 0.18f, 0.16f, 0.18f, 0.88f, 0.72f, 0.62f)
+        ms.push()
+        ms.translate(0f, 0.68f, 0.03f)
+        val scanLook = if (!asleep && e.aiState == EnemyAiState.PATROL) sin(timeSec * 2.4f) * 24f else rig.headYaw
+        ms.rotateY(scanLook)
+        ms.rotateX(if (asleep) 10f else rig.headPitch)
+        ms.rotateZ(rig.headTilt)
+        ms.push()
+        ms.scale(1.12f, 1.04f, 1.12f)
+        drawCallback(humanHeadMesh, TextureKind.GIANT_SKIN, ms.current(), 0.90f, 0.74f, 0.64f)
+        ms.pop()
+        // Heavy stitched leather hood / ear guards emphasizing deafness
+        drawLocalSphere(TextureKind.DARK_WOOD, 0f, 0.18f, -0.04f, 0.31f, 0.26f, 0.30f, 0.38f, 0.26f, 0.18f)
+        drawLocalCyl(TextureKind.RUSTED_IRON, -0.145f, 0.14f, 0f, 0.08f, 0.12f, 0.12f, 0.48f, 0.46f, 0.44f)
+        drawLocalCyl(TextureKind.RUSTED_IRON, 0.145f, 0.14f, 0f, 0.08f, 0.12f, 0.12f, 0.48f, 0.46f, 0.44f)
+        // Thick braided beard
+        drawLocalBeveledBox(TextureKind.VAMPIRE_HAIR, 0f, 0.01f, 0.125f, 0.21f, 0.18f, 0.10f, 0.28f, 0.20f, 0.16f)
+        if (!asleep) {
+            setUnlit(true)
+            val glare = if (chasing || e.aiState == EnemyAiState.DETECTED) 1.0f else 0.85f
+            drawLocalSphere(TextureKind.EYE_AMBER, -0.056f, 0.168f, 0.142f, 0.025f, 0.022f, 0.018f, glare, 0.76f * glare, 0.22f)
+            drawLocalSphere(TextureKind.EYE_AMBER, 0.056f, 0.168f, 0.142f, 0.025f, 0.022f, 0.018f, glare, 0.76f * glare, 0.22f)
+            setUnlit(false)
+        }
+        ms.pop() // head
+        ms.pop() // torso
+    }
+
+    // =========================================================================
     // 7. GIANT MAZE SPIDER — Yellow Lamp Maze (Horror Mode + Cute Spider Mode!)
     // =========================================================================
     private fun drawMazeSpider(e: EnemyEntity, baseY: Float, scale: Float, timeSec: Float, cuteMode: Boolean) {
@@ -1590,7 +1805,11 @@ class CharacterModelRenderer(
             ItemId.CELL_KEY, ItemId.RUSTY_KEY, ItemId.OFFICE_KEY, ItemId.SAFE_KEY,
             ItemId.MOUNTAIN_GATE_KEY, ItemId.ROAD_KEY, ItemId.MINE_KEY,
             ItemId.MINE_CONTROL_KEY, ItemId.DEFENSE_KEY,
-            ItemId.LAB_SAFE_KEY, ItemId.LOWER_CORRIDOR_KEY, ItemId.GENIE_ESCAPE_KEY -> {
+            ItemId.LAB_SAFE_KEY, ItemId.LOWER_CORRIDOR_KEY, ItemId.GENIE_ESCAPE_KEY,
+            ItemId.RECORDS_KEY, ItemId.INTERROGATION_KEY, ItemId.EVIDENCE_SAFE_KEY,
+            ItemId.GUESTHOUSE_PASS, ItemId.GENERATOR_ROOM_KEY,
+            ItemId.LIBRARY_KEY, ItemId.STORAGE_B_KEY,
+            ItemId.BLUE_KEY, ItemId.RED_KEY, ItemId.GREEN_KEY -> {
                 val (tex, r, g, b) = keyVisual(item)
                 setSpecPower(0.92f)
                 // Key bow held securely between thumb & index finger, blade extending forward (-Z)
@@ -1599,6 +1818,11 @@ class CharacterModelRenderer(
                 drawLocalBox(tex, 0.026f, 0.012f, -0.178f, 0.030f, 0.016f, 0.020f, r, g, b)
                 drawLocalBox(tex, 0.022f, 0.012f, -0.145f, 0.022f, 0.016f, 0.018f, r, g, b)
                 setSpecPower(0.38f)
+            }
+            ItemId.SURVEILLANCE_KEYCARD -> {
+                drawLocalBeveledBox(TextureKind.PORCELAIN_TILE, 0.004f, 0.012f, -0.082f, 0.125f, 0.012f, 0.185f, 0.96f, 0.98f, 1.0f)
+                drawLocalBox(TextureKind.ITEM_CYAN, 0.035f, 0.020f, -0.082f, 0.022f, 0.004f, 0.175f, 0.24f, 0.92f, 1.0f)
+                drawLocalBox(TextureKind.GOLD_BRASS, -0.020f, 0.020f, -0.048f, 0.034f, 0.004f, 0.040f, 1.0f, 0.86f, 0.36f)
             }
             ItemId.MUSIC_DISC_1, ItemId.MUSIC_DISC_2, ItemId.MUSIC_DISC_3, ItemId.MUSIC_DISC_4 -> {
                 val (lTex, lr, lg, lb) = when (item) {
@@ -1668,6 +1892,50 @@ class CharacterModelRenderer(
             ItemId.BATTERY -> {
                 drawLocalCyl(TextureKind.ITEM_CYAN, 0.002f, 0.010f, -0.040f, 0.050f, 0.086f, 0.050f, 0.28f, 0.88f, 0.95f)
                 drawLocalCyl(TextureKind.GOLD_BRASS, 0.002f, 0.058f, -0.040f, 0.026f, 0.020f, 0.026f, 1.0f, 0.88f, 0.4f)
+            }
+            ItemId.RUSTED_CROWBAR -> {
+                setSpecPower(0.75f)
+                drawLocalBeveledBox(TextureKind.RUSTED_IRON, 0.005f, 0.010f, -0.110f, 0.034f, 0.028f, 0.295f, 0.66f, 0.68f, 0.74f)
+                drawLocalBeveledBox(TextureKind.ITEM_RED, 0.005f, 0.010f, -0.060f, 0.038f, 0.032f, 0.125f, 0.82f, 0.20f, 0.18f)
+                ms.push()
+                ms.translate(0.005f, 0.030f, -0.265f)
+                ms.rotateX(-42f)
+                drawLocalBeveledBox(TextureKind.SAFE_METAL, 0f, 0f, -0.035f, 0.042f, 0.020f, 0.085f, 0.86f, 0.90f, 0.95f)
+                ms.pop()
+                setSpecPower(0.38f)
+            }
+            ItemId.INSULATED_SCREWDRIVER -> {
+                drawLocalCyl(TextureKind.ITEM_GOLD, 0.004f, 0.008f, -0.035f, 0.044f, 0.044f, 0.120f, 1.0f, 0.80f, 0.18f)
+                drawLocalCyl(TextureKind.ITEM_RED, 0.004f, 0.008f, -0.105f, 0.032f, 0.032f, 0.032f, 0.94f, 0.22f, 0.20f)
+                setSpecPower(0.92f)
+                ms.push()
+                ms.translate(0.004f, 0.008f, -0.185f)
+                ms.rotateX(90f)
+                drawLocalCyl(TextureKind.SAFE_METAL, 0f, 0f, 0f, 0.014f, 0.145f, 0.014f, 0.92f, 0.95f, 1.0f)
+                ms.pop()
+                setSpecPower(0.38f)
+            }
+            ItemId.GENERATOR_FUEL -> {
+                drawLocalBeveledBox(TextureKind.ITEM_RED, 0.006f, -0.035f, -0.115f, 0.135f, 0.185f, 0.115f, 0.90f, 0.20f, 0.18f)
+                drawLocalBeveledBox(TextureKind.ITEM_GOLD, 0.006f, 0.072f, -0.082f, 0.036f, 0.034f, 0.072f, 1.0f, 0.84f, 0.24f)
+                drawLocalCyl(TextureKind.RUSTED_IRON, 0.006f, 0.070f, -0.155f, 0.028f, 0.042f, 0.028f, 0.72f, 0.76f, 0.80f)
+            }
+            ItemId.HIGH_VOLTAGE_FUSE -> {
+                setSpecPower(0.88f)
+                drawLocalCyl(TextureKind.PORCELAIN_TILE, 0.004f, 0.012f, -0.085f, 0.056f, 0.145f, 0.056f, 0.95f, 0.98f, 1.0f)
+                drawLocalCyl(TextureKind.GOLD_BRASS, 0.004f, -0.048f, -0.085f, 0.064f, 0.034f, 0.064f, 1.0f, 0.84f, 0.32f)
+                drawLocalCyl(TextureKind.GOLD_BRASS, 0.004f, 0.072f, -0.085f, 0.064f, 0.034f, 0.064f, 1.0f, 0.84f, 0.32f)
+                setUnlit(true)
+                drawLocalBox(TextureKind.ITEM_CYAN, 0.004f, 0.012f, -0.056f, 0.024f, 0.070f, 0.024f, 0.26f, 1.0f, 0.92f)
+                setUnlit(false)
+                setSpecPower(0.38f)
+            }
+            ItemId.GATE_CRANK_WHEEL -> {
+                setSpecPower(0.86f)
+                drawLocalCyl(TextureKind.GOLD_BRASS, 0.004f, 0.022f, -0.095f, 0.175f, 0.026f, 0.175f, 0.98f, 0.84f, 0.38f)
+                drawLocalCyl(TextureKind.RUSTED_IRON, 0.004f, 0.026f, -0.095f, 0.115f, 0.030f, 0.115f, 0.42f, 0.46f, 0.52f)
+                drawLocalCyl(TextureKind.GOLD_BRASS, 0.004f, 0.036f, -0.095f, 0.044f, 0.050f, 0.044f, 1.0f, 0.88f, 0.42f)
+                setSpecPower(0.38f)
             }
             ItemId.FLASHLIGHT -> {}
         }
@@ -1794,6 +2062,16 @@ class CharacterModelRenderer(
         ItemId.LAB_SAFE_KEY -> QuadTex(TextureKind.GHOST_GREEN, 0.32f, 0.96f, 0.62f)
         ItemId.LOWER_CORRIDOR_KEY -> QuadTex(TextureKind.GENIE_AURA, 0.42f, 0.84f, 1.0f)
         ItemId.GENIE_ESCAPE_KEY -> QuadTex(TextureKind.ITEM_GOLD, 1.0f, 0.94f, 0.42f)
+        ItemId.RECORDS_KEY -> QuadTex(TextureKind.GOLD_BRASS, 0.94f, 0.72f, 0.36f)
+        ItemId.INTERROGATION_KEY -> QuadTex(TextureKind.ITEM_RED, 0.96f, 0.36f, 0.28f)
+        ItemId.EVIDENCE_SAFE_KEY -> QuadTex(TextureKind.ITEM_GOLD, 1.0f, 0.86f, 0.30f)
+        ItemId.GUESTHOUSE_PASS -> QuadTex(TextureKind.GHOST_GREEN, 0.36f, 0.94f, 0.62f)
+        ItemId.GENERATOR_ROOM_KEY -> QuadTex(TextureKind.ITEM_CYAN, 0.32f, 0.88f, 1.0f)
+        ItemId.LIBRARY_KEY -> QuadTex(TextureKind.GOLD_BRASS, 0.94f, 0.72f, 0.34f)
+        ItemId.STORAGE_B_KEY -> QuadTex(TextureKind.RUSTED_IRON, 0.84f, 0.74f, 0.62f)
+        ItemId.BLUE_KEY -> QuadTex(TextureKind.ITEM_CYAN, 0.24f, 0.56f, 1.0f)
+        ItemId.RED_KEY -> QuadTex(TextureKind.ITEM_RED, 1.0f, 0.20f, 0.20f)
+        ItemId.GREEN_KEY -> QuadTex(TextureKind.GHOST_GREEN, 0.24f, 0.92f, 0.46f)
         else -> QuadTex(TextureKind.GOLD_BRASS, 0.96f, 0.84f, 0.50f)
     }
 

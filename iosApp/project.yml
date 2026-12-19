@@ -19,7 +19,6 @@ targets:
     sources:
       - path: Nosferato/Sources
       - path: Nosferato/Resources
-        type: file
         buildPhase: resources
     info:
       path: Nosferato/Info.plist
