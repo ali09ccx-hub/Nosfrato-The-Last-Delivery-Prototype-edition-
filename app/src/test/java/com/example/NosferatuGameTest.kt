@@ -44,7 +44,8 @@ class NosferatuGameTest {
         assertTrue("BETA_010_ACTIVE must be enabled", BETA_010_ACTIVE)
         val defaults = com.example.game.model.GameSettings()
         assertEquals("Default graphics must be HIGH", GraphicsQuality.HIGH, defaults.graphicsQuality)
-        assertEquals("Default shaderQuality must be High (2)", 2, defaults.shaderQuality)
+        assertEquals("Default shaderQuality must be High (3)", 3, defaults.shaderQuality)
+        assertEquals("Default resolutionIndex must be 1280x720 (1)", 1, defaults.resolutionIndex)
         assertEquals("Default target FPS must be 60", 60, defaults.targetFps)
         assertEquals("Player carry cap must stay 1", 1, MAX_INVENTORY_SIZE)
     }
@@ -141,7 +142,8 @@ class NosferatuGameTest {
                         val nz = cur.tz + dz
                         if (GridPathfinder.isTilePassable(
                                 cur.floor, nx, nz, doors, puzzle,
-                                canOpenUnlockedDoors = true, mineZoneOnly = false
+                                canOpenUnlockedDoors = true, mineZoneOnly = false,
+                                allowCrouchHoles = true
                             )
                         ) {
                             val next = FloorWaypoint(cur.floor, nx, nz)
@@ -265,31 +267,39 @@ class NosferatuGameTest {
                 d.copy(isLocked = false, isMetalBarred = false, isOpen = true, openProgress = 1f)
             } else d
         }
+        // Nosferatu CAN exit the manor into the Front Garden, but NEVER enter Horse Stable or locked F2 chamber!
         assertTrue(
-            "Nosferatu must NEVER pathfind to Front Garden",
+            "Nosferatu MUST be able to exit Manor into Front Garden",
             GridPathfinder.findPath(
-                ManorMap.FLOOR_MAIN, 10, 8, ManorMap.FLOOR_MAIN, 10, 4,
+                ManorMap.FLOOR_MAIN, 10, 8, ManorMap.FLOOR_MAIN, 10, 18,
+                openDoors, PuzzleProgress(), canChangeFloors = true, canOpenUnlockedDoors = true, manorOnly = true
+            ).isNotEmpty()
+        )
+        assertTrue(
+            "Nosferatu must NEVER pathfind inside Detached Horse Stable",
+            GridPathfinder.findPath(
+                ManorMap.FLOOR_MAIN, 10, 8, ManorMap.FLOOR_MAIN, 30, 9,
                 openDoors, PuzzleProgress(), canChangeFloors = true, canOpenUnlockedDoors = true, manorOnly = true
             ).isEmpty()
         )
         assertTrue(
-            "Worker Dwarf must NEVER pathfind out of Annex into Manor",
+            "Worker Dwarf must NEVER pathfind out of Horse Stable zone into Manor",
             GridPathfinder.findPath(
-                ManorMap.FLOOR_MAIN, 29, 14, ManorMap.FLOOR_MAIN, 17, 13,
+                ManorMap.FLOOR_MAIN, 30, 10, ManorMap.FLOOR_MAIN, 17, 12,
                 openDoors, PuzzleProgress(), canChangeFloors = false, canOpenUnlockedDoors = true, guestHouseOnly = true
             ).isEmpty()
         )
         assertTrue(
             "Skeleton must NEVER pathfind inside Manor",
             GridPathfinder.findPath(
-                ManorMap.FLOOR_MAIN, 10, 4, ManorMap.FLOOR_MAIN, 10, 8,
+                ManorMap.FLOOR_MAIN, 10, 18, ManorMap.FLOOR_MAIN, 10, 8,
                 openDoors, PuzzleProgress(), canChangeFloors = false, canOpenUnlockedDoors = true, frontGardenOnly = true
             ).isEmpty()
         )
     }
 
     @Test
-    fun allNineCrouchHolesPassableOnlyWhenCrouchingAndBlockedForEnemies() {
+    fun allSixCrouchHolesPassableOnlyWhenCrouchingAndBlockedForEnemies() {
         val doors = ManorMap.initialDoors()
         val crouchTiles = mutableListOf<Triple<Int, Int, Int>>()
         for (f in 0 until ManorMap.FLOOR_COUNT) {
@@ -299,7 +309,7 @@ class NosferatuGameTest {
                 }
             }
         }
-        assertEquals("Beta 0.10 must have exact 9 crouch-only crawlholes", 9, crouchTiles.size)
+        assertEquals("Beta 0.10 blueprint must have exact 6 crouch-only crawlholes", 6, crouchTiles.size)
 
         for ((f, tx, tz) in crouchTiles) {
             val (wx, wz) = ManorMap.tileCenter(tx, tz)
@@ -314,22 +324,33 @@ class NosferatuGameTest {
     }
 
     @Test
-    fun staircaseBConnectsFloorsAndNosferatuCoffinChamberHasZeroCrossesAndClearDoor() {
+    fun staircaseBConnectsFloorsAndNosferatuCoffinChamberIsSealedAndClearDoor() {
         assertTrue(
             "Staircase B must connect Floor 1 -> Floor 2",
-            ManorMap.stairTransitionsFrom(ManorMap.FLOOR_MAIN, 9, 10).any { it.floor == ManorMap.FLOOR_KINGS }
+            ManorMap.stairTransitionsFrom(ManorMap.FLOOR_MAIN, 8, 4).any { it.floor == ManorMap.FLOOR_KINGS }
         )
         assertTrue(
             "Staircase B must connect Floor 2 -> Floor 1",
-            ManorMap.stairTransitionsFrom(ManorMap.FLOOR_KINGS, 9, 12).any { it.floor == ManorMap.FLOOR_MAIN }
+            ManorMap.stairTransitionsFrom(ManorMap.FLOOR_KINGS, 8, 6).any { it.floor == ManorMap.FLOOR_MAIN }
         )
 
         val coffin = ManorMap.DECOR_PROPS.firstOrNull { it.kind == DecorKind.NOSFERATU_COFFIN }
         assertTrue("Nosferatu Chamber must contain NOSFERATU_COFFIN on Floor 2", coffin != null && coffin.floor == ManorMap.FLOOR_KINGS)
-        assertTrue("Main Floor must contain GRAND_PIANO", ManorMap.DECOR_PROPS.any { it.kind == DecorKind.GRAND_PIANO && it.floor == ManorMap.FLOOR_MAIN })
-        assertTrue("Main Floor must contain GOTHIC_FIREPLACE", ManorMap.DECOR_PROPS.any { it.kind == DecorKind.GOTHIC_FIREPLACE && it.floor == ManorMap.FLOOR_MAIN })
+        assertTrue("Floor 2 Hobbies must contain GRAND_PIANO", ManorMap.DECOR_PROPS.any { it.kind == DecorKind.GRAND_PIANO && it.floor == ManorMap.FLOOR_KINGS })
+        assertTrue("Main Floor Living Room must contain GOTHIC_FIREPLACE", ManorMap.DECOR_PROPS.any { it.kind == DecorKind.GOTHIC_FIREPLACE && it.floor == ManorMap.FLOOR_MAIN })
 
         val chamberDoor = ManorMap.initialDoors().first { it.id == DoorId.NOSFERATU_CHAMBER_DOOR }
+        assertTrue("Nosferatu Chamber door MUST be sealed (betaLocked = true)", chamberDoor.isBetaLocked)
+        val openNonBetaDoors = ManorMap.initialDoors().map { d ->
+            if (!d.isBetaLocked) d.copy(isLocked = false, isMetalBarred = false, isOpen = true, openProgress = 1f) else d
+        }
+        assertTrue(
+            "Nosferatu Chamber interior (16,4) must remain completely unreachable",
+            GridPathfinder.findPath(
+                ManorMap.FLOOR_KINGS, 8, 7, ManorMap.FLOOR_KINGS, 16, 4,
+                openNonBetaDoors, PuzzleProgress(), canChangeFloors = false, canOpenUnlockedDoors = true, allowCrouchHoles = true
+            ).isEmpty()
+        )
         val (dx, dz) = ManorMap.tileCenter(chamberDoor.gridX, chamberDoor.gridZ)
         for (dp in ManorMap.DECOR_PROPS) {
             if (dp.floor != ManorMap.FLOOR_KINGS) continue
@@ -458,14 +479,12 @@ class NosferatuGameTest {
         assertEquals(16, GameLanguage.entries.size)
         val arabicRegex = Regex("[\u0600-\u06FF]")
         val beta010Rooms = listOf(
-            "front_garden", "generator_room", "annex_garden", "courtyard",
-            "annex_worker_1", "annex_worker_2", "annex_guest_1", "annex_guest_2",
-            "annex_locked", "annex_hall", "grand_library", "piano_room",
-            "start_bedroom", "storage_b", "fireplace_room", "royal_kitchen",
-            "dining_a", "dining_b", "surveillance_room", "f2_bedroom_west",
-            "f2_west_study", "nosferatu_chamber", "f2_bedroom_east",
-            "f2_reading_nook", "kings_promenade", "beta_west_wing", "beta_east_wing",
-            "grand_main_hall"
+            "horse_stable", "front_garden", "generator_room", "courtyard",
+            "storage_main", "storage_b", "big_closet", "surveillance_room",
+            "royal_kitchen", "bathroom_f1", "interrogation_room", "dining_a",
+            "living_room", "grand_main_hall", "f2_bedroom_west", "player_bedroom",
+            "bathroom_f2", "nosferatu_chamber", "f2_west_study", "hobbies_room",
+            "large_storage_f2", "kings_promenade"
         )
 
         for (lang in GameLanguage.entries) {
@@ -648,8 +667,8 @@ class NosferatuGameTest {
         assertEquals("Nosferatu must enter CHASE", EnemyAiState.CHASE, nosf.aiState)
         assertTrue("Nosferatu chase memory must be generous (>= 12s)", nosf.chaseMemoryTimer >= 12.0f)
 
-        // Move player around corner out of LOS; Nosferatu must keep chasing cleanly without clipping walls
-        val (hx, hz) = ManorMap.tileCenter(12, 14)
+        // Move player around corner into Living Room out of LOS; Nosferatu must keep chasing cleanly without clipping walls
+        val (hx, hz) = ManorMap.tileCenter(16, 12)
         val hiddenPlayer = PlayerState(floor = ManorMap.FLOOR_MAIN, x = hx, z = hz, isHiding = false, spawnGraceTimer = 0f)
         repeat(60) {
             val res = EnemyAiEngine.update(
@@ -683,4 +702,244 @@ class NosferatuGameTest {
             assertTrue("Missing MP3 asset for $effect: ${f.path}", f.isFile && f.length() > 200L)
         }
     }
+
+    @Test
+    fun playerBedroomIsSmallestOnFloorTwoAndHasStrictlyThreeItems() {
+        val f2Rooms = mapOf(
+            "f2_bedroom_west" to (1..4 to 3..5),
+            "player_bedroom" to (1..4 to 7..8),
+            "bathroom_f2" to (1..4 to 10..13),
+            "nosferatu_chamber" to (14..19 to 3..5),
+            "f2_west_study" to (14..19 to 7..9),
+            "hobbies_room" to (8..11 to 11..13),
+            "large_storage_f2" to (14..19 to 11..13)
+        )
+        val roomSizes = f2Rooms.mapValues { (_, range) ->
+            var count = 0
+            for (tz in range.second) for (tx in range.first) {
+                if (!ManorMap.isSolidStaticTile(ManorMap.tileAt(ManorMap.FLOOR_KINGS, tx, tz))) count++
+            }
+            count
+        }
+        val playerSize = roomSizes.getValue("player_bedroom")
+        assertEquals("Player bedroom must be 8 tiles (4x2)", 8, playerSize)
+        for ((name, size) in roomSizes) {
+            if (name != "player_bedroom") {
+                assertTrue("Player bedroom ($playerSize) must be strictly smaller than $name ($size)", playerSize < size)
+            }
+        }
+
+        val bedroomFurn = ManorMap.initialFurniture().filter {
+            it.floor == ManorMap.FLOOR_KINGS &&
+                ManorMap.worldToTile(it.worldX, it.worldZ).let { (tx, tz) -> tx in 1..4 && tz in 7..8 }
+        }
+        val bedroomDecor = ManorMap.DECOR_PROPS.filter {
+            it.floor == ManorMap.FLOOR_KINGS &&
+                ManorMap.worldToTile(it.x, it.z).let { (tx, tz) -> tx in 1..4 && tz in 7..8 }
+        }
+        assertEquals("Player bedroom must have ONLY 1 interactive furniture (Small Drawer)", listOf(FurnitureKind.DRAWER), bedroomFurn.map { it.kind })
+        assertEquals("Player bedroom must have ONLY 2 decor items (Bed + Barrel)", setOf(DecorKind.PRISON_COT, DecorKind.WINE_BARREL), bedroomDecor.map { it.kind }.toSet())
+        assertEquals("Player bedroom decor count must be 2", 2, bedroomDecor.size)
+        assertTrue("Player bedroom must have ZERO wardrobes/hiding spots", ManorMap.initialHidingSpots().none {
+            it.floor == ManorMap.FLOOR_KINGS && ManorMap.worldToTile(it.worldX, it.worldZ).let { (tx, tz) -> tx in 1..4 && tz in 7..8 }
+        })
+    }
+
+    @Test
+    fun detachedHorseStableHasSixStallsSingleSkeletalHorseAndOutdoorGenerator() {
+        val stableInterior = ManorMap.tileAt(ManorMap.FLOOR_MAIN, 30, 9)
+        assertEquals(',', stableInterior)
+        assertTrue("Horse Stable must be separated from Manor by outdoor grass", ManorMap.isInOutdoorTile(ManorMap.FLOOR_MAIN, 23, 8))
+        assertFalse("Manor zone must NOT include Horse Stable", ManorMap.isInManorTile(ManorMap.FLOOR_MAIN, 30, 9))
+
+        val stableDividers = ManorMap.DECOR_PROPS.filter {
+            it.floor == ManorMap.FLOOR_MAIN && it.kind == DecorKind.STABLE_RAIL_DIVIDER
+        }
+        assertEquals("Detached Horse Stable must have 6 stall rail dividers (6 stalls total)", 6, stableDividers.size)
+
+        val horses = ManorMap.DECOR_PROPS.filter { it.kind == DecorKind.SKELETAL_HORSE }
+        assertEquals("There must be EXACTLY 1 Skeletal Horse in Stall #5", 1, horses.size)
+        val (htx, htz) = ManorMap.worldToTile(horses.first().x, horses.first().z)
+        assertTrue("Skeletal Horse must stand in Stall #5 (32..33, 8..9), found ($htx,$htz)", htx in 32..33 && htz in 8..9)
+
+        val gen = ManorMap.initialFurniture().first { it.kind == FurnitureKind.GIANT_GENERATOR }
+        val (gx, gz) = ManorMap.worldToTile(gen.worldX, gen.worldZ)
+        assertTrue("Giant Generator must be OUTDOORS in Garden", ManorMap.isInOutdoorTile(ManorMap.FLOOR_MAIN, gx, gz))
+        assertFalse("Giant Generator must NOT be inside Horse Stable", ManorMap.isInStableInterior(ManorMap.FLOOR_MAIN, gx, gz))
+    }
+
+    @Test
+    fun enemiesSeeStrictlyFromEyeDirectionAndNeverBehindBack() {
+        val doors = ManorMap.initialDoors()
+        val (nx, nz) = ManorMap.tileCenter(10, 10)
+        // Enemy facing South (+Z, yaw = 0f)
+        val nosfBase = ManorMap.initialEnemies().first { it.type == EnemyType.NOSFERATU }.copy(
+            floor = ManorMap.FLOOR_MAIN, x = nx, z = nz, yaw = 0f, headYaw = 0f,
+            aiState = EnemyAiState.PATROL, hasSpottedScreamPlayed = false,
+            reactionTimer = 0f, chaseMemoryTimer = 0f, path = emptyList()
+        )
+
+        // 1. Player standing directly BEHIND Nosferatu at 1.8m (North, -Z) -> must NOT enter CHASE
+        val behindStand = PlayerState(floor = ManorMap.FLOOR_MAIN, x = nx, z = nz - 1.8f, isHiding = false, isCrouching = false, spawnGraceTimer = 0f)
+        val resBehindStand = EnemyAiEngine.update(0.05f, listOf(nosfBase), emptyList(), behindStand, doors, PuzzleProgress(), emptyList(), DifficultyLevel.NORMAL, false)
+        assertFalse(
+            "Enemy must NOT spot player standing behind its back (state=${resBehindStand.enemies.first().aiState})",
+            resBehindStand.enemies.first().aiState == EnemyAiState.CHASE || resBehindStand.enemies.first().aiState == EnemyAiState.SUSPICIOUS
+        )
+
+        // 2. Player crouching directly BEHIND Nosferatu at 0.75m -> still invisible (tactile bump requires standing)
+        val behindCrouch = PlayerState(floor = ManorMap.FLOOR_MAIN, x = nx, z = nz - 0.75f, isHiding = false, isCrouching = true, spawnGraceTimer = 0f)
+        val resBehindCrouch = EnemyAiEngine.update(0.05f, listOf(nosfBase), emptyList(), behindCrouch, doors, PuzzleProgress(), emptyList(), DifficultyLevel.NORMAL, false)
+        assertFalse(
+            "Enemy must NOT spot crouching player behind its back",
+            resBehindCrouch.enemies.first().aiState == EnemyAiState.CHASE || resBehindCrouch.enemies.first().aiState == EnemyAiState.SUSPICIOUS
+        )
+
+        // 3. Player standing in FRONT of Nosferatu's eyes (South, +Z, 3.0m) -> MUST spot and enter CHASE
+        val inFront = PlayerState(floor = ManorMap.FLOOR_MAIN, x = nx, z = nz + 3.0f, isHiding = false, spawnGraceTimer = 0f)
+        var tracked = nosfBase
+        repeat(8) {
+            tracked = EnemyAiEngine.update(0.05f, listOf(tracked), emptyList(), inFront, doors, PuzzleProgress(), emptyList(), DifficultyLevel.NORMAL, false).enemies.first()
+        }
+        assertEquals("Enemy must spot player directly in front of its eyes", EnemyAiState.CHASE, tracked.aiState)
+    }
+
+    @Test
+    fun enemiesNeverFreezeInInspectingWhenMemoryTimerRemains() {
+        val doors = ManorMap.initialDoors()
+        val (nx, nz) = ManorMap.tileCenter(10, 10)
+        // Simulate lingering chaseMemoryTimer = 10f while inspectionTimer is about to finish
+        val stuckEnemy = ManorMap.initialEnemies().first { it.type == EnemyType.NOSFERATU }.copy(
+            floor = ManorMap.FLOOR_MAIN, x = nx, z = nz, yaw = 0f,
+            aiState = EnemyAiState.INSPECTING,
+            inspectionTimer = 0.04f,
+            chaseMemoryTimer = 10.0f,
+            path = emptyList()
+        )
+        // Far player out of sight/hearing
+        val (px, pz) = ManorMap.tileCenter(30, 12)
+        val farPlayer = PlayerState(floor = ManorMap.FLOOR_MAIN, x = px, z = pz, isHiding = false, spawnGraceTimer = 0f)
+        val res = EnemyAiEngine.update(0.08f, listOf(stuckEnemy), emptyList(), farPlayer, doors, PuzzleProgress(), emptyList(), DifficultyLevel.NORMAL, false)
+        val after = res.enemies.first()
+        assertEquals("Enemy must exit INSPECTING immediately when inspectionTimer elapses", EnemyAiState.PATROL, after.aiState)
+        assertEquals("memoryTimer must reset cleanly when leaving INSPECTING", 0f, after.chaseMemoryTimer, 0.001f)
+    }
+
+    @Test
+    fun sealedHorseStallAndOuterElectricFenceHaveZeroWalkthroughGaps() {
+        val doors = ManorMap.initialDoors()
+        val puzzle = PuzzleProgress()
+        val s = ManorMap.TILE_SIZE
+
+        // 1. Sealed Stall #5 (Skeletal Horse) fence along x = 32*s - 0.10, spanning entire Z opening (8*s .. 10*s)
+        var z = 8.1f * s
+        while (z <= 9.9f * s) {
+            assertFalse(
+                "Stall #5 fence has walkthrough gap at z=$z",
+                ManorMap.isWalkable(ManorMap.FLOOR_MAIN, 32f * s - 0.10f, z, 0.18f, doors, puzzle, ignoreUnlockedDoors = false, isCrouching = true)
+            )
+            z += 0.25f
+        }
+
+        // 2. Sealed Stall #2 & Stall #6 fences must also block walkthrough
+        assertFalse(
+            "Stall #2 fence must block walkthrough",
+            ManorMap.isWalkable(ManorMap.FLOOR_MAIN, 29f * s + 0.10f, 9.0f * s, 0.18f, doors, puzzle, ignoreUnlockedDoors = false, isCrouching = true)
+        )
+        assertFalse(
+            "Stall #6 fence must block walkthrough",
+            ManorMap.isWalkable(ManorMap.FLOOR_MAIN, 32f * s - 0.10f, 12.5f * s, 0.18f, doors, puzzle, ignoreUnlockedDoors = false, isCrouching = true)
+        )
+
+        // 3. Outer electric fence tiles flanking gate (10,23) must be solid 'F' and unwalkable
+        for (tx in listOf(8, 9, 11, 12)) {
+            assertEquals('F', ManorMap.tileAt(ManorMap.FLOOR_MAIN, tx, 23))
+            val (fx, fz) = ManorMap.tileCenter(tx, 23)
+            assertFalse(
+                "Electric fence tile ($tx,23) must be unwalkable",
+                ManorMap.isWalkable(ManorMap.FLOOR_MAIN, fx, fz, 0.20f, doors, puzzle, ignoreUnlockedDoors = false, isCrouching = true)
+            )
+        }
+        // Closed Electric Fence gate (10,23) must block until powered & opened
+        val (gx, gz) = ManorMap.tileCenter(10, 23)
+        assertFalse(
+            "Closed electric fence gate must block exit",
+            ManorMap.isWalkable(ManorMap.FLOOR_MAIN, gx, gz, 0.20f, doors, puzzle, ignoreUnlockedDoors = false, isCrouching = true)
+        )
+    }
+
+    @Test
+    fun lobbyEnemyTogglesAndGhostModeFilterProperly() {
+        val base = ManorMap.initialEnemies()
+        val allOn = com.example.game.model.GameSettings(
+            enemyNosferatuEnabled = true,
+            enemySkeletonEnabled = true,
+            enemyWorkerEnabled = true
+        )
+        // Ghost mode always removes every enemy and sets speed to 0
+        assertTrue(com.example.game.state.GameViewModel.filterEnemiesForSettings(base, DifficultyLevel.GHOST, allOn).isEmpty())
+        for (t in EnemyType.entries) {
+            assertEquals(0f to 0f, EnemyAiEngine.resolveEnemySpeeds(t, DifficultyLevel.GHOST))
+        }
+
+        // Only Nosferatu enabled
+        val onlyNosf = allOn.copy(enemySkeletonEnabled = false, enemyWorkerEnabled = false)
+        val filteredNosf = com.example.game.state.GameViewModel.filterEnemiesForSettings(base, DifficultyLevel.NORMAL, onlyNosf)
+        assertTrue(filteredNosf.any { it.type == EnemyType.NOSFERATU })
+        assertFalse(filteredNosf.any { it.type == EnemyType.SKELETON_MAIN || it.type == EnemyType.SKELETON_SECOND || it.type == EnemyType.SKELETON_GARDEN })
+        assertFalse(filteredNosf.any { it.type == EnemyType.GUEST_WORKER })
+
+        // Only Skeleton enabled
+        val onlySkel = allOn.copy(enemyNosferatuEnabled = false, enemyWorkerEnabled = false)
+        val filteredSkel = com.example.game.state.GameViewModel.filterEnemiesForSettings(base, DifficultyLevel.HARD, onlySkel)
+        assertFalse(filteredSkel.any { it.type == EnemyType.NOSFERATU })
+        assertTrue(filteredSkel.any { it.type == EnemyType.SKELETON_MAIN || it.type == EnemyType.SKELETON_SECOND || it.type == EnemyType.SKELETON_GARDEN })
+        assertFalse(filteredSkel.any { it.type == EnemyType.GUEST_WORKER })
+
+        // Only Worker enabled
+        val onlyWorker = allOn.copy(enemyNosferatuEnabled = false, enemySkeletonEnabled = false)
+        val filteredWorker = com.example.game.state.GameViewModel.filterEnemiesForSettings(base, DifficultyLevel.EASY, onlyWorker)
+        assertFalse(filteredWorker.any { it.type == EnemyType.NOSFERATU })
+        assertFalse(filteredWorker.any { it.type == EnemyType.SKELETON_MAIN || it.type == EnemyType.SKELETON_SECOND || it.type == EnemyType.SKELETON_GARDEN })
+        assertTrue(filteredWorker.any { it.type == EnemyType.GUEST_WORKER })
+    }
+
+    @Test
+    fun allNewLobbyLabelsTranslatedAcrossAll16Languages() {
+        val arabicChar = Regex("[\\u0600-\\u06FF]")
+        for (lang in GameLanguage.entries) {
+            val all = mutableListOf(
+                GameWorldLocalization.lobbyDifficultyLabel(lang),
+                GameWorldLocalization.enemiesLabel(lang),
+                GameWorldLocalization.lobbyEnemyNosferatu(lang),
+                GameWorldLocalization.lobbyEnemySkeleton(lang),
+                GameWorldLocalization.lobbyEnemyWorker(lang),
+                GameWorldLocalization.musicLabel(lang),
+                GameWorldLocalization.lobbyVolumeLabel(lang),
+                GameWorldLocalization.lobbySensitivityLabel(lang),
+                GameWorldLocalization.lobbyBrightnessLabel(lang),
+                GameWorldLocalization.resolutionLabel(lang),
+                GameWorldLocalization.shaderLabel(lang),
+                GameWorldLocalization.fpsLabel(lang)
+            )
+            for (lvl in DifficultyLevel.entries) {
+                all += GameWorldLocalization.difficultyName(lang, lvl)
+                all += GameWorldLocalization.difficultySubtitle(lang, lvl)
+            }
+            for (sq in 0..3) {
+                all += GameWorldLocalization.shaderOptionLabel(lang, sq)
+            }
+            for (text in all) {
+                assertTrue("Blank label for language $lang", text.isNotBlank())
+                if (!lang.isRtl) {
+                    assertFalse("Arabic leaked into $lang string: '$text'", arabicChar.containsMatchIn(text))
+                }
+            }
+        }
+        assertEquals("الشبح", GameWorldLocalization.difficultyName(GameLanguage.AR, DifficultyLevel.GHOST))
+        assertEquals("Ghost", GameWorldLocalization.difficultyName(GameLanguage.EN, DifficultyLevel.GHOST))
+        assertEquals("بدون شادر", GameWorldLocalization.shaderOptionLabel(GameLanguage.AR, 0))
+        assertEquals("No Shader", GameWorldLocalization.shaderOptionLabel(GameLanguage.EN, 0))
+    }
 }
+

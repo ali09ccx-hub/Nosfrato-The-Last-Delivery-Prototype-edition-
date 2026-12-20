@@ -37,7 +37,6 @@ import com.example.game.state.GameViewModel
 import com.example.game.ui.DayTransitionOverlay
 import com.example.game.ui.DeathCutsceneOverlay
 import com.example.game.ui.EndingVictoryOverlay
-import com.example.game.ui.FirstLaunchSetupOverlay
 import com.example.game.ui.GameHudOverlay
 import com.example.game.ui.GameOverOverlay
 import com.example.game.ui.GameViewport
@@ -76,8 +75,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        gameViewModel.stopDiscAudio()
+        gameViewModel.pauseAudio()
         gameViewModel.saveCurrentProgress()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        enterImmersiveMode()
+        gameViewModel.resumeAudio()
     }
 
     override fun onDestroy() {
@@ -108,17 +113,22 @@ private fun NosferatoAlpha1Root(
     val pressedKeys = remember { HashSet<Key>() }
     var turningKeysMask by remember { mutableStateOf(0) } // bit 1 = left, bit 2 = right
 
+    val pointerCaptureEnabled = hudState.mode == GameScreenMode.PLAYING &&
+        !hudState.showSettingsModal &&
+        !hudState.showInventoryModal &&
+        hudState.activeNoteTitleAr == null &&
+        !showLanguagePicker
+
     fun updateMovementFromKeys() {
         var jx = 0f
         var jy = 0f
         if (Key.W in pressedKeys || Key.DirectionUp in pressedKeys) jy += 1f
         if (Key.S in pressedKeys || Key.DirectionDown in pressedKeys) jy -= 1f
-        if (Key.A in pressedKeys) jx -= 1f
-        if (Key.D in pressedKeys) jx += 1f
+        if (Key.A in pressedKeys || Key.DirectionLeft in pressedKeys) jx -= 1f
+        if (Key.D in pressedKeys || Key.DirectionRight in pressedKeys) jx += 1f
         viewModel.setJoystickInput(jx, jy)
         var turnMask = 0
-        if (Key.DirectionLeft in pressedKeys || Key.Q in pressedKeys) turnMask = turnMask or 1
-        if (Key.DirectionRight in pressedKeys) turnMask = turnMask or 2
+        if (Key.Q in pressedKeys) turnMask = turnMask or 1
         turningKeysMask = turnMask
     }
 
@@ -199,7 +209,14 @@ private fun NosferatoAlpha1Root(
                 updateMovementFromKeys()
 
                 if (k == Key.ShiftLeft || k == Key.ShiftRight) {
-                    viewModel.setSprintHeld(true)
+                    if (hudState.mode == GameScreenMode.PLAYING && hudState.activeShoveEnemyId != null) {
+                        if (isFirstPress || keyEvent.nativeKeyEvent.repeatCount == 0) {
+                            viewModel.triggerQuickShove()
+                        }
+                        return@onPreviewKeyEvent true
+                    } else {
+                        viewModel.setSprintHeld(true)
+                    }
                 }
                 if (!isFirstPress && keyEvent.nativeKeyEvent.repeatCount > 0) {
                     return@onPreviewKeyEvent k == Key.W || k == Key.A || k == Key.S || k == Key.D ||
@@ -219,7 +236,7 @@ private fun NosferatoAlpha1Root(
                         }
                         true
                     }
-                    Key.E, Key.Spacebar, Key.Enter, Key.NumPadEnter -> {
+                    Key.E, Key.Enter, Key.NumPadEnter -> {
                         when (hudState.mode) {
                             GameScreenMode.INTRO -> viewModel.skipIntro()
                             GameScreenMode.PART2_INTRO -> viewModel.skipPart2Intro()
@@ -233,6 +250,27 @@ private fun NosferatoAlpha1Root(
                             else -> {}
                         }
                         hudState.mode == GameScreenMode.PLAYING || hudState.mode == GameScreenMode.INTRO || hudState.mode == GameScreenMode.PART2_INTRO
+                    }
+                    Key.Spacebar -> {
+                        when (hudState.mode) {
+                            GameScreenMode.INTRO -> {
+                                viewModel.skipIntro()
+                                true
+                            }
+                            GameScreenMode.PART2_INTRO -> {
+                                viewModel.skipPart2Intro()
+                                true
+                            }
+                            GameScreenMode.PLAYING -> {
+                                if (hudState.activeNoteTitleAr != null) {
+                                    viewModel.dismissNote()
+                                } else {
+                                    viewModel.toggleCrouch()
+                                }
+                                true
+                            }
+                            else -> false
+                        }
                     }
                     Key.C, Key.CtrlLeft, Key.CtrlRight -> {
                         if (hudState.mode == GameScreenMode.PLAYING) {
@@ -332,23 +370,16 @@ private fun NosferatoAlpha1Root(
             isHiding = hudState.player.isHiding,
             lookSensitivity = hudState.settings.lookSensitivity,
             graphicsQuality = hudState.settings.graphicsQuality,
+            resolutionIndex = hudState.settings.resolutionIndex,
             captureProgress = captureProgress,
             onPrimaryMouseClick = onPrimaryMouse,
             onSecondaryMouseClick = onSecondaryMouse,
             mouseHoverLookEnabled = mouseHoverLookEnabled,
-            onToggleMouseHoverLook = { mouseHoverLookEnabled = !mouseHoverLookEnabled }
+            onToggleMouseHoverLook = { mouseHoverLookEnabled = !mouseHoverLookEnabled },
+            pointerCaptureEnabled = pointerCaptureEnabled
         )
 
         when (hudState.mode) {
-            GameScreenMode.FIRST_LAUNCH_SETUP -> {
-                FirstLaunchSetupOverlay(
-                    initialLanguage = hudState.settings.language,
-                    initialMusicEnabled = hudState.settings.musicEnabled,
-                    onConfirm = { selectedLang, musicOn ->
-                        viewModel.confirmInitialSetup(selectedLang, musicOn)
-                    }
-                )
-            }
             GameScreenMode.TITLE -> {
                 TitleMenuOverlay(
                     state = hudState,
@@ -360,7 +391,7 @@ private fun NosferatoAlpha1Root(
             GameScreenMode.LOBBY -> {
                 LobbySetupOverlay(
                     state = hudState,
-                    onStartNew = { viewModel.startNewGameWithLoading() },
+                    onStartNew = { viewModel.beginLobbyStartReveal() },
                     onContinue = { viewModel.continueSavedGameWithLoading() },
                     onSelectDifficulty = { viewModel.setDifficulty(it) },
                     onUpdateSettings = { viewModel.updateSettings(it) },

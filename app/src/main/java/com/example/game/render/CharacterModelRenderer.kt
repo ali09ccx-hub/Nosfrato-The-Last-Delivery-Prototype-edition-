@@ -302,7 +302,8 @@ class CharacterModelRenderer(
         rig.speedNorm = speedNorm
         val stride = sin(e.animPhase) * (if (chasing || attacking) maxStrideDeg else maxStrideDeg * 0.62f) * speedNorm
         rig.stride = stride
-        rig.bob = abs(sin(e.animPhase)) * (if (chasing) 0.052f else 0.036f) * speedNorm
+        // Smooth double-frequency gait bob (no sharp cusp at foot plant!)
+        rig.bob = (0.5f - 0.5f * cos(e.animPhase * 2f)) * (if (chasing) 0.050f else 0.032f) * speedNorm
 
         // Breathing & weight shifting (channels 1-4)
         val breathRate = if (chasing || attacking) 5.8f else if (stunned) 7.4f else 2.3f
@@ -315,8 +316,8 @@ class CharacterModelRenderer(
         rig.anklePitchL = if (speedNorm > 0.05f) -cos(e.animPhase) * 18f * speedNorm else 0f
         rig.anklePitchR = if (speedNorm > 0.05f) cos(e.animPhase) * 18f * speedNorm else 0f
 
-        // Inspection 4-variant kinematics & search/investigate/stun postures (channels 7-14)
-        var inspHeadYaw = e.headYaw * (180f / PI.toFloat())
+        // Head yaw ALWAYS follows the authoritative AI eye gaze (e.headYaw) so visual eyes match vision cone 1:1!
+        val inspHeadYaw = e.headYaw * (180f / PI.toFloat())
         var inspHeadPitch = 0f
         var inspTorsoYaw = 0f
         var inspTorsoLean = 0f
@@ -324,60 +325,45 @@ class CharacterModelRenderer(
 
         if (inspecting) {
             val it = timeSec * 1.55f + (e.id.hashCode() and 7) * 0.4f
-            val phase = (it % 4.0f) / 4.0f
             when (e.inspectionVariant % 4) {
                 0 -> {
-                    inspHeadYaw = when {
-                        phase < 0.28f -> sin(phase / 0.28f * PI.toFloat() * 0.5f) * 64f
-                        phase < 0.58f -> cos((phase - 0.28f) / 0.30f * PI.toFloat()) * 64f
-                        phase < 0.84f -> -64f + ((phase - 0.58f) / 0.26f) * 150f
-                        else -> (1f - (phase - 0.84f) / 0.16f) * 86f
-                    }
                     inspHeadPitch = sin(it * 2.4f) * 7f
-                    inspTorsoYaw = inspHeadYaw * 0.36f
+                    inspTorsoYaw = inspHeadYaw * 0.32f
                     inspTorsoLean = 5f
                     inspArmRaise = 18f
                 }
                 1 -> {
-                    inspHeadYaw = when {
-                        phase < 0.30f -> -sin(phase / 0.30f * PI.toFloat() * 0.5f) * 68f
-                        phase < 0.65f -> -68f - sin((phase - 0.30f) / 0.35f * PI.toFloat()) * 32f
-                        else -> -68f * (1f - (phase - 0.65f) / 0.35f)
-                    }
                     inspHeadPitch = 9f + sin(it * 1.8f) * 6f
-                    inspTorsoYaw = inspHeadYaw * 0.40f
+                    inspTorsoYaw = inspHeadYaw * 0.36f
                     inspTorsoLean = 12f
                     inspArmRaise = 24f
                 }
                 2 -> {
-                    inspHeadYaw = sin(it * 3.1f) * 58f
                     inspHeadPitch = -11f + sin(it * 2.2f) * 8f
-                    inspTorsoYaw = inspHeadYaw * 0.28f
+                    inspTorsoYaw = inspHeadYaw * 0.25f
                     inspTorsoLean = -3f
                     inspArmRaise = 12f
                 }
                 else -> {
-                    inspHeadYaw = sin(it * 1.4f) * 84f
                     inspHeadPitch = 11f
-                    inspTorsoYaw = inspHeadYaw * 0.44f
+                    inspTorsoYaw = inspHeadYaw * 0.40f
                     inspTorsoLean = 14f
                     inspArmRaise = 28f
                 }
             }
         } else if (searching) {
-            inspHeadYaw += sin(t * 4.2f) * 44f
             inspHeadPitch = sin(t * 2.8f) * 9f
+            inspTorsoYaw = inspHeadYaw * 0.26f
             inspTorsoLean = 9f
             inspArmRaise = 22f
         } else if (investigating) {
-            inspHeadYaw += sin(t * 2.1f) * 26f
             inspHeadPitch = 6f
+            inspTorsoYaw = inspHeadYaw * 0.22f
             inspTorsoLean = 11f
             inspArmRaise = 16f
         } else if (!chasing && !attacking && !stunned) {
-            // Subtle eerie idle/patrol look glances
-            inspHeadYaw += sin(t * 1.25f) * 14f + sin(t * 0.53f) * 8f
-            inspHeadPitch = sin(t * 1.7f) * 4f
+            inspHeadPitch = sin(t * 1.7f) * 3.5f
+            inspTorsoYaw = inspHeadYaw * 0.14f
         }
 
         rig.headYaw = inspHeadYaw

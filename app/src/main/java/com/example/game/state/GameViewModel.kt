@@ -112,7 +112,9 @@ data class GameUiState(
     val itemPresetIndex: Int = 0,
     val intro: IntroState = IntroState(),
     val loadingProgress: Float = 0f,
-    val elapsedTimeSec: Float = 0f
+    val elapsedTimeSec: Float = 0f,
+    val lobbyDoorRevealActive: Boolean = false,
+    val lobbyDoorRevealTimer: Float = 0f
 ) {
     val activeHeldItem: ItemId?
         get() = inventory.firstOrNull()
@@ -123,6 +125,29 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         const val MAX_SURVIVAL_DAYS = 5
         private const val DAY_TRANSITION_AUTO_SEC = 3.5f
+        const val LOBBY_DOOR_REVEAL_DURATION_SEC = 3.85f
+
+        /**
+         * Filters spawned/active enemies according to Ghost mode and the 3 lobby enemy toggles.
+         * Ghost mode always returns an empty list so exploration is completely threat-free.
+         */
+        fun filterEnemiesForSettings(
+            enemies: List<EnemyEntity>,
+            difficulty: DifficultyLevel,
+            settings: GameSettings
+        ): List<EnemyEntity> {
+            if (difficulty == DifficultyLevel.GHOST) return emptyList()
+            return enemies.filter { e ->
+                when (e.type) {
+                    EnemyType.NOSFERATU -> settings.enemyNosferatuEnabled
+                    EnemyType.SKELETON_MAIN,
+                    EnemyType.SKELETON_SECOND,
+                    EnemyType.SKELETON_GARDEN -> settings.enemySkeletonEnabled
+                    EnemyType.GUEST_WORKER -> settings.enemyWorkerEnabled
+                    else -> true
+                }
+            }
+        }
     }
 
     private val saveStore = GameSaveStore(application.applicationContext)
@@ -160,18 +185,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var deathSfxFlags = 0
     private var part2IntroSfxFlags = 0
     private var ghostHurtCooldown = 0f
+    private var lobbyRevealDoorSfxPlayed = false
 
     init {
         val loadedSettings = saveStore.loadSettings()
-        val setupDone = saveStore.isInitialSetupCompleted()
         soundEngine.masterVolume = loadedSettings.masterVolume
         soundEngine.musicVolume = loadedSettings.musicVolume
         soundEngine.sfxVolume = loadedSettings.sfxVolume
         soundEngine.isMuted = loadedSettings.isMuted
-        // CRITICAL: Zero music may play before the player completes First-Launch Setup!
-        soundEngine.musicEnabled = if (setupDone) loadedSettings.musicEnabled else false
+        soundEngine.musicEnabled = loadedSettings.musicEnabled
         soundEngine.updateMusicState(
-            mode = if (setupDone) GameScreenMode.TITLE else GameScreenMode.FIRST_LAUNCH_SETUP,
+            mode = GameScreenMode.TITLE,
             floor = 1,
             isChasing = false,
             nosferatuChasing = false,
@@ -188,42 +212,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadInitialUiState(): GameUiState {
         val settings = saveStore.loadSettings()
-        val setupDone = saveStore.isInitialSetupCompleted()
         val hasSave = saveStore.hasSave()
         val endings = saveStore.loadCompletedEndingKinds()
         return GameUiState(
-            mode = if (setupDone) GameScreenMode.TITLE else GameScreenMode.FIRST_LAUNCH_SETUP,
+            mode = GameScreenMode.TITLE,
             settings = settings,
             hasSavedGame = hasSave,
             completedEndings = endings,
             currentRoomAr = GameWorldLocalization.roomName(settings.language, "prison_cell_1")
         )
-    }
-
-    fun confirmInitialSetup(language: GameLanguage, musicEnabled: Boolean) {
-        val s = _state.value
-        val updated = s.settings.copy(language = language, musicEnabled = musicEnabled)
-        saveStore.saveSettings(updated)
-        saveStore.markInitialSetupCompleted()
-        soundEngine.masterVolume = updated.masterVolume
-        soundEngine.musicVolume = updated.musicVolume
-        soundEngine.sfxVolume = updated.sfxVolume
-        soundEngine.isMuted = updated.isMuted
-        soundEngine.musicEnabled = updated.musicEnabled
-        soundEngine.updateDiscVolume()
-        soundEngine.updateMusicState(
-            mode = GameScreenMode.TITLE,
-            floor = s.player.floor,
-            isChasing = false,
-            nosferatuChasing = false,
-            danger = 0f
-        )
-        _state.value = s.copy(
-            mode = GameScreenMode.TITLE,
-            settings = updated,
-            currentRoomAr = GameWorldLocalization.roomName(language, "prison_cell_1")
-        )
-        emitHudImmediate()
     }
 
     fun playMenuClick() {
@@ -232,6 +229,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopDiscAudio() {
         soundEngine.stopDiscTrack()
+    }
+
+    fun pauseAudio() {
+        soundEngine.pauseAll()
+    }
+
+    fun resumeAudio() {
+        soundEngine.resumeAll()
     }
 
     fun latestRenderSnapshot(): RenderSceneSnapshot {
@@ -253,7 +258,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             timeSec = s.elapsedTimeSec,
             settings = s.settings,
             captureCutscene = s.captureCutscene,
-            deathCutscene = s.deathCutscene
+            deathCutscene = s.deathCutscene,
+            difficulty = s.difficulty,
+            lobbyDoorRevealActive = s.lobbyDoorRevealActive,
+            lobbyDoorRevealTimer = s.lobbyDoorRevealTimer
         )
     }
 
@@ -339,7 +347,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         soundEngine.musicVolume = updated.musicVolume
         soundEngine.sfxVolume = updated.sfxVolume
         soundEngine.isMuted = updated.isMuted
-        soundEngine.musicEnabled = if (s.mode == GameScreenMode.FIRST_LAUNCH_SETUP) false else updated.musicEnabled
+        soundEngine.musicEnabled = updated.musicEnabled
         soundEngine.updateDiscVolume()
         val langChanged = updated.language != s.settings.language
         val nextRoom = if (langChanged) {
@@ -381,14 +389,33 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun openLobby() {
         loadingJob?.cancel()
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        lobbyRevealDoorSfxPlayed = false
         _state.value = _state.value.copy(
             mode = GameScreenMode.LOBBY,
             showInventoryModal = false,
             showSettingsModal = false,
             activeNoteTitleAr = null,
             activeNoteBodyAr = null,
+            lobbyDoorRevealActive = false,
+            lobbyDoorRevealTimer = 0f,
             hasSavedGame = saveStore.hasSave(),
             completedEndings = saveStore.loadCompletedEndingKinds()
+        )
+        emitHudImmediate()
+    }
+
+    /**
+     * Triggers the cinematic camera dolly + front entrance door swing reveal in LOBBY,
+     * showing whichever stationary characters are currently enabled before starting gameplay.
+     */
+    fun beginLobbyStartReveal() {
+        val s = _state.value
+        if (s.mode != GameScreenMode.LOBBY || s.lobbyDoorRevealActive) return
+        moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        lobbyRevealDoorSfxPlayed = false
+        _state.value = s.copy(
+            lobbyDoorRevealActive = true,
+            lobbyDoorRevealTimer = 0f
         )
         emitHudImmediate()
     }
@@ -416,12 +443,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             saveCurrentProgress()
         }
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        lobbyRevealDoorSfxPlayed = false
         _state.value = _state.value.copy(
             mode = GameScreenMode.TITLE,
             showInventoryModal = false,
             showSettingsModal = false,
             activeNoteTitleAr = null,
             activeNoteBodyAr = null,
+            lobbyDoorRevealActive = false,
+            lobbyDoorRevealTimer = 0f,
             hasSavedGame = saveStore.hasSave(),
             completedEndings = saveStore.loadCompletedEndingKinds()
         )
@@ -514,7 +544,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             furniture = ManorMap.initialFurniture(preset),
             hidingSpots = ManorMap.initialHidingSpots(),
             floorTraps = ManorMap.initialFloorTraps(),
-            enemies = ManorMap.initialEnemies(),
+            enemies = filterEnemiesForSettings(ManorMap.initialEnemies(), _state.value.difficulty, _state.value.settings),
             bats = ManorMap.initialBatSwarms(),
             puzzle = PuzzleProgress(),
             inventory = emptyList(),
@@ -619,7 +649,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             furniture = furniture,
             hidingSpots = ManorMap.initialHidingSpots(),
             floorTraps = ManorMap.initialFloorTraps(),
-            enemies = ManorMap.initialEnemies(),
+            enemies = filterEnemiesForSettings(ManorMap.initialEnemies(), data.difficulty, _state.value.settings),
             bats = ManorMap.initialBatSwarms(),
             puzzle = data.puzzle,
             inventory = data.inventory.take(1),
@@ -1502,7 +1532,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     if (it.id == door.id) it.copy(isMetalBarred = false, isLocked = false, isOpen = true) else it
                 }
                 val nextPuzzle = when (door.id) {
-                    DoorId.DINING_B_DOOR -> s.puzzle.copy(diningBUnlocked = true)
+                    DoorId.DINING_B_DOOR, DoorId.BIG_CLOSET_DOOR -> s.puzzle.copy(diningBUnlocked = true)
                     DoorId.ANNEX_WORKER_1_DOOR, DoorId.ANNEX_WORKER_2_DOOR -> s.puzzle.copy(annexWorkersUnlocked = true)
                     else -> s.puzzle.copy(gardenServiceCleared = true)
                 }
@@ -1547,7 +1577,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 if (door.id == DoorId.MINE_ENTRANCE_GATE) nextPuzzle = nextPuzzle.copy(mineGateUnlocked = true)
                 if (door.id == DoorId.MINE_CONTROL_DOOR) nextPuzzle = nextPuzzle.copy(mineControlUnlocked = true)
                 if (door.id == DoorId.LOWER_CORRIDOR_DOOR) nextPuzzle = nextPuzzle.copy(lowerCorridorUnlocked = true)
-                if (door.id == DoorId.WEST_LIBRARY_DOOR) nextPuzzle = nextPuzzle.copy(libraryUnlocked = true)
+                if (door.id == DoorId.WEST_LIBRARY_DOOR || door.id == DoorId.F2_STUDY_DOOR) nextPuzzle = nextPuzzle.copy(libraryUnlocked = true)
                 if (door.id == DoorId.STORAGE_B_DOOR) nextPuzzle = nextPuzzle.copy(storageBUnlocked = true)
 
                 _state.value = s.copy(
@@ -2172,18 +2202,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val s = _state.value
         val lang = s.settings.language
 
-        // First-launch setup: strictly ZERO music until player confirms language & music choice!
-        if (s.mode == GameScreenMode.FIRST_LAUNCH_SETUP) {
-            soundEngine.musicEnabled = false
-            soundEngine.updateMusicState(GameScreenMode.FIRST_LAUNCH_SETUP, 1, isChasing = false, nosferatuChasing = false, danger = 0f)
-            _state.value = s.copy(elapsedTimeSec = s.elapsedTimeSec + dt)
-            return
-        }
-
-        // Title palace tour camera & Lobby 3D character inspection animation time
+        // Title palace tour camera & Lobby front-door character showcase / cinematic door reveal
         if (s.mode == GameScreenMode.TITLE || s.mode == GameScreenMode.LOBBY) {
             soundEngine.updateMusicState(s.mode, s.player.floor, isChasing = false, nosferatuChasing = false, danger = 0f)
-            _state.value = s.copy(elapsedTimeSec = s.elapsedTimeSec + dt)
+            if (s.mode == GameScreenMode.LOBBY && s.lobbyDoorRevealActive) {
+                val nextReveal = s.lobbyDoorRevealTimer + dt
+                if (nextReveal >= 0.85f && !lobbyRevealDoorSfxPlayed) {
+                    lobbyRevealDoorSfxPlayed = true
+                    soundEngine.play(SoundEffect.DOOR_CREAK, 0.78f)
+                }
+                if (nextReveal >= LOBBY_DOOR_REVEAL_DURATION_SEC) {
+                    lobbyRevealDoorSfxPlayed = false
+                    _state.value = s.copy(
+                        elapsedTimeSec = s.elapsedTimeSec + dt,
+                        lobbyDoorRevealActive = false,
+                        lobbyDoorRevealTimer = 0f
+                    )
+                    startNewGameWithLoading()
+                    return
+                }
+                _state.value = s.copy(
+                    elapsedTimeSec = s.elapsedTimeSec + dt,
+                    lobbyDoorRevealTimer = nextReveal
+                )
+            } else {
+                _state.value = s.copy(elapsedTimeSec = s.elapsedTimeSec + dt)
+            }
             return
         }
 
@@ -2820,9 +2864,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         // 6. Run Multi-Floor Horror AI Engine with velocity-predicted corner pursuit & hiding-spot witness check
         val provokeFlag = pendingProvokeScientist
         pendingProvokeScientist = false
+        val activeEnemies = if (s.difficulty == DifficultyLevel.GHOST) emptyList() else s.enemies
         val ai = EnemyAiEngine.update(
             dt = dt,
-            enemies = s.enemies,
+            enemies = activeEnemies,
             batSwarms = s.bats,
             player = p,
             doors = updatedDoors,
@@ -3080,8 +3125,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         h = 31 * h + (if (s.settings.musicEnabled) 128 else 0)
         h = 31 * h + (if (s.settings.isMuted) 256 else 0)
         h = 31 * h + s.settings.shaderQuality
+        h = 31 * h + s.settings.resolutionIndex
         h = 31 * h + s.settings.targetFps
         h = 31 * h + s.settings.graphicsQuality.ordinal
+        h = 31 * h + (if (s.settings.enemyNosferatuEnabled) 1024 else 0)
+        h = 31 * h + (if (s.settings.enemySkeletonEnabled) 2048 else 0)
+        h = 31 * h + (if (s.settings.enemyWorkerEnabled) 4096 else 0)
+        h = 31 * h + (if (s.lobbyDoorRevealActive) 8192 else 0)
         h = 31 * h + s.difficulty.ordinal
         h = 31 * h + s.currentDay
         h = 31 * h + (s.loadingProgress * 25f).toInt()

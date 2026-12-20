@@ -73,13 +73,6 @@ class GameSaveStore(context: Context) {
         return chosen
     }
 
-    fun isInitialSetupCompleted(): Boolean =
-        settingsPrefs.getBoolean("initial_setup_completed", false)
-
-    fun markInitialSetupCompleted() {
-        settingsPrefs.edit().putBoolean("initial_setup_completed", true).apply()
-    }
-
     fun saveSettings(settings: GameSettings) {
         settingsPrefs.edit()
             .putFloat("look_sensitivity", settings.lookSensitivity)
@@ -91,8 +84,12 @@ class GameSaveStore(context: Context) {
             .putBoolean("music_enabled", settings.musicEnabled)
             .putBoolean("cute_spider_mode", settings.cuteSpiderMode)
             .putString("graphics_quality", settings.graphicsQuality.name)
-            .putInt("shader_quality", settings.shaderQuality.coerceIn(0, 2))
+            .putInt("shader_quality", settings.shaderQuality.coerceIn(0, 3))
+            .putInt("resolution_index", settings.resolutionIndex.coerceIn(0, 3))
             .putInt("target_fps", settings.targetFps)
+            .putBoolean("enemy_nosferatu_enabled", settings.enemyNosferatuEnabled)
+            .putBoolean("enemy_skeleton_enabled", settings.enemySkeletonEnabled)
+            .putBoolean("enemy_worker_enabled", settings.enemyWorkerEnabled)
             .putString("language", settings.language.name)
             .putBoolean("show_objective_hint", settings.showObjectiveHint)
             .apply()
@@ -116,8 +113,12 @@ class GameSaveStore(context: Context) {
             musicEnabled = settingsPrefs.getBoolean("music_enabled", true),
             cuteSpiderMode = settingsPrefs.getBoolean("cute_spider_mode", false),
             graphicsQuality = qual,
-            shaderQuality = settingsPrefs.getInt("shader_quality", 2).coerceIn(0, 2),
+            shaderQuality = settingsPrefs.getInt("shader_quality", 3).coerceIn(0, 3),
+            resolutionIndex = settingsPrefs.getInt("resolution_index", 1).coerceIn(0, 3),
             targetFps = fps,
+            enemyNosferatuEnabled = settingsPrefs.getBoolean("enemy_nosferatu_enabled", true),
+            enemySkeletonEnabled = settingsPrefs.getBoolean("enemy_skeleton_enabled", true),
+            enemyWorkerEnabled = settingsPrefs.getBoolean("enemy_worker_enabled", true),
             language = lang,
             showObjectiveHint = settingsPrefs.getBoolean("show_objective_hint", true)
         )

@@ -63,10 +63,12 @@ object EnemyAiEngine {
      *     IMPOSSIBLE: unchanged from HARD (3.45).
      */
     fun resolveEnemySpeeds(type: EnemyType, difficulty: DifficultyLevel): Pair<Float, Float> {
+        if (difficulty == DifficultyLevel.GHOST) return 0f to 0f
         return when (type) {
             EnemyType.SKELETON_MAIN,
             EnemyType.SKELETON_SECOND,
             EnemyType.SKELETON_GARDEN -> when (difficulty) {
+                DifficultyLevel.GHOST -> 0f to 0f
                 DifficultyLevel.EASY -> 1.50f to 2.15f
                 DifficultyLevel.NORMAL -> 1.80f to 2.55f
                 DifficultyLevel.HARD -> 2.05f to 2.90f
@@ -74,48 +76,56 @@ object EnemyAiEngine {
             }
             EnemyType.OLD_ASSISTANT,
             EnemyType.FAT_COOK -> when (difficulty) {
+                DifficultyLevel.GHOST -> 0f to 0f
                 DifficultyLevel.EASY -> 1.50f to 2.10f
                 DifficultyLevel.NORMAL -> 1.85f to 2.70f
                 DifficultyLevel.HARD -> 2.40f to 3.45f
                 DifficultyLevel.IMPOSSIBLE -> 2.40f to 3.45f
             }
             EnemyType.NOSFERATU -> when (difficulty) {
+                DifficultyLevel.GHOST -> 0f to 0f
                 DifficultyLevel.EASY -> 1.80f to 2.75f
                 DifficultyLevel.NORMAL -> 2.20f to 3.38f
                 DifficultyLevel.HARD -> 2.60f to 3.75f
                 DifficultyLevel.IMPOSSIBLE -> 2.95f to 4.08f
             }
             EnemyType.MINE_GIANT -> when (difficulty) {
+                DifficultyLevel.GHOST -> 0f to 0f
                 DifficultyLevel.EASY -> 1.72f to 2.65f
                 DifficultyLevel.NORMAL -> 2.10f to 3.28f
                 DifficultyLevel.HARD -> 2.48f to 3.65f
                 DifficultyLevel.IMPOSSIBLE -> 2.80f to 3.95f
             }
             EnemyType.MAD_SCIENTIST -> when (difficulty) {
+                DifficultyLevel.GHOST -> 0f to 0f
                 DifficultyLevel.EASY -> 1.65f to 2.55f
                 DifficultyLevel.NORMAL -> 2.00f to 3.22f
                 DifficultyLevel.HARD -> 2.38f to 3.60f
                 DifficultyLevel.IMPOSSIBLE -> 2.70f to 3.90f
             }
             EnemyType.MAZE_SPIDER -> when (difficulty) {
+                DifficultyLevel.GHOST -> 0f to 0f
                 DifficultyLevel.EASY -> 1.90f to 2.70f
                 DifficultyLevel.NORMAL -> 2.20f to 3.15f
                 DifficultyLevel.HARD -> 2.45f to 3.42f
                 DifficultyLevel.IMPOSSIBLE -> 2.65f to 3.65f
             }
             EnemyType.NOSFERATU_GHOST -> when (difficulty) {
+                DifficultyLevel.GHOST -> 0f to 0f
                 DifficultyLevel.EASY -> 2.05f to 2.75f
                 DifficultyLevel.NORMAL -> 2.35f to 3.15f
                 DifficultyLevel.HARD -> 2.60f to 3.45f
                 DifficultyLevel.IMPOSSIBLE -> 2.85f to 3.72f
             }
             EnemyType.GUEST_WORKER -> when (difficulty) {
+                DifficultyLevel.GHOST -> 0f to 0f
                 DifficultyLevel.EASY -> 1.55f to 2.25f
                 DifficultyLevel.NORMAL -> 1.95f to 2.90f
                 DifficultyLevel.HARD -> 2.38f to 3.45f
                 DifficultyLevel.IMPOSSIBLE -> 2.55f to 3.70f
             }
             EnemyType.DEAF_DWARF -> when (difficulty) {
+                DifficultyLevel.GHOST -> 0f to 0f
                 DifficultyLevel.EASY -> 1.75f to 2.55f
                 DifficultyLevel.NORMAL -> 2.15f to 3.18f
                 DifficultyLevel.HARD -> 2.50f to 3.55f
@@ -434,18 +444,25 @@ object EnemyAiEngine {
                         (if (player.flashlightOn) 1.20f else 0.92f)
                     if (horizDist <= effectiveSight) {
                         val angleToPlayer = atan2(player.x - e.x, player.z - e.z)
+                        // Strict eye-direction vision cone: enemies ONLY see forward along their eye/head gaze,
+                        // never behind their backs!
                         val lookYaw = normalizeAngle(e.yaw + e.headYaw)
-                        val angleDiffBody = abs(normalizeAngle(angleToPlayer - e.yaw))
-                        val angleDiffHead = abs(normalizeAngle(angleToPlayer - lookYaw))
-                        val bestAngleDiff = minOf(angleDiffBody, angleDiffHead)
-                        // Within 3.85m (or on shared stairwell), enemy has full awareness so stair encounters never feel blind!
-                        val fovLimit = if (horizDist <= 3.85f || onSharedStair) PI.toFloat() else 1.24f
+                        val angleDiffEyes = abs(normalizeAngle(angleToPlayer - lookYaw))
+                        val fovLimit = when {
+                            aiState == EnemyAiState.CHASE -> 1.38f        // ~158 deg tunnel-locked chase cone
+                            aiState == EnemyAiState.SUSPICIOUS ||
+                                aiState == EnemyAiState.INVESTIGATE ||
+                                aiState == EnemyAiState.INSPECTING -> 1.24f // ~142 deg alert scan cone
+                            onSharedStair -> 1.32f
+                            else -> 1.12f                                 // ~128 deg natural patrol cone
+                        }
+                        val tactileBump = !player.isCrouching && horizDist < 0.88f && sameFloor
                         val clearSight = if (sameFloor) {
                             hasReliableLineOfSight(e.floor, e.x, e.z, player.x, player.z, horizDist, doors, puzzle)
                         } else {
                             hasStairLineOfSight(e.floor, e.x, e.z, player.floor, player.x, player.z, doors, puzzle)
                         }
-                        if (bestAngleDiff <= fovLimit && clearSight) {
+                        if ((angleDiffEyes <= fovLimit || tactileBump) && clearSight) {
                             canSeePlayer = true
                         }
                     }
@@ -653,14 +670,24 @@ object EnemyAiEngine {
                         searchSweep = 0f
                     }
                 } else if (aiState == EnemyAiState.INSPECTING || aiState == EnemyAiState.SEARCH) {
-                    if (inspectionTimer <= 0f && memoryTimer <= 0f) {
+                    // Always exit inspection promptly when inspectionTimer elapses — never freeze waiting for memoryTimer!
+                    if (inspectionTimer <= 0f) {
                         hasSpottedScreamPlayed = false
+                        memoryTimer = 0f
                         if (e.requiresProvocation) {
                             isProvoked = false
                             aiState = EnemyAiState.PASSIVE_WORK
                         } else {
                             aiState = EnemyAiState.PATROL
                         }
+                        if (e.waypoints.isNotEmpty()) {
+                            val curWp = e.waypoints[waypointIndex % e.waypoints.size]
+                            val (cwx, cwz) = ManorMap.tileCenter(curWp.tx, curWp.tz)
+                            if (e.floor == curWp.floor && hypot(cwx - e.x, cwz - e.z) < 1.35f) {
+                                waypointIndex = (waypointIndex + 1) % e.waypoints.size
+                            }
+                        }
+                        path = emptyList()
                         pathTimer = 0f
                     }
                 } else {
@@ -921,14 +948,12 @@ object EnemyAiEngine {
                         if (doorAhead != null) {
                             val (dcx, dcz) = ManorMap.tileCenter(doorAhead.gridX, doorAhead.gridZ)
                             if (hypot(dcx - newX, dcz - newZ) < 1.55f) {
-                                // Fat Cook stays in Kitchen/Dining; Worker stays strictly inside Guest House (never opens front exit)
+                                // Fat Cook stays in Kitchen/Dining; Worker patrols Detached Horse Stable & front porch; Nosferatu roams Floors 1 & 2 AND exits to Garden!
                                 val cookAllowed = !isCook || ManorMap.isInCookZone(newFloor, doorAhead.gridX, doorAhead.gridZ)
                                 val workerAllowed = !guestOnly || (doorAhead.id != DoorId.ANNEX_FRONT_DOOR &&
                                     doorAhead.id != DoorId.GUESTHOUSE_FRONT_DOOR &&
                                     ManorMap.isInGuestHouseTile(newFloor, doorAhead.gridX, doorAhead.gridZ))
-                                val nosfAllowed = !manorOnly || (doorAhead.id != DoorId.GARDEN_SERVICE_DOOR &&
-                                    doorAhead.id != DoorId.MANOR_EAST_GARDEN_DOOR &&
-                                    ManorMap.isInManorTile(newFloor, doorAhead.gridX, doorAhead.gridZ))
+                                val nosfAllowed = !manorOnly || ManorMap.isInManorTile(newFloor, doorAhead.gridX, doorAhead.gridZ)
                                 val skelAllowed = !frontGardenOnly || ManorMap.isInFrontGardenTile(newFloor, doorAhead.gridX, doorAhead.gridZ)
                                 if (cookAllowed && workerAllowed && nosfAllowed && skelAllowed && !doorAhead.isElectricFence) {
                                     doorsOpened += doorAhead.id
@@ -1000,7 +1025,7 @@ object EnemyAiEngine {
                         }
                     }
 
-                    if (moved) {
+                    if (moved && hypot(newX - e.x, newZ - e.z) > 0.008f) {
                         stuckTimer = 0f
                         if (e.canChangeFloors) {
                             newFloor = ManorMap.resolveFloorTransition(newFloor, newX, newZ)
@@ -1016,39 +1041,51 @@ object EnemyAiEngine {
                         }
                     } else {
                         stuckTimer += dt
-                        if (stuckTimer > 0.20f) {
-                            // Immediately force collider-aware A* reroute around table/furniture!
+                        if (stuckTimer > 0.18f) {
                             pathTimer = 0f
                             val (scx, scz) = ManorMap.worldToSubCell(newX, newZ)
                             val (cx, cz) = ManorMap.subCellCenter(scx, scz)
-                            val nX = newX + (cx - newX) * (dt * 4.2f).coerceAtMost(1f)
-                            val nZ = newZ + (cz - newZ) * (dt * 4.2f).coerceAtMost(1f)
+                            val nX = newX + (cx - newX) * (dt * 4.5f).coerceAtMost(1f)
+                            val nZ = newZ + (cz - newZ) * (dt * 4.5f).coerceAtMost(1f)
                             if (isAllowedStep(nX, nZ)) {
                                 newX = nX; newZ = nZ
                             }
                         }
-                        if (stuckTimer > 0.55f) {
+                        if (stuckTimer > 0.45f) {
+                            // Never freeze in place: skip blocked waypoint and actively reroute!
                             pathTimer = 0f
                             stuckTimer = 0f
                             path = emptyList()
+                            if (e.waypoints.isNotEmpty()) {
+                                waypointIndex = (waypointIndex + 1) % e.waypoints.size
+                            }
                             if (aiState == EnemyAiState.PATROL || aiState == EnemyAiState.INVESTIGATE) {
-                                waypointIndex = (waypointIndex + 1) % e.waypoints.size.coerceAtLeast(1)
-                                aiState = EnemyAiState.INSPECTING
-                                inspectionVariant = (inspectionVariant + 1) % 4
-                                inspectionTimer = 2.8f
-                                searchSweep = 0f
+                                aiState = EnemyAiState.PATROL
                             }
                         }
                     }
+                } else if (aiState == EnemyAiState.PATROL && e.waypoints.isNotEmpty()) {
+                    // Advance waypoint if already standing on top of it so patrol never stalls
+                    stuckTimer += dt
+                    if (stuckTimer > 0.35f) {
+                        stuckTimer = 0f
+                        waypointIndex = (waypointIndex + 1) % e.waypoints.size
+                        path = emptyList()
+                        pathTimer = 0f
+                    }
                 }
 
-                // Realistic head tracking toward player when spotted/suspicious
-                val targetHeadYaw = if (canSeePlayer || aiState == EnemyAiState.SUSPICIOUS) {
-                    normalizeAngle(atan2(player.x - newX, player.z - newZ) - newYaw).coerceIn(-0.68f, 0.68f)
-                } else {
-                    0f
+                // Drive realistic head gaze directly from AI state so rendered 3D eyes match the AI FOV cone 1:1
+                val targetHeadYaw = when {
+                    canSeePlayer || aiState == EnemyAiState.SUSPICIOUS ->
+                        normalizeAngle(atan2(player.x - newX, player.z - newZ) - newYaw).coerceIn(-0.72f, 0.72f)
+                    aiState == EnemyAiState.PATROL ->
+                        sin(walkPhase * 0.45f) * 0.30f
+                    aiState == EnemyAiState.INVESTIGATE ->
+                        sin(walkPhase * 0.72f) * 0.42f
+                    else -> 0f
                 }
-                headYaw += (targetHeadYaw - headYaw) * (dt * 6.5f).coerceAtMost(1f)
+                headYaw += (targetHeadYaw - headYaw) * (dt * 6.8f).coerceAtMost(1f)
 
                 if (nextNode != null && nextNode.floor == newFloor) {
                     val (nx, nz) = ManorMap.subCellCenter(nextNode.tx, nextNode.tz)
@@ -1162,8 +1199,8 @@ object EnemyAiEngine {
         puzzle: PuzzleProgress
     ): Boolean {
         if (ManorMap.hasLineOfSight(floor, ex, ez, px, pz, doors, puzzle)) return true
-        if (dist > 4.6f) return false
-        // Slight shoulder offset rays to prevent narrow doorway corners from blocking nearby vision
+        if (dist > 6.0f) return false
+        // Slight shoulder offset rays prevent narrow doorway frames from blinding an enemy looking straight inside
         val perpX = -(pz - ez) / dist.coerceAtLeast(0.01f) * 0.24f
         val perpZ = (px - ex) / dist.coerceAtLeast(0.01f) * 0.24f
         return ManorMap.hasLineOfSight(floor, ex + perpX, ez + perpZ, px, pz, doors, puzzle) ||

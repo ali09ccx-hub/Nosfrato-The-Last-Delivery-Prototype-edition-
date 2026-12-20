@@ -63,7 +63,8 @@ object GridPathfinder {
         guestHouseOnly: Boolean = false,
         frontGardenOnly: Boolean = false,
         manorOnly: Boolean = false,
-        maxVisited: Int = 1200
+        maxVisited: Int = 1200,
+        allowCrouchHoles: Boolean = false
     ): List<FloorWaypoint> {
         if (!canChangeFloors && startFloor != goalFloor) return emptyList()
         if (startFloor == goalFloor && startX == goalX && startZ == goalZ) return emptyList()
@@ -102,10 +103,10 @@ object GridPathfinder {
             for (d in DIRS) {
                 val nx = cur.x + d[0]
                 val nz = cur.z + d[1]
-                if (!isTilePassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)) continue
+                if (!isTilePassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly, allowCrouchHoles)) continue
                 if (d[0] != 0 && d[1] != 0) {
-                    if (!isTilePassable(cur.floor, cur.x + d[0], cur.z, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly) ||
-                        !isTilePassable(cur.floor, cur.x, cur.z + d[1], doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)
+                    if (!isTilePassable(cur.floor, cur.x + d[0], cur.z, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly, allowCrouchHoles) ||
+                        !isTilePassable(cur.floor, cur.x, cur.z + d[1], doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly, allowCrouchHoles)
                     ) continue
                 }
                 val nCode = pack(cur.floor, nx, nz)
@@ -170,7 +171,8 @@ object GridPathfinder {
         outdoorZoneOnly: Boolean = false,
         guestHouseOnly: Boolean = false,
         frontGardenOnly: Boolean = false,
-        manorOnly: Boolean = false
+        manorOnly: Boolean = false,
+        allowCrouchHoles: Boolean = false
     ): Boolean {
         if (floor !in 0 until ManorMap.FLOOR_COUNT || tx !in 0 until ManorMap.MAP_WIDTH || tz !in 0 until ManorMap.MAP_HEIGHT) {
             return false
@@ -182,7 +184,8 @@ object GridPathfinder {
         if (frontGardenOnly && !ManorMap.isInFrontGardenTile(floor, tx, tz)) return false
         if (manorOnly && !ManorMap.isInManorTile(floor, tx, tz)) return false
         val ch = ManorMap.tileAt(floor, tx, tz)
-        if (ManorMap.isSolidStaticTile(ch) || ManorMap.isCrouchOnlyTile(ch)) return false
+        if (ManorMap.isSolidStaticTile(ch)) return false
+        if (!allowCrouchHoles && ManorMap.isCrouchOnlyTile(ch)) return false
         if (ch == 'W' && !puzzle.mineWallBreached) return false
         if (ch == 'D' || ch == 'G') {
             val door = doors.firstOrNull { it.floor == floor && it.gridX == tx && it.gridZ == tz } ?: return false

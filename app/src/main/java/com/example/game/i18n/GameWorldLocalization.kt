@@ -115,13 +115,33 @@ object GameWorldLocalization {
     }
 
     fun difficultyName(lang: GameLanguage, level: DifficultyLevel): String = when (level) {
-        DifficultyLevel.EASY -> pick(lang, "سهل", "Easy", "Facile", "Kolay", "آسان", "Fácil", "简单", "Лёгкий", "쉬움", "簡単", "Facile", "आसान", "آسان", "Leicht", "Fácil", "Mudah")
-        DifficultyLevel.NORMAL -> pick(lang, "متوسط", "Normal", "Normal", "Orta", "متوسط", "Normal", "普通", "Средний", "보통", "普通", "Normale", "सामान्य", "درمیانہ", "Normal", "Normal", "Normal")
-        DifficultyLevel.HARD -> pick(lang, "صعب", "Hard", "Difficile", "Zor", "سخت", "Difícil", "困难", "Сложный", "어려움", "難しい", "Difficile", "कठिन", "مشکل", "Schwer", "Difícil", "Sulit")
-        DifficultyLevel.IMPOSSIBLE -> pick(lang, "مستحيل", "Impossible", "Impossible", "İmkansız", "غیرممکن", "Imposible", "地狱", "Невозможный", "불가능", "不可能", "Impossibile", "असंभव", "ناممکن", "Unmöglich", "Impossível", "Mustahil")
+        DifficultyLevel.GHOST -> pick(lang, "الشبح", "Ghost", "Fantôme", "Hayalet", "شبح", "Fantasma", "幽灵", "Призрак", "유령", "ゴースト", "Fantasma", "भूत", "بھوت", "Geist", "Fantasma", "Hantu")
+        DifficultyLevel.EASY -> pick(lang, "السهل", "Easy", "Facile", "Kolay", "آسان", "Fácil", "简单", "Лёгкий", "쉬움", "簡単", "Facile", "आसान", "آسان", "Leicht", "Fácil", "Mudah")
+        DifficultyLevel.NORMAL -> pick(lang, "المتوسط", "Normal", "Normal", "Orta", "متوسط", "Normal", "普通", "Средний", "보통", "普通", "Normale", "सामान्य", "درمیانہ", "Normal", "Normal", "Normal")
+        DifficultyLevel.HARD -> pick(lang, "الصعب", "Hard", "Difficile", "Zor", "سخت", "Difícil", "困难", "Сложный", "어려움", "難しい", "Difficile", "कठिन", "مشکل", "Schwer", "Difícil", "Sulit")
+        DifficultyLevel.IMPOSSIBLE -> pick(lang, "المستحيل", "Impossible", "Impossible", "İmkansız", "غیرممکن", "Imposible", "地狱", "Невозможный", "불가능", "不可能", "Impossibile", "असंभव", "ناممکن", "Unmöglich", "Impossível", "Mustahil")
     }
 
     fun difficultySubtitle(lang: GameLanguage, level: DifficultyLevel): String = when (level) {
+        DifficultyLevel.GHOST -> pick(
+            lang,
+            "استكشاف حر بدون أعداء أو خطر",
+            "Free exploration — no enemies or danger",
+            "Exploration libre — sans ennemis",
+            "Serbest keşif — düşman yok",
+            "گشت‌وگذار آزاد — بدون دشمن",
+            "Exploración libre — sin enemigos",
+            "自由探索 — 无敌人无危险",
+            "Свободное исследование — без врагов",
+            "자유 탐험 — 적 없음",
+            "自由探索 — 敵なし",
+            "Esplorazione libera — nessun nemico",
+            "मुक्त अन्वेषण — कोई दुश्मन नहीं",
+            "آزادانہ تلاش — کوئی دشمن نہیں",
+            "Freie Erkundung — keine Gegner",
+            "Exploração livre — sem inimigos",
+            "Eksplorasi bebas — tanpa musuh"
+        )
         DifficultyLevel.EASY -> pick(
             lang,
             "اللاعب أسرع من الجميع — تخدير دقيقتان",
@@ -399,6 +419,14 @@ object GameWorldLocalization {
         DoorId.ANNEX_GUEST_2_DOOR -> pick(lang, "غرفة الضيوف #2", "Guest Room #2", "Chambre #2", "Misafir Odası #2", "اتاق مهمان ۲", "Habitación #2", "2号客房", "Гостевая #2", "객실 #2", "客室 #2", "Camera Ospiti #2", "अतिथि कक्ष #2", "مہمان کمرہ 2", "Gästezimmer 2", "Quarto #2", "Kamar Tamu #2")
         DoorId.ANNEX_LOCKED_DOOR -> pick(lang, "غرفة مغلقة", "Locked Room", "Pièce Verrouillée", "Kilitli Oda", "اتاق قفل‌شده", "Cuarto Cerrado", "上锁房间", "Запертая комната", "잠긴 방", "施錠された部屋", "Stanza Chiusa", "बंद कक्ष", "بند کمرہ", "Verschlossener Raum", "Sala Trancada", "Ruang Terkunci")
         DoorId.ELECTRIC_FENCE_GATE -> pick(lang, "السياج الكهربائي", "Electric Fence", "Clôture Électrique", "Elektrikli Çit", "حصار برقی", "Cerca Eléctrica", "电网大门", "Электрозабор", "전기 울타리", "電気柵", "Recinzione Elettrica", "विद्युत बाड़", "برقی باڑ", "Elektrozaun", "Cerca Elétrica", "Pagar Listrik")
+        DoorId.MAIN_ENTRANCE_DOOR -> pick(lang, "المدخل الرئيسي للقصر", "Main Entrance Door", "Entrée Principale", "Ana Giriş Kapısı", "ورودی اصلی عمارت", "Puerta Principal", "庄园正门", "Главный вход", "정문", "正面玄関", "Ingresso Principale", "मुख्य प्रवेश द्वार", "مرکزی دروازہ", "Haupteingang", "Entrada Principal", "Pintu Masuk Utama")
+        DoorId.BIG_CLOSET_DOOR -> pick(lang, "باب الخزان الكبير", "Big Closet Door", "Porte Grand Placard", "Büyük Dolap Kapısı", "در انبار بزرگ", "Puerta Armario Grande", "大储藏柜门", "Дверь большой кладовой", "큰 벽장 문", "大クローゼットの扉", "Porta Grande Ripostiglio", "बड़ी अलमारी द्वार", "بڑی الماری کا دروازہ", "Große Schranktür", "Porta Armário Grande", "Pintu Lemari Besar")
+        DoorId.LIVING_ROOM_DOOR -> pick(lang, "باب غرفة الجلوس", "Living Room Door", "Porte du Salon", "Oturma Odası Kapısı", "در اتاق نشیمن", "Puerta Sala de Estar", "客厅门", "Дверь гостиной", "거실 문", "居間の扉", "Porta Soggiorno", "बैठक कक्ष द्वार", "دیوان خانہ دروازہ", "Wohnzimmertür", "Porta Sala de Estar", "Pintu Ruang Tamu")
+        DoorId.STABLE_FRONT_DOOR -> pick(lang, "باب اصطبل الأحصنة", "Horse Stable Door", "Porte de l'Écurie", "At Ahırı Kapısı", "در اصطبل اسب‌ها", "Puerta del Establo", "马厩大门", "Дверь конюшни", "마구간 문", "馬小屋の扉", "Porta Scuderia", "अस्तबल द्वार", "اصطبل کا دروازہ", "Pferdestalltür", "Porta do Estábulo", "Pintu Kandang Kuda")
+        DoorId.F2_STUDY_DOOR -> pick(lang, "باب المكتبة وغرفة الدراسة", "Library & Study Door", "Porte Bibliothèque & Étude", "Kütüphane ve Çalışma Odası", "در کتابخانه و اتاق مطالعه", "Puerta Biblioteca y Estudio", "图书馆与书房门", "Дверь библиотеки и кабинета", "도서관 및 서재 문", "図書館・書斎の扉", "Porta Biblioteca e Studio", "पुस्तकालय व अध्ययन द्वार", "لائبریری اور اسٹڈی دروازہ", "Bibliothek- & Studiertür", "Porta Biblioteca e Estudo", "Pintu Perpustakaan & Belajar")
+        DoorId.F2_BATHROOM_DOOR -> pick(lang, "باب حمام الطابق الثاني", "Upper Bathroom Door", "Porte Salle de Bain 2e", "Üst Kat Banyo Kapısı", "در حمام طبقه دوم", "Puerta Baño Superior", "二楼浴室门", "Дверь ванной (2 эт.)", "2층 욕실 문", "2階浴室の扉", "Porta Bagno Superiore", "ऊपरी बाथरूम द्वार", "اوپری غسل خانہ دروازہ", "Oberes Badezimmer", "Porta Banheiro Superior", "Pintu Kamar Mandi Atas")
+        DoorId.F2_HOBBIES_DOOR -> pick(lang, "باب غرفة الهوايات والعمل", "Hobbies & Work Room Door", "Porte Atelier et Loisirs", "Hobi ve Çalışma Odası", "در اتاق سرگرمی و کار", "Puerta Taller y Aficiones", "爱好与工作室门", "Дверь мастерской", "취미 및 작업실 문", "趣味・作業室の扉", "Porta Stanza Hobby", "शौक व कार्य कक्ष द्वार", "شوق اور ورک روم دروازہ", "Hobby- & Werkraumtür", "Porta Oficina e Hobbies", "Pintu Ruang Hobi & Kerja")
+        DoorId.F2_LARGE_STORAGE_DOOR -> pick(lang, "باب غرفة التخزين الكبيرة", "Large Storage Room Door", "Porte Grande Réserve", "Büyük Depo Odası Kapısı", "در اتاق انبار بزرگ", "Puerta Gran Almacén", "大储藏室门", "Дверь большой кладовой", "대형 창고 문", "大倉庫の扉", "Porta Grande Deposito", "बड़ा भंडार कक्ष द्वार", "بڑے اسٹور روم کا دروازہ", "Großer Lagerraum", "Porta Grande Depósito", "Pintu Ruang Gudang Besar")
     }
 
     fun furnitureKindName(lang: GameLanguage, kind: FurnitureKind): String = when (kind) {
@@ -516,6 +544,15 @@ object GameWorldLocalization {
         "f2_west_study" -> pick(lang, "المكتب الغربي", "West Study", "Bureau Ouest", "Batı Çalışma Odası", "اتاق مطالعه غربی", "Estudio Oeste", "西书房", "Западный кабинет", "서쪽 서재", "西書斎", "Studio Ovest", "पश्चिमी अध्ययन कक्ष", "مغربی اسٹڈی", "Weststudierstube", "Estudo Oeste", "Ruang Belajar Barat")
         "f2_bedroom_east" -> pick(lang, "غرفة النوم الشرقية", "East Bedroom", "Chambre Est", "Doğu Yatak Odası", "اتاق خواب شرقی", "Dormitorio Este", "东卧室", "Восточная спальня", "동쪽 침실", "東寝室", "Camera Est", "पूर्वी शयनकक्ष", "مشرقی بیڈروم", "Ostschlafzimmer", "Quarto Leste", "Kamar Timur")
         "f2_reading_nook" -> pick(lang, "ركن القراءة", "Reading Nook", "Coin Lecture", "Okuma Köşesi", "گوشه مطالعه", "Rincón Lectura", "阅读角", "Уголок чтения", "독서 코너", "読書コーナー", "Angolo Lettura", "वाचन कोना", "مطالعہ گوشہ", "Leseecke", "Canto de Leitura", "Sudut Baca")
+        "horse_stable" -> pick(lang, "اصطبل الأحصنة", "Horse Stable", "Écurie", "At Ahırı", "اصطبل اسب‌ها", "Establo", "马厩", "Конюшня", "마구간", "馬小屋", "Scuderia", "अस्तबल", "اصطبل", "Pferdestall", "Estábulo", "Kandang Kuda")
+        "storage_main" -> pick(lang, "المخزن", "Storage Room", "Réserve", "Depo", "انبار", "Almacén", "储藏室", "Кладовая", "창고", "倉庫", "Deposito", "भंडार कक्ष", "اسٹور روم", "Lagerraum", "Depósito", "Ruang Gudang")
+        "big_closet" -> pick(lang, "خزان كبير", "Big Closet", "Grand Placard", "Büyük Dolap", "انبار بزرگ", "Armario Grande", "大储藏柜", "Большая кладовая", "큰 벽장", "大クローゼット", "Grande Ripostiglio", "बड़ी अलमारी", "بڑی الماری", "Großer Schrank", "Armário Grande", "Lemari Besar")
+        "bathroom_f1" -> pick(lang, "الحمام", "Bathroom", "Salle de Bain", "Banyo", "حمام", "Baño", "浴室", "Ванная", "욕실", "浴室", "Bagno", "बाथरूम", "غسل خانہ", "Badezimmer", "Banheiro", "Kamar Mandi")
+        "living_room" -> pick(lang, "غرفة الجلوس", "Living Room", "Salon", "Oturma Odası", "اتاق نشیمن", "Sala de Estar", "客厅", "Гостиная", "거실", "居間", "Soggiorno", "बैठक कक्ष", "دیوان خانہ", "Wohnzimmer", "Sala de Estar", "Ruang Tamu")
+        "player_bedroom" -> pick(lang, "غرفة نوم اللاعب", "Player's Bedroom", "Chambre du Joueur", "Oyuncu Yatak Odası", "اتاق خواب بازیکن", "Dormitorio del Jugador", "玩家卧室", "Спальня игрока", "플레이어 침실", "プレイヤーの寝室", "Camera del Giocatore", "खिलाड़ी शयनकक्ष", "کھلاڑی کا بیڈروم", "Spieler-Schlafzimmer", "Quarto do Jogador", "Kamar Tidur Pemain")
+        "bathroom_f2" -> pick(lang, "الحمام", "Upper Bathroom", "Salle de Bain 2e", "Üst Kat Banyosu", "حمام طبقه دوم", "Baño Superior", "二楼浴室", "Ванная (2 эт.)", "2층 욕실", "2階浴室", "Bagno Superiore", "ऊपरी बाथरूम", "اوپری غسل خانہ", "Oberes Bad", "Banheiro Superior", "Kamar Mandi Atas")
+        "hobbies_room" -> pick(lang, "غرفة الهوايات والعمل", "Hobbies & Work Room", "Atelier et Loisirs", "Hobi ve Çalışma Odası", "اتاق سرگرمی و کار", "Taller y Aficiones", "爱好与工作室", "Мастерская", "취미 및 작업실", "趣味・作業室", "Stanza Hobby e Lavoro", "शौक व कार्य कक्ष", "شوق اور ورک روم", "Hobby- & Werkraum", "Oficina e Hobbies", "Ruang Hobi & Kerja")
+        "large_storage_f2" -> pick(lang, "غرفة التخزين الكبيرة", "Large Storage Room", "Grande Réserve", "Büyük Depo Odası", "اتاق انبار بزرگ", "Gran Almacén", "大储藏室", "Большая кладовая", "대형 창고", "大倉庫", "Grande Deposito", "बड़ा भंडार कक्ष", "بڑا اسٹور روم", "Großer Lagerraum", "Grande Depósito", "Ruang Gudang Besar")
         else -> pick(lang, "ممرات القصر", "Manor Corridors", "Couloirs du Manoir", "Malikane Koridorları", "راهروهای قصر", "Pasillos de la Mansión", "庄园走廊", "Коридоры особняка", "저택 복도", "屋敷の廊下", "Corridoi del Maniero", "हवेली गलियारा", "حویلی کی راہداری", "Herrenhausflure", "Corredores da Mansão", "Lorong Puri")
     }
 
@@ -1743,4 +1780,108 @@ object GameWorldLocalization {
         "Você sobreviveu à Mansão de Nosferatu e aos fantasmas verdes da Floresta Sombria!",
         "Kamu selamat dari Puri Nosferatu DAN lolos dari hantu hijau Hutan Gelap!"
     )
+
+    fun lobbyDifficultyLabel(lang: GameLanguage): String = pick(
+        lang,
+        "مستوى الصعوبة :", "Difficulty :", "Difficulté :", "Zorluk :",
+        "درجه سختی :", "Dificultad :", "难度 :", "Сложность :",
+        "난이도 :", "難易度 :", "Difficoltà :", "कठिनाई :",
+        "مشکل :", "Schwierigkeit :", "Dificuldade :", "Kesulitan :"
+    )
+
+    fun enemiesLabel(lang: GameLanguage): String = pick(
+        lang,
+        "الأعداء :", "Enemies :", "Ennemis :", "Düşmanlar :",
+        "دشمنان :", "Enemigos :", "敌人 :", "Враги :",
+        "적 :", "敵 :", "Nemici :", "दुश्मन :",
+        "دشمن :", "Gegner :", "Inimigos :", "Musuh :"
+    )
+
+    fun lobbyEnemyNosferatu(lang: GameLanguage): String = pick(
+        lang,
+        "نوسفراتو", "Nosferatu", "Nosferatu", "Nosferatu",
+        "نوسفراتو", "Nosferatu", "诺斯费拉图", "Носферату",
+        "노스페라투", "ノスフェラトゥ", "Nosferatu", "नोस्फेरातु",
+        "نوسفراتو", "Nosferatu", "Nosferatu", "Nosferatu"
+    )
+
+    fun lobbyEnemySkeleton(lang: GameLanguage): String = pick(
+        lang,
+        "الهيكل", "Skeleton", "Squelette", "İskelet",
+        "اسکلت", "Esqueleto", "骷髅", "Скелет",
+        "해골", "ガイコツ", "Scheletro", "कंकाल",
+        "ڈھانچہ", "Skelett", "Esqueleto", "Kerangka"
+    )
+
+    fun lobbyEnemyWorker(lang: GameLanguage): String = pick(
+        lang,
+        "الحارس العامل", "Worker Guard", "Garde Ouvrier", "İşçi Muhafız",
+        "نگهبان کارگر", "Guardia Obrero", "工人守卫", "Охранник",
+        "일꾼 경비", "作業員警備", "Guardia Operaio", "कर्मी रक्षक",
+        "مزدور محافظ", "Arbeiterwache", "Guarda Operário", "Penjaga Pekerja"
+    )
+
+    fun musicLabel(lang: GameLanguage): String = pick(
+        lang,
+        "موسيقى :", "Music :", "Musique :", "Müzik :",
+        "موسیقی :", "Música :", "音乐 :", "Музыка :",
+        "음악 :", "音楽 :", "Musica :", "संगीत :",
+        "موسیقی :", "Musik :", "Música :", "Musik :"
+    )
+
+    fun lobbyVolumeLabel(lang: GameLanguage): String = pick(
+        lang,
+        "مستوى الصوت :", "Volume :", "Volume :", "Ses Seviyesi :",
+        "میزان صدا :", "Volumen :", "音量 :", "Громкость :",
+        "음량 :", "音量 :", "Volume :", "ध्वनि स्तर :",
+        "آواز کی سطح :", "Lautstärke :", "Volume :", "Volume :"
+    )
+
+    fun lobbySensitivityLabel(lang: GameLanguage): String = pick(
+        lang,
+        "مستوى الحساسية للكاميرا :", "Camera Sensitivity :", "Sensibilité Caméra :", "Kamera Hassasiyeti :",
+        "حساسیت دوربین :", "Sensibilidad :", "镜头灵敏度 :", "Чувств. камеры :",
+        "카메라 감도 :", "カメラ感度 :", "Sensibilità :", "कैमरा संवेदनशीलता :",
+        "کیمرہ حساسیت :", "Kamerasensitivität :", "Sensibilidade :", "Sensitivitas Kamera :"
+    )
+
+    fun lobbyBrightnessLabel(lang: GameLanguage): String = pick(
+        lang,
+        "مستوى السطوع :", "Brightness :", "Luminosité :", "Parlaklık :",
+        "روشنایی :", "Brillo :", "亮度 :", "Яркость :",
+        "밝기 :", "明るさ :", "Luminosità :", "चमक :",
+        "چمک :", "Helligkeit :", "Brilho :", "Kecerahan :"
+    )
+
+    fun resolutionLabel(lang: GameLanguage): String = pick(
+        lang,
+        "الدقة :", "Resolution :", "Résolution :", "Çözünürlük :",
+        "وضوح :", "Resolución :", "分辨率 :", "Разрешение :",
+        "해상도 :", "解像度 :", "Risoluzione :", "रिज़ॉल्यूशन :",
+        "ریزولوشن :", "Auflösung :", "Resolução :", "Resolusi :"
+    )
+
+    fun shaderLabel(lang: GameLanguage): String = pick(
+        lang,
+        "الشادر :", "Shader :", "Shader :", "Gölgelendirici :",
+        "شیدر :", "Shader :", "着色器 :", "Шейдеры :",
+        "셰이더 :", "シェーダー :", "Shader :", "शेडर :",
+        "شیڈر :", "Shader :", "Shader :", "Shader :"
+    )
+
+    fun shaderOptionLabel(lang: GameLanguage, quality: Int): String = when (quality.coerceIn(0, 3)) {
+        0 -> pick(lang, "بدون شادر", "No Shader", "Sans shader", "Shader Yok", "بدون شیدر", "Sin shader", "无着色器", "Без шейд.", "셰이더 끔", "シェーダー無", "No shader", "शेडर नहीं", "بغیر شیڈر", "Ohne Shader", "Sem shader", "Tanpa shader")
+        1 -> pick(lang, "منخفض", "Low", "Bas", "Düşük", "کم", "Bajo", "低", "Низкие", "낮음", "低", "Basso", "निम्न", "کم", "Niedrig", "Baixo", "Rendah")
+        2 -> pick(lang, "متوسط", "Medium", "Moyen", "Orta", "متوسط", "Medio", "中", "Средние", "중간", "中", "Medio", "मध्यम", "درمیانہ", "Mittel", "Médio", "Sedang")
+        else -> pick(lang, "عالي", "High", "Élevé", "Yüksek", "بالا", "Alto", "高", "Высокие", "높음", "高", "Alto", "उच्च", "اعلیٰ", "Hoch", "Alto", "Tinggi")
+    }
+
+    fun fpsLabel(lang: GameLanguage): String = pick(
+        lang,
+        "كم فريم :", "Frame Rate :", "Images/s :", "FPS :",
+        "نرخ فریم :", "FPS :", "帧率 :", "Частота кадров :",
+        "프레임 :", "フレーム :", "FPS :", "फ्रेम दर :",
+        "فریم ریٹ :", "Framerate :", "FPS :", "FPS :"
+    )
 }
+

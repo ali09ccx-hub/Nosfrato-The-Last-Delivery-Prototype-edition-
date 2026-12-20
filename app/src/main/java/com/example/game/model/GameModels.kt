@@ -1,7 +1,6 @@
 package com.example.game.model
 
 enum class GameScreenMode {
-    FIRST_LAUNCH_SETUP,
     TITLE,
     LOBBY,
     LOADING,
@@ -76,8 +75,12 @@ data class GameSettings(
     val musicEnabled: Boolean = true,
     val cuteSpiderMode: Boolean = false,
     val graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
-    val shaderQuality: Int = 2, // 0 = Low, 1 = Medium, 2 = Ultra
+    val shaderQuality: Int = 3, // 0 = Off (No Shader), 1 = Low, 2 = Medium, 3 = High
+    val resolutionIndex: Int = 1, // 0 = 960x540, 1 = 1280x720, 2 = 1600x900, 3 = 1920x1080
     val targetFps: Int = 60,    // 30, 45, 60
+    val enemyNosferatuEnabled: Boolean = true,
+    val enemySkeletonEnabled: Boolean = true,
+    val enemyWorkerEnabled: Boolean = true,
     val language: GameLanguage = GameLanguage.AR,
     val showObjectiveHint: Boolean = true
 )
@@ -129,7 +132,12 @@ enum class DecorKind {
     NOSFERATU_COFFIN,
     GRAND_PIANO,
     GOTHIC_FIREPLACE,
-    ELECTRIC_FENCE_CONDUIT
+    ELECTRIC_FENCE_CONDUIT,
+    // Beta 1 Blueprint Garden & Horse Stable Props
+    STONE_WELL,
+    GARDEN_GAZEBO,
+    SKELETAL_HORSE,
+    STABLE_RAIL_DIVIDER
 }
 
 data class DecorProp(
@@ -154,6 +162,18 @@ enum class DifficultyLevel(
     val staminaRegenMultiplier: Float,
     val tranquilizeDurationSec: Float
 ) {
+    GHOST(
+        titleAr = "الشبح",
+        subtitleAr = "استكشاف حر بدون أعداء أو خطر",
+        speedMultiplier = 0.0f,
+        sightMultiplier = 0.0f,
+        hearingMultiplier = 0.0f,
+        reactionDelaySec = 999f,
+        spawnGraceSec = 999f,
+        batteryDrainMultiplier = 0.50f,
+        staminaRegenMultiplier = 1.60f,
+        tranquilizeDurationSec = 180f
+    ),
     EASY(
         titleAr = "سهل",
         subtitleAr = "اللاعب أسرع من الجميع — تخدير دقيقتان",
@@ -390,7 +410,16 @@ enum class DoorId {
     ANNEX_GUEST_1_DOOR,
     ANNEX_GUEST_2_DOOR,
     ANNEX_LOCKED_DOOR,
-    ELECTRIC_FENCE_GATE
+    ELECTRIC_FENCE_GATE,
+    // Beta 1 Blueprint Doors (Manor + Detached Horse Stable)
+    MAIN_ENTRANCE_DOOR,
+    BIG_CLOSET_DOOR,
+    LIVING_ROOM_DOOR,
+    STABLE_FRONT_DOOR,
+    F2_STUDY_DOOR,
+    F2_BATHROOM_DOOR,
+    F2_HOBBIES_DOOR,
+    F2_LARGE_STORAGE_DOOR
 }
 
 data class DoorState(

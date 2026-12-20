@@ -114,27 +114,41 @@ enum class SoundEffect {
 }
 
 /**
- * Click-Free Unified Software-Mixed Procedural Gothic Horror Audio & Dynamic Music Engine.
+ * Rebuilt Click-Free Gothic Horror Audio & Music Engine for NOSFERATO: LAST DELIVERY.
  *
- * Architecture:
- * - ONE single persistent streaming AudioTrack (44100 Hz, MODE_STREAM, generous 4x DMA buffer)
- *   mixing both the multi-track dynamic gothic horror music (Menu, Exploration, Chase, Endings)
- *   AND up to 12 polyphonic SFX voices.
- * - Eliminates Android AudioFlinger per-SFX AudioTrack creation/stop/release hardware clicks & pops!
- * - Uses continuous phase accumulators + linearly interpolated sine wavetable + smooth attack/release
- *   envelopes + anti-chirp lowpass smoothing + DC blocker + unified soft-clip limiter.
+ * Architecture (rebuilt from scratch using the exact same 88 bundled .mp3 assets):
+ * 1. Hardware-decoded Android [SoundPool] (maxStreams = 8, USAGE_GAME / SONIFICATION) for all
+ *    88 mastered assets/audio/<name>.mp3 clips — with per-category priority routing, per-effect
+ *    cooldown gating, headroom scaling (prevents hardware mixer clipping), and pause/resume safety.
+ * 2. Dedicated real-time daemon [Thread] running at [Process.THREAD_PRIORITY_AUDIO] (NOT Dispatchers.IO!)
+ *    solely for the continuous-phase gothic horror music bed (Menu, Exploration, Chase, Endings) —
+ *    zero-allocation synthesis, 4x+ DMA buffer, smooth fade-to-zero ramps on mute/pause/release,
+ *    DC blocker, anti-chirp lowpass, soft limiter, and full sleep when paused/muted/idle.
+ * 3. Guarded [MediaPlayer] for vintage gramophone vinyl disc tracks with clean pause/resume & fade.
+ * 4. Seamless PCM fallback pool for pre-load frames and headless JVM unit tests.
  */
 class SoundEngine {
     private val sampleRate = 44100
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val clips = ConcurrentHashMap<SoundEffect, ShortArray>()
-    private val lastPlayedMs = ConcurrentHashMap<SoundEffect, Long>()
+
+    // --- Hardware-decoded MP3 SoundPool pipeline ---
     private val soundPoolIds = ConcurrentHashMap<SoundEffect, Int>()
     private val soundPoolReady = ConcurrentHashMap<Int, Boolean>()
+    private val lastPlayedMs = ConcurrentHashMap<SoundEffect, Long>()
+    private val activeStreamRing = IntArray(MAX_SP_STREAMS)
+    private var activeStreamCursor = 0
     @Volatile
     private var soundPool: SoundPool? = null
     @Volatile
     private var useSoundPool = false
+    @Volatile
+    private var assetsInitStarted = false
+
+    // --- Fallback synthesized PCM voice pool (only active before MP3s finish loading or in JVM tests) ---
+    private val clips = ConcurrentHashMap<SoundEffect, ShortArray>()
+    private val voiceLock = Any()
+    private val voices = Array(MAX_FALLBACK_VOICES) { SfxVoice() }
+    private var voiceSeq = 0L
 
     private class SfxVoice {
         @Volatile var active: Boolean = false
@@ -145,36 +159,13 @@ class SoundEngine {
         var startedSeq: Long = 0L
     }
 
-    private val voiceLock = Any()
-    private val voices = Array(MAX_SFX_VOICES) { SfxVoice() }
-    private var voiceSeq = 0L
+    // --- Gramophone disc MediaPlayer ---
+    private val discPlayerLock = Any()
+    private var discPlayer: MediaPlayer? = null
+    @Volatile
+    private var discPausedByLifecycle: Boolean = false
 
-    companion object {
-        private const val MAX_SFX_VOICES = 12
-        private val EMPTY_PCM = ShortArray(0)
-        private const val SIN_TABLE_BITS = 11
-        private const val SIN_TABLE_SIZE = 1 shl SIN_TABLE_BITS // 2048
-        private const val SIN_TABLE_MASK = SIN_TABLE_SIZE - 1
-        private val SIN_TABLE = FloatArray(SIN_TABLE_SIZE + 1) { i ->
-            sin(2.0 * PI * i.toDouble() / SIN_TABLE_SIZE.toDouble()).toFloat()
-        }
-
-        // Linearly interpolated wavetable sine for phase in [0, 1) — zero quantization crackle!
-        private fun fastSin01(phase01: Float): Float {
-            val wrapped = phase01 - kotlin.math.floor(phase01)
-            val scaled = wrapped * SIN_TABLE_SIZE
-            val idx = scaled.toInt() and SIN_TABLE_MASK
-            val frac = scaled - idx
-            val a = SIN_TABLE[idx]
-            return a + (SIN_TABLE[idx + 1] - a) * frac
-        }
-
-        private fun fastSoftClip(x: Float): Float {
-            val ax = if (x < 0f) -x else x
-            return x / (1f + ax * 0.72f)
-        }
-    }
-
+    // --- Public audio controls (thread-safe volatile) ---
     @Volatile
     var isMuted: Boolean = false
 
@@ -190,13 +181,9 @@ class SoundEngine {
     @Volatile
     var sfxVolume: Float = 0.92f
 
-    private val discPlayerLock = Any()
-    private var discPlayer: MediaPlayer? = null
-
-    // Dynamic music state (lock-free volatile reads by streaming audio thread)
-    // Starts in FIRST_LAUNCH_SETUP with musicEnabled=false so ZERO music plays before player confirms setup!
+    // --- Dynamic music state ---
     @Volatile
-    private var musicMode: GameScreenMode = GameScreenMode.FIRST_LAUNCH_SETUP
+    private var musicMode: GameScreenMode = GameScreenMode.TITLE
     @Volatile
     private var musicFloor: Int = 1
     @Volatile
@@ -205,38 +192,176 @@ class SoundEngine {
     private var musicNosferatuChasing: Boolean = false
     @Volatile
     private var musicDanger: Float = 0f
+
+    // --- Engine lifecycle ---
     @Volatile
     private var released: Boolean = false
+    @Volatile
+    private var appPaused: Boolean = false
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    private val threadWakeLock = Object()
+    @Volatile
+    private var musicThread: Thread? = null
 
-    private var audioStreamJob: Job? = null
+    companion object {
+        private const val MAX_SP_STREAMS = 8
+        private const val MAX_FALLBACK_VOICES = 8
+        private const val HEADROOM_SCALE = 0.86f
+        private val EMPTY_PCM = ShortArray(0)
+
+        private const val SIN_TABLE_BITS = 11
+        private const val SIN_TABLE_SIZE = 1 shl SIN_TABLE_BITS
+        private const val SIN_TABLE_MASK = SIN_TABLE_SIZE - 1
+        private val SIN_TABLE = FloatArray(SIN_TABLE_SIZE + 1) { i ->
+            sin(2.0 * PI * i.toDouble() / SIN_TABLE_SIZE.toDouble()).toFloat()
+        }
+
+        private fun fastSin01(phase01: Float): Float {
+            val wrapped = phase01 - kotlin.math.floor(phase01)
+            val scaled = wrapped * SIN_TABLE_SIZE
+            val idx = scaled.toInt() and SIN_TABLE_MASK
+            val frac = scaled - idx
+            val a = SIN_TABLE[idx]
+            return a + (SIN_TABLE[idx + 1] - a) * frac
+        }
+
+        private fun fastSoftClip(x: Float): Float {
+            val ax = if (x < 0f) -x else x
+            return x / (1f + ax * 0.72f)
+        }
+
+        private fun effectPriority(effect: SoundEffect): Int = when (effect) {
+            SoundEffect.JUMPSCARE,
+            SoundEffect.NOSFERATU_VAMPIRE_SCREAM,
+            SoundEffect.CHASE_STING,
+            SoundEffect.CAPTURE_GRAB,
+            SoundEffect.ESCAPE_CHIME,
+            SoundEffect.BLAST_EXPLOSION,
+            SoundEffect.TRAIN_ESCAPE -> 10
+
+            SoundEffect.DOOR_CREAK,
+            SoundEffect.DOOR_SLAM,
+            SoundEffect.LOCK_RATTLE,
+            SoundEffect.SAFE_UNLOCK,
+            SoundEffect.FUSE_SNAP,
+            SoundEffect.GENERATOR_START,
+            SoundEffect.LEVER_CLUNK,
+            SoundEffect.CROWBAR_PRY,
+            SoundEffect.WIRE_CUT,
+            SoundEffect.SCREWDRIVER_WIRE,
+            SoundEffect.SPARK_FUSE,
+            SoundEffect.SHOVE_RESIST,
+            SoundEffect.PLAYER_HURT,
+            SoundEffect.STAIR_DROP_THUD,
+            SoundEffect.MENU_CLICK -> 7
+
+            SoundEffect.NOSFERATU_SPOT_GROAN,
+            SoundEffect.NOSFERATU_ROAR,
+            SoundEffect.NOSFERATU_HISS,
+            SoundEffect.NOSFERATU_LAUGH,
+            SoundEffect.NOSFERATU_DASH,
+            SoundEffect.SERVANT_ALERT,
+            SoundEffect.COOK_ROAR,
+            SoundEffect.COOK_CHOP,
+            SoundEffect.COOK_CLEAVER_STRIKE,
+            SoundEffect.SCIENTIST_SHRIEK,
+            SoundEffect.SCIENTIST_LAUGH,
+            SoundEffect.GIANT_ROAR,
+            SoundEffect.GIANT_GROAN,
+            SoundEffect.GIANT_SWALLOW,
+            SoundEffect.WORKER_ALERT,
+            SoundEffect.DEAF_DWARF_GRUNT,
+            SoundEffect.BAT_SCREECH,
+            SoundEffect.GHOST_WAIL,
+            SoundEffect.SPIDER_HISS,
+            SoundEffect.PICKUP,
+            SoundEffect.EQUIP_TOOL,
+            SoundEffect.DRAWER_OPEN,
+            SoundEffect.CHEST_OPEN,
+            SoundEffect.KNOCK_DOOR,
+            SoundEffect.DISC_INSERT,
+            SoundEffect.FUEL_POUR,
+            SoundEffect.GRAMOPHONE_PLAY,
+            SoundEffect.GENIE_SUMMON,
+            SoundEffect.TRANQ_SHOOT,
+            SoundEffect.TRANQ_RELOAD,
+            SoundEffect.KNIFE_SLASH,
+            SoundEffect.ENEMY_COLLAPSE,
+            SoundEffect.HEARTBEAT -> 5
+
+            else -> 2
+        }
+
+        private fun defaultCooldownMs(effect: SoundEffect): Long = when (effect) {
+            SoundEffect.STEP_PLAYER,
+            SoundEffect.STEP_WOOD,
+            SoundEffect.STEP_GRASS,
+            SoundEffect.STEP_NOSFERATU,
+            SoundEffect.STEP_ASSISTANT,
+            SoundEffect.STEP_COOK,
+            SoundEffect.STEP_SCIENTIST,
+            SoundEffect.STEP_SKELETON,
+            SoundEffect.STEP_DWARF,
+            SoundEffect.STEP_WORKER,
+            SoundEffect.GIANT_STOMP -> 140L
+            SoundEffect.MENU_CLICK -> 45L
+            SoundEffect.SPARK_FUSE,
+            SoundEffect.MONITOR_BEEP -> 180L
+            SoundEffect.WIND_GUST,
+            SoundEffect.FOREST_OWL -> 1200L
+            SoundEffect.HEARTBEAT -> 420L
+            else -> 80L
+        }
+
+        private fun shouldVaryPitch(effect: SoundEffect): Boolean = when (effect) {
+            SoundEffect.STEP_PLAYER,
+            SoundEffect.STEP_WOOD,
+            SoundEffect.STEP_GRASS,
+            SoundEffect.STEP_NOSFERATU,
+            SoundEffect.STEP_ASSISTANT,
+            SoundEffect.STEP_COOK,
+            SoundEffect.STEP_SCIENTIST,
+            SoundEffect.STEP_SKELETON,
+            SoundEffect.STEP_DWARF,
+            SoundEffect.STEP_WORKER,
+            SoundEffect.GIANT_STOMP,
+            SoundEffect.ITEM_LAND,
+            SoundEffect.KEY_DROP,
+            SoundEffect.METAL_DROP,
+            SoundEffect.WOOD_DROP,
+            SoundEffect.COOK_CHOP,
+            SoundEffect.SKELETON_CHATTER,
+            SoundEffect.DOOR_CREAK -> true
+            else -> false
+        }
+    }
 
     init {
+        startRealtimeMusicThread()
+        // Pre-warm only a tiny set of instant UI fallback clips in case a click arrives before SoundPool loads
         scope.launch(Dispatchers.Default) {
-            val priority = listOf(
+            val quick = listOf(
                 SoundEffect.MENU_CLICK,
                 SoundEffect.DOOR_CREAK,
-                SoundEffect.DOOR_SLAM,
                 SoundEffect.LOCK_RATTLE,
                 SoundEffect.PICKUP,
-                SoundEffect.KNOCK_DOOR
+                SoundEffect.STEP_WOOD,
+                SoundEffect.STEP_PLAYER
             )
-            val ordered = priority + SoundEffect.entries.filter { it !in priority }
-            ordered.forEachIndexed { idx, effect ->
-                if (!released) {
-                    clips[effect] = synthesize(effect)
-                    if ((idx and 3) == 3) kotlinx.coroutines.yield()
-                }
+            for (effect in quick) {
+                if (released || useSoundPool) break
+                clips.computeIfAbsent(effect) { synthesize(it) }
             }
         }
-        startUnifiedAudioStream()
     }
 
     /**
-     * Loads all 88 mastered MP3 sound effects from assets/audio/<name>.mp3 into Android SoundPool
-     * for hardware-decoded, zero-crackle playback without software-mixer contention.
+     * Loads all 88 mastered MP3 sound effects from `assets/audio/<name>.mp3` into hardware-decoded
+     * Android [SoundPool] for crystal-clear, zero-crackle, zero-lag playback.
      */
     fun initAudioAssets(context: Context) {
-        if (useSoundPool || released) return
+        if (assetsInitStarted || released) return
+        assetsInitStarted = true
         val appCtx = context.applicationContext
         runCatching {
             val attrs = AudioAttributes.Builder()
@@ -244,7 +369,7 @@ class SoundEngine {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             val pool = SoundPool.Builder()
-                .setMaxStreams(10)
+                .setMaxStreams(MAX_SP_STREAMS)
                 .setAudioAttributes(attrs)
                 .build()
             pool.setOnLoadCompleteListener { _, sampleId, status ->
@@ -256,7 +381,7 @@ class SoundEngine {
             useSoundPool = true
             scope.launch(Dispatchers.IO) {
                 val am = appCtx.assets
-                val priority = listOf(
+                val priorityOrder = listOf(
                     SoundEffect.MENU_CLICK,
                     SoundEffect.DOOR_CREAK,
                     SoundEffect.DOOR_SLAM,
@@ -265,18 +390,22 @@ class SoundEngine {
                     SoundEffect.KNOCK_DOOR,
                     SoundEffect.NOSFERATU_VAMPIRE_SCREAM,
                     SoundEffect.NOSFERATU_SPOT_GROAN,
+                    SoundEffect.CHASE_STING,
+                    SoundEffect.HEARTBEAT,
                     SoundEffect.STEP_WOOD,
                     SoundEffect.STEP_PLAYER,
                     SoundEffect.STEP_GRASS,
-                    SoundEffect.STEP_NOSFERATU
+                    SoundEffect.STEP_NOSFERATU,
+                    SoundEffect.STEP_WORKER,
+                    SoundEffect.JUMPSCARE
                 )
-                val ordered = priority + SoundEffect.entries.filter { it !in priority }
+                val ordered = priorityOrder + SoundEffect.entries.filter { it !in priorityOrder }
                 for (effect in ordered) {
                     if (released) break
                     val path = "audio/${effect.name.lowercase()}.mp3"
                     runCatching {
                         am.openFd(path).use { afd ->
-                            val sid = pool.load(afd, 1)
+                            val sid = pool.load(afd, effectPriority(effect))
                             if (sid > 0) soundPoolIds[effect] = sid
                         }
                     }
@@ -300,12 +429,44 @@ class SoundEngine {
         musicChasing = isChasing
         musicNosferatuChasing = nosferatuChasing
         musicDanger = danger.coerceIn(0f, 1f)
+        wakeMusicThread()
     }
 
-    /**
-     * Plays the vintage gramophone vinyl disc on the Third Floor using the bundled raw MP3 tracks
-     * cleanly via MediaPlayer (Disc 1/3 -> disc_track_1, Disc 2/4 -> disc_track_2).
-     */
+    /** Cleanly pauses all active audio streams on Activity.onPause() to prevent hardware pops. */
+    fun pauseAll() {
+        appPaused = true
+        runCatching { soundPool?.autoPause() }
+        synchronized(voiceLock) {
+            for (v in voices) v.active = false
+        }
+        synchronized(discPlayerLock) {
+            val mp = discPlayer
+            if (mp != null) {
+                runCatching {
+                    if (mp.isPlaying) {
+                        mp.pause()
+                        discPausedByLifecycle = true
+                    }
+                }
+            }
+        }
+        wakeMusicThread()
+    }
+
+    /** Cleanly resumes active audio streams on Activity.onResume(). */
+    fun resumeAll() {
+        if (released) return
+        appPaused = false
+        runCatching { soundPool?.autoResume() }
+        synchronized(discPlayerLock) {
+            if (discPausedByLifecycle && !isMuted && masterVolume > 0.01f) {
+                discPausedByLifecycle = false
+                runCatching { discPlayer?.start() }
+            }
+        }
+        wakeMusicThread()
+    }
+
     fun playDiscTrack(context: Context, discNumber: Int) {
         play(SoundEffect.DISC_INSERT, 0.88f, minIntervalMs = 0L)
         if (released || isMuted || masterVolume <= 0.01f) return
@@ -315,17 +476,19 @@ class SoundEngine {
         }
         runCatching {
             synchronized(discPlayerLock) {
+                discPausedByLifecycle = false
                 discPlayer?.runCatching {
+                    setVolume(0f, 0f)
                     if (isPlaying) stop()
                     release()
                 }
                 discPlayer = null
                 val mp = MediaPlayer.create(context.applicationContext, resId) ?: return@synchronized
                 val vol = if (isMuted || masterVolume <= 0.01f) 0f
-                else (masterVolume * maxOf(musicVolume, 0.35f)).coerceIn(0f, 1f)
+                else (masterVolume * maxOf(musicVolume, 0.35f) * HEADROOM_SCALE).coerceIn(0f, 0.92f)
                 mp.isLooping = true
                 mp.setVolume(vol, vol)
-                mp.start()
+                if (!appPaused) mp.start() else discPausedByLifecycle = true
                 discPlayer = mp
             }
         }.onFailure {
@@ -338,16 +501,19 @@ class SoundEngine {
             synchronized(discPlayerLock) {
                 val mp = discPlayer ?: return
                 val vol = if (isMuted || masterVolume <= 0.01f) 0f
-                else (masterVolume * maxOf(musicVolume, 0.25f)).coerceIn(0f, 1f)
+                else (masterVolume * maxOf(musicVolume, 0.25f) * HEADROOM_SCALE).coerceIn(0f, 0.92f)
                 mp.setVolume(vol, vol)
             }
         }
+        wakeMusicThread()
     }
 
     fun stopDiscTrack() {
         runCatching {
             synchronized(discPlayerLock) {
+                discPausedByLifecycle = false
                 discPlayer?.runCatching {
+                    setVolume(0f, 0f)
                     if (isPlaying) stop()
                     release()
                 }
@@ -359,43 +525,54 @@ class SoundEngine {
     fun release() {
         released = true
         stopDiscTrack()
-        runCatching { soundPool?.release() }
+        synchronized(voiceLock) {
+            for (v in voices) v.active = false
+        }
+        runCatching {
+            soundPool?.autoPause()
+            soundPool?.release()
+        }
         soundPool = null
         useSoundPool = false
         soundPoolIds.clear()
         soundPoolReady.clear()
-        audioStreamJob?.cancel()
+        wakeMusicThread()
+        runCatching { musicThread?.join(250L) }
+        musicThread = null
         scope.cancel()
     }
 
     fun play(effect: SoundEffect, volume: Float = 0.85f, minIntervalMs: Long = 90L) {
-        if (released || isMuted || masterVolume <= 0.01f || sfxVolume <= 0.01f) return
-        val vol = (volume * masterVolume * sfxVolume).coerceIn(0.02f, 1.0f)
+        if (released || appPaused || isMuted || masterVolume <= 0.01f || sfxVolume <= 0.01f) return
+        val effMinGap = maxOf(minIntervalMs, defaultCooldownMs(effect))
         val now = System.currentTimeMillis()
         val prev = lastPlayedMs[effect] ?: 0L
-        if (now - prev < minIntervalMs) return
+        if (now - prev < effMinGap) return
         lastPlayedMs[effect] = now
 
-        val varyPitch = effect == SoundEffect.STEP_PLAYER || effect == SoundEffect.STEP_WOOD ||
-            effect == SoundEffect.STEP_GRASS || effect == SoundEffect.STEP_NOSFERATU ||
-            effect == SoundEffect.STEP_ASSISTANT || effect == SoundEffect.STEP_COOK ||
-            effect == SoundEffect.STEP_SCIENTIST || effect == SoundEffect.STEP_SKELETON ||
-            effect == SoundEffect.STEP_DWARF || effect == SoundEffect.STEP_WORKER ||
-            effect == SoundEffect.GIANT_STOMP || effect == SoundEffect.ITEM_LAND ||
-            effect == SoundEffect.KEY_DROP || effect == SoundEffect.METAL_DROP ||
-            effect == SoundEffect.WOOD_DROP || effect == SoundEffect.COOK_CHOP ||
-            effect == SoundEffect.SKELETON_CHATTER || effect == SoundEffect.DOOR_CREAK
-        val rateMult = if (varyPitch) 0.94f + Random.nextFloat() * 0.12f else 1.0f
+        val vol = (volume * masterVolume * sfxVolume * HEADROOM_SCALE).coerceIn(0.02f, 0.94f)
+        val rateMult = if (shouldVaryPitch(effect)) {
+            0.94f + Random.nextFloat() * 0.12f
+        } else {
+            1.0f
+        }
+        val priority = effectPriority(effect)
 
-        // Primary path: play mastered MP3 asset via hardware-decoded Android SoundPool (zero crackling!)
+        // Primary path: hardware-decoded bundled .mp3 asset via Android SoundPool
         val pool = soundPool
         val sid = soundPoolIds[effect]
         if (useSoundPool && pool != null && sid != null && soundPoolReady[sid] == true) {
-            pool.play(sid, vol, vol, 1, 0, rateMult)
+            runCatching {
+                val streamId = pool.play(sid, vol, vol, priority, 0, rateMult)
+                if (streamId > 0) {
+                    activeStreamRing[activeStreamCursor] = streamId
+                    activeStreamCursor = (activeStreamCursor + 1) % MAX_SP_STREAMS
+                }
+            }
             return
         }
 
-        // Fallback path (pre-load window or headless JVM tests): play synthesized PCM voice
+        // Secondary path: pre-load window / headless JVM fallback voice
         val pcm = clips[effect] ?: return
         if (pcm.isEmpty()) return
         synchronized(voiceLock) {
@@ -416,14 +593,25 @@ class SoundEngine {
             slot.startedSeq = ++voiceSeq
             slot.active = true
         }
+        wakeMusicThread()
+    }
+
+    private fun wakeMusicThread() {
+        synchronized(threadWakeLock) {
+            threadWakeLock.notifyAll()
+        }
     }
 
     // =========================================================================
-    // SINGLE UNIFIED STREAMING MIXER (GOTHIC MENU, EXPLORATION & CHASE MUSIC + 12 SFX VOICES)
-    // Continuous-phase 44.1 kHz synthesis with anti-chirp lowpass smoothing & DC blocker.
+    // DEDICATED REAL-TIME AUDIO THREAD (Process.THREAD_PRIORITY_AUDIO)
+    // Zero-allocation gothic horror music engine with generous DMA buffer & fade-to-zero ramps.
+    // Sleeps cleanly when paused/muted/idle so zero CPU is wasted and zero pops occur!
     // =========================================================================
-    private fun startUnifiedAudioStream() {
-        audioStreamJob = scope.launch(Dispatchers.IO) {
+    private fun startRealtimeMusicThread() {
+        val thread = Thread({
+            runCatching {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
+            }
             var track: AudioTrack? = null
             try {
                 val minBuf = AudioTrack.getMinBufferSize(
@@ -431,9 +619,10 @@ class SoundEngine {
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT
                 )
-                if (minBuf <= 0) return@launch
-                val chunkSamples = 2048
-                val bufferBytes = maxOf(minBuf * 8, chunkSamples * 16)
+                if (minBuf <= 0) return@Thread
+
+                val chunkSamples = 1024
+                val bufferBytes = maxOf(minBuf * 4, chunkSamples * 16)
 
                 track = AudioTrack.Builder()
                     .setAudioAttributes(
@@ -453,9 +642,10 @@ class SoundEngine {
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
 
-                track.play()
-
                 val pcm = ShortArray(chunkSamples)
+                val activeVoices = arrayOfNulls<SfxVoice>(MAX_FALLBACK_VOICES)
+                var isPlayingTrack = false
+
                 var sampleIndex = 0L
                 var chaseMix = 0f
                 var nosfMix = 0f
@@ -480,7 +670,6 @@ class SoundEngine {
                 var lubOscPh = 0f
                 var dubOscPh = 0f
 
-                // Musical continuous-phase accumulators (Main Menu, Exploration & Chase themes)
                 var padRootPh = 0f
                 var padFifthPh = 0f
                 var padThirdPh = 0f
@@ -512,9 +701,8 @@ class SoundEngine {
                 var prevChaseOstEnv = 0f
                 var prevChaseStabEnv = 0f
 
-                // D Harmonic Minor menu arpeggio & chord roots
-                val menuRoots = floatArrayOf(73.42f, 58.27f, 65.41f, 55.00f) // D2, Bb1, C2, A1
-                val menuThirds = floatArrayOf(174.61f, 146.83f, 155.56f, 138.59f) // F3, D3, Eb3, C#3
+                val menuRoots = floatArrayOf(73.42f, 58.27f, 65.41f, 55.00f)
+                val menuThirds = floatArrayOf(174.61f, 146.83f, 155.56f, 138.59f)
                 val menuBellSeq = floatArrayOf(
                     293.66f, 349.23f, 440.00f, 466.16f,
                     440.00f, 392.00f, 349.23f, 329.63f,
@@ -530,21 +718,58 @@ class SoundEngine {
                     58.27f, 73.42f, 69.30f, 82.41f
                 )
 
-                val activeVoices = arrayOfNulls<SfxVoice>(MAX_SFX_VOICES)
-
-                while (isActive && !released) {
+                while (!released) {
+                    val pausedNow = appPaused
                     val mutedNow = isMuted || masterVolume <= 0.01f
                     val mode = musicMode
                     val fl = musicFloor
                     val musicVolNow = musicVolume.coerceIn(0f, 1f)
-                    val musicAllowed = !mutedNow && musicEnabled && musicVolNow > 0.01f && mode != GameScreenMode.FIRST_LAUNCH_SETUP
+                    val musicAllowed = !pausedNow && !mutedNow && musicEnabled &&
+                        musicVolNow > 0.01f
+
+                    var activeVoiceCount = 0
+                    if (!pausedNow && !mutedNow) {
+                        synchronized(voiceLock) {
+                            for (v in voices) {
+                                if (v.active && activeVoiceCount < MAX_FALLBACK_VOICES) {
+                                    activeVoices[activeVoiceCount++] = v
+                                }
+                            }
+                        }
+                    }
+
+                    // Smoothly sleep AudioTrack when idle/paused/muted so zero clicks or CPU burn occur
+                    if (!musicAllowed && smoothGain < 0.0005f && activeVoiceCount == 0) {
+                        if (isPlayingTrack) {
+                            // Write one short silent tail to prevent end-of-stream pop before pausing
+                            pcm.fill(0)
+                            track.write(pcm, 0, chunkSamples)
+                            runCatching { track.pause() }
+                            isPlayingTrack = false
+                            dcPrevIn = 0f
+                            dcPrevOut = 0f
+                            lpAntiChirp = 0f
+                        }
+                        synchronized(threadWakeLock) {
+                            if (!released && (appPaused || isMuted || masterVolume <= 0.01f || !musicEnabled)) {
+                                runCatching { threadWakeLock.wait(220L) }
+                            }
+                        }
+                        continue
+                    }
+
+                    if (!isPlayingTrack) {
+                        runCatching { track.play() }
+                        isPlayingTrack = true
+                    }
+
                     val chasing = musicAllowed && musicChasing && mode == GameScreenMode.PLAYING
                     val nosfChase = musicNosferatuChasing && chasing
                     val danger = if (mode == GameScreenMode.PLAYING) musicDanger else 0f
-                    val baseVol = masterVolume * musicVolNow
+                    val baseVol = masterVolume * musicVolNow * HEADROOM_SCALE
                     val targetGain = if (!musicAllowed) 0f else when (mode) {
-                        GameScreenMode.PAUSED -> baseVol * 0.18f
-                        GameScreenMode.LOADING -> baseVol * 0.20f
+                        GameScreenMode.PAUSED -> baseVol * 0.16f
+                        GameScreenMode.LOADING -> baseVol * 0.18f
                         GameScreenMode.INTRO, GameScreenMode.PART2_INTRO -> baseVol * 0.34f
                         GameScreenMode.DEATH_CUTSCENE -> baseVol * 0.40f
                         else -> baseVol * 0.44f
@@ -560,62 +785,45 @@ class SoundEngine {
                     val wantChase = if (chasing) 1f else 0f
                     val wantNosf = if (nosfChase) 1f else 0f
 
-                    var activeVoiceCount = 0
-                    synchronized(voiceLock) {
-                        for (v in voices) {
-                            if (v.active) {
-                                activeVoices[activeVoiceCount++] = v
-                            }
-                        }
-                    }
-
-                    if ((!musicAllowed && smoothGain < 0.0005f) && (mutedNow || activeVoiceCount == 0)) {
-                        pcm.fill(0)
-                        sampleIndex += chunkSamples
-                        val written = track.write(pcm, 0, chunkSamples)
-                        if (written < 0) break
-                        continue
-                    }
-
                     var idx = 0
                     while (idx < chunkSamples) {
                         val end = minOf(idx + blockSize, chunkSamples)
                         val tBlock = (sampleIndex + idx).toDouble() / sampleRate.toDouble()
                         val tfB = tBlock.toFloat()
 
-                        chaseMix += (wantChase - chaseMix) * (if (wantChase > chaseMix) 3.4f else 0.70f) * blockDt
-                        nosfMix += (wantNosf - nosfMix) * (if (wantNosf > nosfMix) 2.6f else 0.65f) * blockDt
-                        titleMix += (wantTitle - titleMix) * 1.8f * blockDt
-                        f0Mix += (wantF0 - f0Mix) * 1.4f * blockDt
-                        f1Mix += (wantF1 - f1Mix) * 1.4f * blockDt
-                        f2Mix += (wantF2 - f2Mix) * 1.4f * blockDt
-                        endMix += (wantEnd - endMix) * 1.6f * blockDt
+                        chaseMix += (wantChase - chaseMix) * (if (wantChase > chaseMix) 3.4f else 0.75f) * blockDt
+                        nosfMix += (wantNosf - nosfMix) * (if (wantNosf > nosfMix) 2.6f else 0.70f) * blockDt
+                        titleMix += (wantTitle - titleMix) * 2.0f * blockDt
+                        f0Mix += (wantF0 - f0Mix) * 1.5f * blockDt
+                        f1Mix += (wantF1 - f1Mix) * 1.5f * blockDt
+                        f2Mix += (wantF2 - f2Mix) * 1.5f * blockDt
+                        endMix += (wantEnd - endMix) * 1.8f * blockDt
                         failMix += (wantFail - failMix) * 2.0f * blockDt
                         prevSmoothGain = smoothGain
-                        smoothGain += (targetGain - smoothGain) * 5.0f * blockDt
+                        val gainRate = if (targetGain < smoothGain) 9.5f else 4.8f
+                        smoothGain += (targetGain - smoothGain) * (gainRate * blockDt).coerceAtMost(1f)
+                        if (!musicAllowed && smoothGain < 0.0004f) smoothGain = 0f
 
                         val gustWave = 0.50f + 0.35f * fastSin01(0.09f * tfB)
                         val windLowFreq = 125f + 55f * fastSin01(0.06f * tfB) + f2Mix * 45f
                         val windSwell = gustWave * (0.48f + danger * 0.25f + failMix * 0.40f)
 
-                        // Main Menu / Mode harmonic progression (4s bars)
                         val barIdx = ((tBlock / 4.0).toInt()) and 3
                         val padRootFreq = when {
-                            endMix > 0.5f -> 98.00f // G2 uplifting escape
-                            failMix > 0.5f -> 55.00f // A1 funeral bass
-                            f0Mix > 0.5f -> 65.41f // C2 crypt drone
-                            f2Mix > 0.5f -> 82.41f // E2 tower strings
+                            endMix > 0.5f -> 98.00f
+                            failMix > 0.5f -> 55.00f
+                            f0Mix > 0.5f -> 65.41f
+                            f2Mix > 0.5f -> 82.41f
                             else -> menuRoots[barIdx]
                         }
                         val thirdFreq = when {
-                            endMix > 0.5f -> 246.94f // B3 major
-                            failMix > 0.5f -> 130.81f // C3 somber minor
-                            f0Mix > 0.5f -> 155.56f // Eb3 crypt
-                            f2Mix > 0.5f -> 196.00f // G3 gallery
+                            endMix > 0.5f -> 246.94f
+                            failMix > 0.5f -> 130.81f
+                            f0Mix > 0.5f -> 155.56f
+                            f2Mix > 0.5f -> 196.00f
                             else -> menuThirds[barIdx]
                         }
 
-                        // Bell / Celesta arpeggio step (Main Menu = 0.75s, Manor F1/F2 = 1.15s)
                         val stepDur = if (titleMix > 0.35f) 0.75 else 1.15
                         val stepPos = tBlock / stepDur
                         val stepIdx = stepPos.toInt()
@@ -625,37 +833,35 @@ class SoundEngine {
                         } else {
                             exploreLeadSeq[stepIdx and 7]
                         }
-                        val bellAtk = (stepFrac / 0.04f).coerceIn(0f, 1f)
-                        val bellTail = ((1f - stepFrac) / 0.08f).coerceIn(0f, 1f)
+                        val bellAtk = (stepFrac / 0.045f).coerceIn(0f, 1f)
+                        val bellTail = ((1f - stepFrac) / 0.09f).coerceIn(0f, 1f)
                         val bellEnv = bellAtk * bellTail * exp(-stepFrac * 3.1f) *
                             (titleMix * 0.90f + f1Mix * 0.52f + f2Mix * 0.45f + endMix * 0.55f)
 
-                        // Chase music driving 8th-note ostinato & horror stabs (~3.0 to 3.8 notes/sec)
                         val chaseTempo = 2.95 + (danger * 0.65) + (nosfMix * 0.45)
                         val chasePos = tBlock * chaseTempo
                         val chaseIdx = chasePos.toInt()
                         val chaseFrac = (chasePos - chaseIdx).toFloat()
                         val chaseOstFreq = chaseBassSeq[chaseIdx and 7] * (1f + nosfMix * 0.06f)
-                        val chaseOstEnv = (chaseFrac / 0.05f).coerceIn(0f, 1f) *
-                            ((1f - chaseFrac) / 0.08f).coerceIn(0f, 1f) * exp(-chaseFrac * 2.4f)
+                        val chaseOstEnv = (chaseFrac / 0.055f).coerceIn(0f, 1f) *
+                            ((1f - chaseFrac) / 0.09f).coerceIn(0f, 1f) * exp(-chaseFrac * 2.4f)
                         val stabBeat = (chaseIdx and 1) == 0 || nosfMix > 0.45f
                         val chaseStabEnv = if (stabBeat) {
-                            (chaseFrac / 0.04f).coerceIn(0f, 1f) *
-                                ((1f - chaseFrac) / 0.10f).coerceIn(0f, 1f) * exp(-chaseFrac * 4.0f) *
+                            (chaseFrac / 0.045f).coerceIn(0f, 1f) *
+                                ((1f - chaseFrac) / 0.11f).coerceIn(0f, 1f) * exp(-chaseFrac * 4.0f) *
                                 (0.45f + nosfMix * 0.55f)
                         } else 0f
 
-                        // Heartbeat & panic rush envelope during chases (1.45 Hz -> 2.35 Hz)
                         val heartRateHz = 1.45f + danger * 0.65f + chaseMix * 0.35f
                         heartPh += heartRateHz * blockDt
                         if (heartPh >= 1f) heartPh -= 1f
                         val lubEnv = if (heartPh < 0.16f) {
                             val u = heartPh / 0.16f
-                            exp(-u * 4.2f) * (u / 0.12f).coerceIn(0f, 1f)
+                            exp(-u * 4.2f) * (u / 0.14f).coerceIn(0f, 1f)
                         } else 0f
                         val dubEnv = if (heartPh in 0.22f..0.40f) {
                             val u = (heartPh - 0.22f) / 0.18f
-                            exp(-u * 4.8f) * (u / 0.12f).coerceIn(0f, 1f) * 0.78f
+                            exp(-u * 4.8f) * (u / 0.14f).coerceIn(0f, 1f) * 0.78f
                         } else 0f
 
                         val ambientDuck = 1f - chaseMix * 0.78f
@@ -707,7 +913,6 @@ class SoundEngine {
 
                             val airLow = windBpLow.process(lpPink, sWindLow, 1.5f)
 
-                            // Advance warm cathedral organ pad oscillators (soft rich low harmonics)
                             padRootPh += sPadFreq * invSr; if (padRootPh >= 1f) padRootPh -= 1f
                             padFifthPh += (sPadFreq * 1.4983f) * invSr; if (padFifthPh >= 1f) padFifthPh -= 1f
                             padThirdPh += sThirdFreq * invSr; if (padThirdPh >= 1f) padThirdPh -= 1f
@@ -717,51 +922,43 @@ class SoundEngine {
                             val organThird = fastSin01(padThirdPh) * 0.22f + fastSin01(padThirdPh * 2f) * 0.08f
                             val cathedralPad = organRoot + organFifth + organThird
 
-                            // Celesta / Music-box bell voice (clean rounded harmonics -> zero chirping!)
                             bellPh += sBellFreq * invSr; if (bellPh >= 1f) bellPh -= 1f
                             bellH2Ph += (sBellFreq * 2f) * invSr; if (bellH2Ph >= 1f) bellH2Ph -= 1f
                             val bellTone = (fastSin01(bellPh) * 0.78f + fastSin01(bellH2Ph) * 0.22f) * sBellEnv * 0.34f
 
                             var musicSample = 0f
                             if (titleMix > 0.004f) {
-                                // Main Menu Gothic Theme: solemn cathedral organ + celesta arpeggio + distant night wind
                                 val titleWind = (airLow * 0.22f + lpSubRumble * 0.95f) * sSwell
                                 musicSample += (cathedralPad * 0.46f + bellTone * 1.05f + titleWind * 0.55f) * titleMix
                             }
                             if (f0Mix > 0.004f) {
-                                // Basement / Mine theme: deep subterranean organ pedal + cold wind
                                 exploreBassPh += 55.0f * invSr; if (exploreBassPh >= 1f) exploreBassPh -= 1f
                                 val mineDrone = fastSin01(exploreBassPh) * 0.38f + fastSin01(exploreBassPh * 1.5f) * 0.16f
                                 musicSample += (mineDrone * 0.50f + cathedralPad * 0.25f + (lpSubRumble * 1.2f + airLow * 0.25f) * sSwell) * f0Mix
                             }
                             if (f1Mix > 0.004f) {
-                                // Main Manor F1/F3 theme: shadowed strings + eerie manor music box
                                 exploreLeadPh += (sThirdFreq * 0.5f) * invSr; if (exploreLeadPh >= 1f) exploreLeadPh -= 1f
                                 val manorStrings = fastSin01(exploreLeadPh) * 0.22f + cathedralPad * 0.32f
                                 musicSample += (manorStrings + bellTone * 0.85f + airLow * 0.16f * sSwell) * f1Mix
                             }
                             if (f2Mix > 0.004f) {
-                                // Upper Manor / Dark Forest: windswept haunted organ + twilight chime
                                 musicSample += (cathedralPad * 0.36f + bellTone * 0.72f + (airLow * 0.30f + lpSubRumble * 0.85f) * sSwell) * f2Mix
                             }
                             if (endMix > 0.004f) {
-                                // Victory sunrise theme
                                 musicSample += (cathedralPad * 0.48f + bellTone * 0.95f + airLow * 0.14f) * endMix
                             }
                             if (failMix > 0.004f) {
-                                // Death / Game-Over requiem organ + thunder rumble
                                 musicSample += (cathedralPad * 0.54f + (airLow * 0.34f + lpSubRumble * 1.5f) * sSwell) * failMix
                             }
 
                             var chaseSample = 0f
                             if (chaseMix > 0.004f) {
-                                // Intense Horror Chase Music: driving low string ostinato + tritone horror stabs + chest heartbeat!
                                 chaseOstPh += sChaseOstFreq * invSr; if (chaseOstPh >= 1f) chaseOstPh -= 1f
                                 val ost = (fastSin01(chaseOstPh) * 0.52f + fastSin01(chaseOstPh * 2f) * 0.32f +
                                     fastSin01(chaseOstPh * 3f) * 0.14f) * sChaseOstEnv * 0.62f
 
                                 chaseStab1Ph += (293.66f + nosfMix * 17.46f) * invSr; if (chaseStab1Ph >= 1f) chaseStab1Ph -= 1f
-                                chaseStab2Ph += (415.30f + nosfMix * 24.70f) * invSr; if (chaseStab2Ph >= 1f) chaseStab2Ph -= 1f // Tritone/dim horror interval
+                                chaseStab2Ph += (415.30f + nosfMix * 24.70f) * invSr; if (chaseStab2Ph >= 1f) chaseStab2Ph -= 1f
                                 val stabs = (fastSin01(chaseStab1Ph) * 0.50f + fastSin01(chaseStab2Ph) * 0.44f) * sChaseStabEnv * 0.34f
 
                                 chasePadPh += 146.83f * invSr; if (chasePadPh >= 1f) chasePadPh -= 1f
@@ -777,7 +974,7 @@ class SoundEngine {
                             }
 
                             var sfxSum = 0f
-                            if (activeVoiceCount > 0 && !mutedNow) {
+                            if (activeVoiceCount > 0 && !mutedNow && !pausedNow) {
                                 for (vIdx in 0 until activeVoiceCount) {
                                     val v = activeVoices[vIdx] ?: continue
                                     if (!v.active) continue
@@ -796,13 +993,12 @@ class SoundEngine {
                                 }
                             }
 
-                            val rawMix = (musicSample * ambientDuck + chaseSample * 1.05f) * sGain + sfxSum * 0.88f
+                            val rawMix = (musicSample * ambientDuck + chaseSample * 1.05f) * sGain + sfxSum * 0.85f
                             val dcBlocked = rawMix - dcPrevIn + 0.996f * dcPrevOut
                             dcPrevIn = rawMix
                             dcPrevOut = dcBlocked
-                            // Anti-chirp smoothing stage at 44.1 kHz removes harsh upper-band squeaks/whistling cleanly
-                            lpAntiChirp = lpAntiChirp * 0.38f + dcBlocked * 0.62f
-                            val softLimited = fastSoftClip(lpAntiChirp).coerceIn(-0.96f, 0.96f)
+                            lpAntiChirp = lpAntiChirp * 0.42f + dcBlocked * 0.58f
+                            val softLimited = fastSoftClip(lpAntiChirp).coerceIn(-0.92f, 0.92f)
                             pcm[i] = (softLimited * Short.MAX_VALUE).toInt().toShort()
                         }
 
@@ -823,19 +1019,28 @@ class SoundEngine {
                     val written = track.write(pcm, 0, chunkSamples)
                     if (written < 0) break
                 }
+
+                // Graceful fade-to-zero tail on shutdown
+                if (isPlayingTrack) {
+                    pcm.fill(0)
+                    runCatching { track.write(pcm, 0, chunkSamples) }
+                }
             } catch (_: Throwable) {
-                // Graceful no-op in headless JVM / Robolectric tests
+                // Safe no-op in headless JVM / unit tests
             } finally {
-                try {
-                    track?.stop()
+                runCatching {
+                    track?.pause()
+                    track?.flush()
                     track?.release()
-                } catch (_: Throwable) {
                 }
             }
-        }
+        }, "NosferatoAudioMusic")
+        thread.isDaemon = true
+        musicThread = thread
+        thread.start()
     }
 
-    /** Stable 2-pole resonant bandpass filter (Chamberlin SVF) clamped safely to prevent high-Q chirping/ringing. */
+    /** Stable 2-pole resonant bandpass filter (Chamberlin SVF) clamped safely to prevent ringing. */
     private class BandpassFilter(private val sr: Float) {
         private var low = 0f
         private var band = 0f
