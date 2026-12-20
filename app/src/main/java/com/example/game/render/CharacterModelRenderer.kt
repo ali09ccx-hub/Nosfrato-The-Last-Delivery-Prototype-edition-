@@ -383,8 +383,8 @@ class CharacterModelRenderer(
 
         rig.torsoPitch = when {
             stunned -> -16f + sin(timeSec * 13f) * 7f
-            attacking -> 24f
-            chasing -> 16f + abs(sin(e.animPhase)) * 4f
+            attacking -> 24f + sin(timeSec * 12f) * 4f
+            chasing -> 16f + (0.5f - 0.5f * cos(e.animPhase * 2f)) * 4.5f
             else -> 4f + inspTorsoLean
         }
         rig.torsoYaw = when {
@@ -430,13 +430,14 @@ class CharacterModelRenderer(
                 rig.wristFlexR = -24f - sin(timeSec * 18f) * 14f
             }
             chasing -> {
-                val pump = sin(e.animPhase * 1.15f) * 22f
+                val pump = sin(e.animPhase) * 24f
+                val elbowDrive = (0.5f - 0.5f * cos(e.animPhase * 2f))
                 rig.armPitchL = -66f + pump
                 rig.armPitchR = -66f - pump
-                rig.armRollL = -15f
-                rig.armRollR = 15f
-                rig.elbowPitchL = -34f + abs(sin(e.animPhase)) * 12f
-                rig.elbowPitchR = -34f + abs(cos(e.animPhase)) * 12f
+                rig.armRollL = -15f - rig.breathShoulder * 0.6f
+                rig.armRollR = 15f + rig.breathShoulder * 0.6f
+                rig.elbowPitchL = -34f + elbowDrive * 12f
+                rig.elbowPitchR = -34f + (1f - elbowDrive) * 12f
                 rig.wristFlexL = -14f + sin(e.animPhase) * 16f
                 rig.wristFlexR = -14f - sin(e.animPhase) * 16f
             }

@@ -54,6 +54,8 @@ object ManorMap {
     const val WALL_HEIGHT = 3.3f
     const val DOOR_HEIGHT = 2.20f
     const val DOOR_LEAF_WIDTH = 1.38f
+    const val GRAND_DOUBLE_DOOR_WIDTH = 2.08f
+    const val GRAND_DOUBLE_DOOR_HEIGHT = 2.68f
     const val FENCE_HEIGHT = 2.45f
 
     const val FLOOR_BASEMENT = 0
@@ -351,15 +353,15 @@ object ManorMap {
         }
     }
 
-    /** True if two floor indices and positions share Staircase B (Floor 1 <-> Floor 2). */
+    /** True if two floor indices and positions share Staircase B sightlines (Floor 1 <-> Floor 2). */
     fun isInSharedStairZone(f1: Int, x1: Float, z1: Float, f2: Int, x2: Float, z2: Float): Boolean {
         val lo = min(f1, f2)
         val hi = max(f1, f2)
         if (lo != FLOOR_MAIN || hi != FLOOR_KINGS) return false
-        return x1 in (7.2f * TILE_SIZE)..(10.8f * TILE_SIZE) &&
-            x2 in (7.2f * TILE_SIZE)..(10.8f * TILE_SIZE) &&
-            z1 in (2.6f * TILE_SIZE)..(7.8f * TILE_SIZE) &&
-            z2 in (2.6f * TILE_SIZE)..(7.8f * TILE_SIZE)
+        return x1 in (6.5f * TILE_SIZE)..(11.5f * TILE_SIZE) &&
+            x2 in (6.5f * TILE_SIZE)..(11.5f * TILE_SIZE) &&
+            z1 in (2.2f * TILE_SIZE)..(9.2f * TILE_SIZE) &&
+            z2 in (2.2f * TILE_SIZE)..(9.2f * TILE_SIZE)
     }
 
     fun decorHalfExtents(kind: DecorKind, yaw: Float, fallbackRadius: Float): Pair<Float, Float> {
@@ -647,60 +649,103 @@ object ManorMap {
         prop("st_rail_e3", FLOOR_MAIN, 31, 12, DecorKind.STABLE_RAIL_DIVIDER, ox = 1.08f, oz = 0f, yaw = 0f, rad = 0f)
         // THE SINGLE STATIONARY EYE-TRACKING SKELETAL HORSE inside sealed Stall #5 (32..33, 8..9)!
         prop("st_skeletal_horse", FLOOR_MAIN, 32, 8, DecorKind.SKELETAL_HORSE, ox = 0.65f, oz = 1.15f, yaw = -PI.toFloat() * 0.5f, rad = 0.52f)
-        // Sparse hay barrels/crates outside stalls (NOT inside empty stalls!)
+        // Sparse hay barrels/crates neatly tucked outside blocked stalls (NOT inside Stall #5!)
         prop("st_barrel_n", FLOOR_MAIN, 30, 5, DecorKind.WINE_BARREL, oz = -0.55f, rad = 0.32f)
+        prop("st_crate_nw", FLOOR_MAIN, 28, 6, DecorKind.WOOD_CRATE, ox = 0.35f, oz = 0.10f, rad = 0.40f)
+        prop("st_barrel_ne", FLOOR_MAIN, 32, 6, DecorKind.WINE_BARREL, ox = 0.45f, oz = 0.20f, rad = 0.32f)
+        prop("st_barrel_w", FLOOR_MAIN, 27, 6, DecorKind.WINE_BARREL, ox = -0.45f, oz = 0.45f, rad = 0.32f)
+        prop("st_crate_s1", FLOOR_MAIN, 28, 13, DecorKind.WOOD_CRATE, ox = 0.35f, oz = 0.42f, rad = 0.40f)
 
         // === FLOOR 1: STORAGE (1..3, 3..5) ===
         prop("f1_stor_crate_1", FLOOR_MAIN, 1, 3, DecorKind.WOOD_CRATE, ox = -0.45f, oz = -0.45f, rad = 0.40f)
         prop("f1_stor_crate_2", FLOOR_MAIN, 1, 5, DecorKind.WOOD_CRATE, ox = -0.45f, oz = 0.45f, rad = 0.40f)
         prop("f1_stor_barrel", FLOOR_MAIN, 3, 3, DecorKind.WINE_BARREL, ox = 0.45f, oz = -0.45f, rad = 0.32f)
+        prop("f1_stor_rack", FLOOR_MAIN, 1, 4, DecorKind.ARCHIVE_RACK, ox = -0.56f, yaw = PI.toFloat() * 0.5f, rad = 0.36f)
+        prop("f1_stor_table", FLOOR_MAIN, 3, 4, DecorKind.SIDE_TABLE, ox = 0.48f, oz = -0.10f, rad = 0.34f)
+        prop("f1_stor_candel", FLOOR_MAIN, 2, 5, DecorKind.FLOOR_CANDELABRA, ox = -0.35f, oz = 0.45f, rad = 0.24f)
 
         // === FLOOR 1: SMALL CLOSET (5..6, 3..5) ===
         prop("f1_smclos_barrel", FLOOR_MAIN, 5, 3, DecorKind.WINE_BARREL, ox = -0.45f, oz = -0.45f, rad = 0.32f)
+        prop("f1_smclos_crate", FLOOR_MAIN, 5, 4, DecorKind.WOOD_CRATE, ox = -0.45f, rad = 0.40f)
+        prop("f1_smclos_paint", FLOOR_MAIN, 6, 3, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
 
         // === FLOOR 1: BIG CLOSET (12..14, 3..5) ===
         prop("f1_bigclos_crate_1", FLOOR_MAIN, 14, 3, DecorKind.WOOD_CRATE, ox = 0.45f, oz = -0.45f, rad = 0.40f)
         prop("f1_bigclos_crate_2", FLOOR_MAIN, 14, 5, DecorKind.WOOD_CRATE, ox = 0.45f, oz = 0.45f, rad = 0.40f)
         prop("f1_bigclos_barrel", FLOOR_MAIN, 12, 3, DecorKind.WINE_BARREL, ox = -0.45f, oz = -0.45f, rad = 0.32f)
+        prop("f1_bigclos_crate_3", FLOOR_MAIN, 12, 4, DecorKind.WOOD_CRATE, ox = -0.48f, oz = -0.10f, rad = 0.40f)
+        prop("f1_bigclos_candel", FLOOR_MAIN, 13, 5, DecorKind.FLOOR_CANDELABRA, ox = 0.45f, oz = 0.45f, rad = 0.24f)
 
-        // === FLOOR 1: SURVEILLANCE ROOM (16..19, 3..5) ===
+        // === FLOOR 1: SURVEILLANCE ROOM (16..19, 3..5) — keep c(17,6) mouth (17,5) clear! ===
         prop("f1_surv_wall", FLOOR_MAIN, 18, 3, DecorKind.CONTROL_MONITOR_WALL, oz = -0.62f, yaw = 0f, rad = 0.44f)
         prop("f1_surv_chair", FLOOR_MAIN, 18, 4, DecorKind.ARMCHAIR, oz = 0.25f, yaw = PI.toFloat(), rad = 0.34f)
         prop("f1_surv_rack", FLOOR_MAIN, 16, 4, DecorKind.ARCHIVE_RACK, ox = -0.58f, yaw = PI.toFloat() * 0.5f, rad = 0.36f)
+        prop("f1_surv_table", FLOOR_MAIN, 16, 5, DecorKind.SIDE_TABLE, ox = -0.48f, oz = 0.35f, rad = 0.34f)
+        prop("f1_surv_paint", FLOOR_MAIN, 16, 3, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
+        prop("f1_surv_candel", FLOOR_MAIN, 19, 4, DecorKind.FLOOR_CANDELABRA, ox = 0.52f, oz = 0f, rad = 0.24f)
 
         // === FLOOR 1: KITCHEN (1..3, 7..9) ===
         prop("f1_kitch_stove", FLOOR_MAIN, 1, 8, DecorKind.KITCHEN_STOVE, ox = -0.56f, yaw = PI.toFloat() * 0.5f, rad = 0.42f)
         prop("f1_kitch_crate", FLOOR_MAIN, 3, 9, DecorKind.WOOD_CRATE, ox = 0.40f, oz = 0.40f, rad = 0.40f)
+        prop("f1_kitch_table", FLOOR_MAIN, 2, 8, DecorKind.SIDE_TABLE, rad = 0.34f)
+        prop("f1_kitch_barrel_1", FLOOR_MAIN, 1, 7, DecorKind.WINE_BARREL, ox = -0.48f, oz = -0.45f, rad = 0.32f)
+        prop("f1_kitch_barrel_2", FLOOR_MAIN, 1, 9, DecorKind.WINE_BARREL, ox = -0.48f, oz = 0.45f, rad = 0.32f)
+        prop("f1_kitch_rack", FLOOR_MAIN, 3, 7, DecorKind.ARCHIVE_RACK, ox = 0.56f, oz = 0.22f, yaw = -PI.toFloat() * 0.5f, rad = 0.36f)
 
-        // === FLOOR 1: BATHROOM (5..6, 7..9) ===
+        // === FLOOR 1: BATHROOM (5..6, 7..9) — keep door(7,8) & c(7,9) clear! ===
         prop("f1_bath_toilet", FLOOR_MAIN, 5, 7, DecorKind.TOILET_PORCELAIN, ox = -0.35f, oz = -0.52f, yaw = 0f, rad = 0.30f)
         prop("f1_bath_sink", FLOOR_MAIN, 5, 9, DecorKind.SINK_VANITY, ox = -0.45f, oz = 0.45f, yaw = PI.toFloat() * 0.5f, rad = 0.30f)
+        prop("f1_bath_table", FLOOR_MAIN, 5, 8, DecorKind.SIDE_TABLE, ox = -0.50f, rad = 0.34f)
+        prop("f1_bath_paint", FLOOR_MAIN, 6, 7, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
 
-        // === FLOOR 1: INTERROGATION ROOM (15..19, 7..9) ===
+        // === FLOOR 1: INTERROGATION ROOM (15..19, 7..9) — keep door(14,8) & c(17,6) clear! ===
         prop("f1_interr_table", FLOOR_MAIN, 17, 8, DecorKind.INTERROGATION_TABLE, yaw = 0f, rad = 0.52f)
         prop("f1_interr_chair", FLOOR_MAIN, 17, 9, DecorKind.ARMCHAIR, oz = 0.15f, yaw = PI.toFloat(), rad = 0.34f)
+        prop("f1_interr_chair_e", FLOOR_MAIN, 18, 8, DecorKind.ARMCHAIR, ox = 0.28f, yaw = -PI.toFloat() * 0.5f, rad = 0.34f)
+        prop("f1_interr_rack", FLOOR_MAIN, 15, 9, DecorKind.ARCHIVE_RACK, ox = 0.25f, oz = 0.58f, yaw = PI.toFloat(), rad = 0.36f)
+        prop("f1_interr_candel", FLOOR_MAIN, 19, 9, DecorKind.FLOOR_CANDELABRA, ox = 0.48f, oz = 0.45f, rad = 0.24f)
+        prop("f1_interr_paint", FLOOR_MAIN, 18, 9, DecorKind.WALL_PAINTING, oz = 0.96f, yaw = PI.toFloat(), rad = 0f)
 
-        // === FLOOR 1: GRAND MAIN HALL (8..13, 6..13) — IMAGE 1 EXACT SYMMETRY! ===
+        // === FLOOR 1: GRAND MAIN HALL (8..13, 6..13) — IMAGE 1 EXACT SYMMETRY, CLEAR OF ALL DOORS & SHORTCUTS! ===
         prop("f1_hall_pillar_w", FLOOR_MAIN, 8, 7, DecorKind.GOTHIC_PILLAR, ox = -0.45f, oz = 0.35f, rad = 0.34f)
         prop("f1_hall_pillar_e", FLOOR_MAIN, 13, 7, DecorKind.GOTHIC_PILLAR, ox = 0.45f, oz = 0.35f, rad = 0.34f)
         prop("f1_hall_rug", FLOOR_MAIN, 10, 10, DecorKind.CRIMSON_RUG, ox = 1.15f, rad = 0f)
         prop("f1_hall_sofa_w", FLOOR_MAIN, 9, 10, DecorKind.VELVET_SOFA, ox = -0.35f, yaw = PI.toFloat() * 0.5f, rad = 0.44f)
         prop("f1_hall_sofa_e", FLOOR_MAIN, 12, 10, DecorKind.VELVET_SOFA, ox = 0.35f, yaw = -PI.toFloat() * 0.5f, rad = 0.44f)
-        prop("f1_hall_clock", FLOOR_MAIN, 13, 8, DecorKind.GRANDFATHER_CLOCK, ox = 0.58f, yaw = -PI.toFloat() * 0.5f, rad = 0.30f)
-        prop("f1_hall_candel", FLOOR_MAIN, 8, 13, DecorKind.FLOOR_CANDELABRA, ox = -0.55f, oz = 0.45f, rad = 0.24f)
+        prop("f1_hall_sofa_s", FLOOR_MAIN, 10, 11, DecorKind.VELVET_SOFA, ox = 1.15f, oz = 0.45f, yaw = PI.toFloat(), rad = 0.44f)
+        prop("f1_hall_coffee", FLOOR_MAIN, 10, 10, DecorKind.SIDE_TABLE, ox = 1.15f, rad = 0.34f)
+        prop("f1_hall_clock", FLOOR_MAIN, 13, 10, DecorKind.GRANDFATHER_CLOCK, ox = 0.58f, yaw = -PI.toFloat() * 0.5f, rad = 0.30f)
+        prop("f1_hall_candel", FLOOR_MAIN, 13, 13, DecorKind.FLOOR_CANDELABRA, ox = 0.50f, oz = 0.45f, rad = 0.24f)
+        prop("f1_hall_candel_w", FLOOR_MAIN, 8, 10, DecorKind.FLOOR_CANDELABRA, ox = -0.50f, oz = 0.35f, rad = 0.24f)
+        prop("f1_hall_candel_n", FLOOR_MAIN, 11, 7, DecorKind.FLOOR_CANDELABRA, ox = 0.10f, oz = -0.45f, rad = 0.24f)
+        prop("f1_hall_table_sw", FLOOR_MAIN, 9, 13, DecorKind.SIDE_TABLE, ox = 0.20f, oz = 0.50f, rad = 0.34f)
+        prop("f1_hall_paint_w", FLOOR_MAIN, 8, 11, DecorKind.WALL_PAINTING, ox = -0.96f, yaw = PI.toFloat() * 0.5f, rad = 0f)
+        prop("f1_hall_paint_e", FLOOR_MAIN, 13, 11, DecorKind.WALL_PAINTING, ox = 0.96f, yaw = -PI.toFloat() * 0.5f, rad = 0f)
 
-        // === FLOOR 1: DINING ROOM (1..6, 11..13) ===
+        // === FLOOR 1: DINING ROOM (1..6, 11..13) — keep c(7,13) mouth (6,13) & door(7,12) clear! ===
         prop("f1_din_candel", FLOOR_MAIN, 1, 13, DecorKind.FLOOR_CANDELABRA, ox = -0.48f, oz = 0.45f, rad = 0.24f)
+        prop("f1_din_candel_e", FLOOR_MAIN, 5, 13, DecorKind.FLOOR_CANDELABRA, ox = -0.15f, oz = 0.48f, rad = 0.24f)
+        prop("f1_din_table_w", FLOOR_MAIN, 1, 12, DecorKind.SIDE_TABLE, ox = -0.52f, rad = 0.34f)
         prop("f1_din_paint", FLOOR_MAIN, 4, 13, DecorKind.WALL_PAINTING, oz = 0.96f, yaw = PI.toFloat(), rad = 0f)
+        prop("f1_din_paint_2", FLOOR_MAIN, 2, 13, DecorKind.WALL_PAINTING, oz = 0.96f, yaw = PI.toFloat(), rad = 0f)
+        prop("f1_din_paint_n", FLOOR_MAIN, 3, 11, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
 
-        // === FLOOR 1: LIVING ROOM (15..19, 11..13) ===
+        // === FLOOR 1: LIVING ROOM (15..19, 11..13) — keep door(14,12) clear! ===
         prop("f1_liv_fireplace", FLOOR_MAIN, 17, 13, DecorKind.GOTHIC_FIREPLACE, oz = 0.56f, yaw = PI.toFloat(), rad = 0.52f)
         prop("f1_liv_sofa", FLOOR_MAIN, 17, 11, DecorKind.VELVET_SOFA, oz = -0.45f, yaw = 0f, rad = 0.44f)
         prop("f1_liv_chair", FLOOR_MAIN, 19, 11, DecorKind.ARMCHAIR, ox = 0.25f, oz = -0.25f, yaw = -PI.toFloat() * 0.7f, rad = 0.34f)
+        prop("f1_liv_chair_2", FLOOR_MAIN, 18, 12, DecorKind.ARMCHAIR, ox = 0.35f, oz = 0.30f, yaw = -PI.toFloat() * 0.75f, rad = 0.34f)
+        prop("f1_liv_coffee", FLOOR_MAIN, 17, 12, DecorKind.SIDE_TABLE, rad = 0.34f)
+        prop("f1_liv_candel", FLOOR_MAIN, 19, 13, DecorKind.FLOOR_CANDELABRA, ox = 0.48f, oz = 0.48f, rad = 0.24f)
+        prop("f1_liv_paint_w", FLOOR_MAIN, 15, 11, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
+        prop("f1_liv_paint_e", FLOOR_MAIN, 18, 11, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
         prop("f1_liv_rug", FLOOR_MAIN, 17, 12, DecorKind.CRIMSON_RUG, rad = 0f)
 
-        // === FLOOR 2: GUEST BEDROOM (1..4, 3..5) ===
+        // === FLOOR 2: GUEST BEDROOM (1..4, 3..5) — keep c(2,6) mouth (2,5) & door(5,4) clear! ===
         prop("f2_guest_bed", FLOOR_KINGS, 1, 4, DecorKind.ROYAL_BED, ox = 0.15f, yaw = PI.toFloat() * 0.5f, rad = 0.72f)
+        prop("f2_guest_table", FLOOR_KINGS, 1, 3, DecorKind.SIDE_TABLE, ox = -0.45f, oz = -0.45f, rad = 0.34f)
+        prop("f2_guest_chair", FLOOR_KINGS, 3, 5, DecorKind.ARMCHAIR, ox = 0.20f, oz = 0.30f, yaw = PI.toFloat(), rad = 0.34f)
+        prop("f2_guest_candel", FLOOR_KINGS, 1, 5, DecorKind.FLOOR_CANDELABRA, ox = -0.48f, oz = 0.45f, rad = 0.24f)
         prop("f2_guest_rug", FLOOR_KINGS, 3, 4, DecorKind.CRIMSON_RUG, rad = 0f)
         prop("f2_guest_paint", FLOOR_KINGS, 3, 3, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
 
@@ -710,35 +755,54 @@ object ManorMap {
         prop("f2_player_barrel", FLOOR_KINGS, 1, 8, DecorKind.WINE_BARREL, ox = -0.45f, oz = 0.40f, rad = 0.32f)
         // ZERO rugs, ZERO chairs, ZERO candles, ZERO paintings, ZERO extra items in Player's Bedroom!
 
-        // === FLOOR 2: BATHROOM (1..4, 10..13) ===
+        // === FLOOR 2: BATHROOM (1..4, 10..13) — keep c(2,9) mouth (2,10) & door(5,11) clear! ===
         prop("f2_bath_tub", FLOOR_KINGS, 1, 11, DecorKind.BATHTUB, ox = -0.35f, yaw = PI.toFloat() * 0.5f, rad = 0.54f)
         prop("f2_bath_toilet", FLOOR_KINGS, 3, 13, DecorKind.TOILET_PORCELAIN, oz = 0.52f, yaw = PI.toFloat(), rad = 0.30f)
         prop("f2_bath_sink", FLOOR_KINGS, 1, 13, DecorKind.SINK_VANITY, ox = -0.45f, oz = 0.45f, yaw = PI.toFloat() * 0.5f, rad = 0.30f)
+        prop("f2_bath_table", FLOOR_KINGS, 4, 13, DecorKind.SIDE_TABLE, ox = 0.48f, oz = 0.45f, rad = 0.34f)
+        prop("f2_bath_candel", FLOOR_KINGS, 1, 10, DecorKind.FLOOR_CANDELABRA, ox = -0.48f, oz = -0.45f, rad = 0.24f)
+        prop("f2_bath_paint", FLOOR_KINGS, 3, 10, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
 
         // === FLOOR 2: NOSFERATU'S LOCKED CHAMBER (14..19, 3..5 — ZERO CROSSES, SEALED!) ===
         prop("f2_nosf_coffin", FLOOR_KINGS, 17, 4, DecorKind.NOSFERATU_COFFIN, ox = 0.45f, yaw = -PI.toFloat() * 0.5f, rad = 0.65f)
         prop("f2_nosf_rug", FLOOR_KINGS, 17, 4, DecorKind.CRIMSON_RUG, rad = 0f)
         prop("f2_nosf_candel", FLOOR_KINGS, 19, 3, DecorKind.FLOOR_CANDELABRA, ox = 0.45f, oz = -0.45f, rad = 0.24f)
 
-        // === FLOOR 2: LIBRARY & STUDY (14..19, 7..9) ===
+        // === FLOOR 2: LIBRARY & STUDY (14..19, 7..9) — keep door(13,8) & c(17,10) mouth (17,9) clear! ===
         prop("f2_study_desk", FLOOR_KINGS, 16, 9, DecorKind.STUDY_DESK, oz = 0.30f, yaw = PI.toFloat(), rad = 0.48f)
         prop("f2_study_chair", FLOOR_KINGS, 18, 9, DecorKind.ARMCHAIR, ox = 0.10f, oz = 0.30f, yaw = -PI.toFloat() * 0.8f, rad = 0.34f)
+        prop("f2_study_table", FLOOR_KINGS, 15, 8, DecorKind.SIDE_TABLE, ox = -0.10f, oz = -0.25f, rad = 0.34f)
+        prop("f2_study_candel", FLOOR_KINGS, 14, 9, DecorKind.FLOOR_CANDELABRA, ox = -0.45f, oz = 0.45f, rad = 0.24f)
+        prop("f2_study_paint", FLOOR_KINGS, 14, 9, DecorKind.WALL_PAINTING, oz = 0.96f, yaw = PI.toFloat(), rad = 0f)
         prop("f2_study_rug", FLOOR_KINGS, 16, 8, DecorKind.CRIMSON_RUG, rad = 0f)
 
-        // === FLOOR 2: HOBBIES & WORK ROOM (8..11, 11..13) ===
+        // === FLOOR 2: HOBBIES & WORK ROOM (8..11, 11..13) — keep door(9,10) clear! ===
         prop("f2_hob_piano", FLOOR_KINGS, 9, 13, DecorKind.GRAND_PIANO, ox = 0.0f, oz = 0.10f, yaw = PI.toFloat(), rad = 0.90f)
         prop("f2_hob_rack", FLOOR_KINGS, 11, 11, DecorKind.ARCHIVE_RACK, ox = 0.56f, oz = 0.25f, yaw = -PI.toFloat() * 0.5f, rad = 0.36f)
+        prop("f2_hob_table", FLOOR_KINGS, 11, 13, DecorKind.SIDE_TABLE, ox = 0.48f, oz = 0.42f, rad = 0.34f)
+        prop("f2_hob_chair", FLOOR_KINGS, 11, 12, DecorKind.ARMCHAIR, ox = 0.32f, oz = 0.05f, yaw = -PI.toFloat() * 0.75f, rad = 0.34f)
+        prop("f2_hob_candel", FLOOR_KINGS, 8, 11, DecorKind.FLOOR_CANDELABRA, ox = -0.48f, oz = -0.40f, rad = 0.24f)
+        prop("f2_hob_paint", FLOOR_KINGS, 10, 13, DecorKind.WALL_PAINTING, ox = 0.50f, oz = 0.96f, yaw = PI.toFloat(), rad = 0f)
         prop("f2_hob_rug", FLOOR_KINGS, 10, 12, DecorKind.CRIMSON_RUG, rad = 0f)
 
-        // === FLOOR 2: LARGE STORAGE (14..19, 11..13) ===
+        // === FLOOR 2: LARGE STORAGE (14..19, 11..13) — keep door(13,12) & c(17,10) mouth (17,11) clear! ===
         prop("f2_lstor_crate_1", FLOOR_KINGS, 19, 11, DecorKind.WOOD_CRATE, ox = 0.45f, oz = -0.40f, rad = 0.40f)
         prop("f2_lstor_crate_2", FLOOR_KINGS, 19, 13, DecorKind.WOOD_CRATE, ox = 0.45f, oz = 0.45f, rad = 0.40f)
+        prop("f2_lstor_crate_3", FLOOR_KINGS, 14, 13, DecorKind.WOOD_CRATE, ox = -0.45f, oz = 0.45f, rad = 0.40f)
         prop("f2_lstor_barrel", FLOOR_KINGS, 16, 13, DecorKind.WINE_BARREL, ox = -0.15f, oz = 0.45f, rad = 0.32f)
+        prop("f2_lstor_barrel_2", FLOOR_KINGS, 14, 11, DecorKind.WINE_BARREL, ox = -0.45f, oz = -0.45f, rad = 0.32f)
+        prop("f2_lstor_rack", FLOOR_KINGS, 17, 13, DecorKind.ARCHIVE_RACK, ox = 0.25f, oz = 0.58f, yaw = PI.toFloat(), rad = 0.36f)
+        prop("f2_lstor_table", FLOOR_KINGS, 16, 12, DecorKind.SIDE_TABLE, ox = -0.30f, oz = 0.05f, rad = 0.34f)
 
         // === FLOOR 2: SECOND FLOOR GRAND HALL (6..12, 3..9) ===
         prop("f2_hall_rug", FLOOR_KINGS, 10, 7, DecorKind.CRIMSON_RUG, ox = -0.55f, rad = 0f)
         prop("f2_hall_candel", FLOOR_KINGS, 12, 6, DecorKind.FLOOR_CANDELABRA, ox = 0.45f, oz = -0.45f, rad = 0.24f)
+        prop("f2_hall_candel_w", FLOOR_KINGS, 6, 9, DecorKind.FLOOR_CANDELABRA, ox = -0.48f, oz = 0.30f, rad = 0.24f)
         prop("f2_hall_clock", FLOOR_KINGS, 12, 3, DecorKind.GRANDFATHER_CLOCK, ox = 0.45f, oz = -0.55f, yaw = 0f, rad = 0.30f)
+        prop("f2_hall_sofa", FLOOR_KINGS, 10, 3, DecorKind.VELVET_SOFA, ox = 0.55f, oz = -0.50f, yaw = 0f, rad = 0.44f)
+        prop("f2_hall_table", FLOOR_KINGS, 12, 5, DecorKind.SIDE_TABLE, ox = 0.48f, rad = 0.34f)
+        prop("f2_hall_paint_w", FLOOR_KINGS, 6, 6, DecorKind.WALL_PAINTING, ox = -0.96f, yaw = PI.toFloat() * 0.5f, rad = 0f)
+        prop("f2_hall_paint_n", FLOOR_KINGS, 10, 3, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
 
         list
     }
@@ -758,6 +822,19 @@ object ManorMap {
         cols += StaticCollider(FLOOR_MAIN, 32.0f * TILE_SIZE - 0.24f, 32.0f * TILE_SIZE + 0.04f, 8.0f * TILE_SIZE, 10.0f * TILE_SIZE)
         cols += StaticCollider(FLOOR_MAIN, 29.0f * TILE_SIZE - 0.04f, 29.0f * TILE_SIZE + 0.24f, 8.0f * TILE_SIZE, 10.0f * TILE_SIZE)
         cols += StaticCollider(FLOOR_MAIN, 32.0f * TILE_SIZE - 0.24f, 32.0f * TILE_SIZE + 0.04f, 11.0f * TILE_SIZE, 14.0f * TILE_SIZE)
+        // Solid non-clippable Staircase B side railings on BOTH Floor 1 & Floor 2 (South entry & North exit stay wide open!)
+        if (BETA_010_ACTIVE) {
+            val railZMin = 4.0f * TILE_SIZE
+            val railZMax = 6.96f * TILE_SIZE
+            val westMinX = 8.0f * TILE_SIZE
+            val westMaxX = 8.0f * TILE_SIZE + 0.16f
+            val eastMinX = 10.0f * TILE_SIZE - 0.16f
+            val eastMaxX = 10.0f * TILE_SIZE
+            cols += StaticCollider(FLOOR_MAIN, westMinX, westMaxX, railZMin, railZMax)
+            cols += StaticCollider(FLOOR_MAIN, eastMinX, eastMaxX, railZMin, railZMax)
+            cols += StaticCollider(FLOOR_KINGS, westMinX, westMaxX, railZMin, railZMax)
+            cols += StaticCollider(FLOOR_KINGS, eastMinX, eastMaxX, railZMin, railZMax)
+        }
 
         for (dp in DECOR_PROPS) {
             if (dp.colliderRadius <= 0.01f) continue
@@ -843,10 +920,10 @@ object ManorMap {
             return HidingSpot(id, floor, nameAr, x, z, x + exitOx, z + exitOz, lookYaw)
         }
         return listOf(
-            // Floor 1: Small hiding closet (Small Closet / Storage) + Large Closet + Dining alcove + Horse Stable
+            // Floor 1: Small hiding closet (Small Closet / Storage) + Large Closet + Dining NW corner (clear of c(7,13)!) + Horse Stable
             spot("hide_f1_smclos", FLOOR_MAIN, 5, 5, "خزانة صغيرة للاختباء", 1.15f, -0.35f, PI.toFloat() * 0.5f),
             spot("hide_f1_bigclos", FLOOR_MAIN, 14, 4, "خزانة كبيرة للاختباء", -1.15f, 0f, -PI.toFloat() * 0.5f),
-            spot("hide_f1_dining", FLOOR_MAIN, 6, 13, "خزانة ملابس غرفة الطعام", -1.15f, -0.35f, -PI.toFloat() * 0.5f),
+            spot("hide_f1_dining", FLOOR_MAIN, 1, 11, "خزانة ملابس غرفة الطعام", 1.15f, 0f, PI.toFloat() * 0.5f),
             spot("hide_f1_stable", FLOOR_MAIN, 27, 11, "خزانة الاصطبل", 1.15f, 0f, PI.toFloat() * 0.5f),
             // Floor 2: Large Storage Room + Guest Bedroom (NO hiding wardrobe inside Player Bedroom!)
             spot("hide_f2_lstor", FLOOR_KINGS, 18, 11, "خزانة التخزين الكبيرة", -1.15f, 0.25f, -PI.toFloat() * 0.5f),
@@ -913,6 +990,9 @@ object ManorMap {
     }
 
     // --- 9 ACTIVE TOOLS, ZERO WEAPONS, 4 RANDOMIZED SOFTLOCK-FREE WELL-DISTRIBUTED PRESETS ---
+    // The 6 keys/crowbar spawn VISIBLY OUT IN THE OPEN on real tables, desks, barrels & crates
+    // across the Manor & Stable (revealed = true, containerFurnitureId = null).
+    // The 3 escape parts (Fuse, Handle, Gate Key) stay locked inside the 3 colored safes!
     fun presetPlacements(presetIndex: Int): List<WorldItem> {
         val list = mutableListOf<WorldItem>()
         val furnitureMap = initialFurniture().associateBy { it.id }
@@ -928,47 +1008,61 @@ object ManorMap {
             )
         }
 
+        fun addOnSurface(uid: String, itemId: ItemId, floor: Int, tx: Int, tz: Int, ox: Float, oz: Float, yOff: Float, yaw: Float = 0.4f) {
+            val (cx, cz) = tileCenter(tx, tz)
+            val wx = cx + ox
+            val wz = cz + oz
+            val wy = floorBaseY(floor) + yOff
+            list += WorldItem(
+                uid = uid, itemId = itemId, floor = floor,
+                worldX = wx, worldY = wy, worldZ = wz,
+                restingYaw = yaw,
+                roomNameAr = roomNameAt(floor, wx, wz),
+                collected = false, revealed = true, containerFurnitureId = null
+            )
+        }
+
         when (presetIndex % ITEM_PRESET_COUNT) {
             0 -> {
-                addInFurniture("b010_lib_key", ItemId.LIBRARY_KEY, "f2_player_drawer")
-                addInFurniture("b010_storb_key", ItemId.STORAGE_B_KEY, "f1_kitch_cab")
-                addInFurniture("b010_crowbar", ItemId.RUSTED_CROWBAR, "f2_hobbies_cab")
-                addInFurniture("b010_blue_key", ItemId.BLUE_KEY, "f1_din_cab")
-                addInFurniture("b010_red_key", ItemId.RED_KEY, "st_tool_chest")
-                addInFurniture("b010_green_key", ItemId.GREEN_KEY, "f1_stor_b_drawer")
+                addOnSurface("b010_lib_key", ItemId.LIBRARY_KEY, FLOOR_KINGS, 1, 8, -0.45f, 0.40f, 0.90f, 0.6f)            // Player Bedroom barrel
+                addOnSurface("b010_storb_key", ItemId.STORAGE_B_KEY, FLOOR_MAIN, 2, 8, 0.14f, 0.14f, 0.72f, 1.1f)         // Kitchen prep table
+                addOnSurface("b010_crowbar", ItemId.RUSTED_CROWBAR, FLOOR_KINGS, 11, 13, 0.48f - 0.12f, 0.42f - 0.12f, 0.72f, 0.3f) // Hobbies side table
+                addOnSurface("b010_blue_key", ItemId.BLUE_KEY, FLOOR_MAIN, 3, 12, -0.65f, 0.05f, 0.87f, 0.9f)             // Dining banquet table
+                addOnSurface("b010_red_key", ItemId.RED_KEY, FLOOR_MAIN, 30, 5, 0f, -0.55f, 0.90f, 0.5f)                  // Horse Stable barrel
+                addOnSurface("b010_green_key", ItemId.GREEN_KEY, FLOOR_MAIN, 10, 10, 1.29f, 0.14f, 0.72f, 0.2f)           // Main Hall coffee table
                 addInFurniture("b010_fuse", ItemId.HIGH_VOLTAGE_FUSE, "f1_blue_safe")
                 addInFurniture("b010_handle", ItemId.MECHANICAL_HANDLE, "st_green_safe")
                 addInFurniture("b010_gate_key", ItemId.MOUNTAIN_GATE_KEY, "f2_red_safe")
             }
             1 -> {
-                addInFurniture("b010_lib_key", ItemId.LIBRARY_KEY, "f1_liv_drawer")
-                addInFurniture("b010_storb_key", ItemId.STORAGE_B_KEY, "f2_guest_drawer")
-                addInFurniture("b010_crowbar", ItemId.RUSTED_CROWBAR, "f1_surv_drawer")
-                addInFurniture("b010_blue_key", ItemId.BLUE_KEY, "st_drawer_s")
-                addInFurniture("b010_red_key", ItemId.RED_KEY, "f1_stor_cab")
-                addInFurniture("b010_green_key", ItemId.GREEN_KEY, "f2_lstor_chest")
+                addOnSurface("b010_lib_key", ItemId.LIBRARY_KEY, FLOOR_MAIN, 17, 12, 0.14f, 0.14f, 0.72f, 0.8f)           // Living Room coffee table
+                addOnSurface("b010_storb_key", ItemId.STORAGE_B_KEY, FLOOR_KINGS, 1, 3, -0.31f, -0.31f, 0.72f, 0.4f)      // Guest Bedroom side table
+                addOnSurface("b010_crowbar", ItemId.RUSTED_CROWBAR, FLOOR_MAIN, 16, 5, -0.36f, 0.47f, 0.72f, 1.4f)        // Surveillance side table
+                addOnSurface("b010_blue_key", ItemId.BLUE_KEY, FLOOR_MAIN, 28, 6, 0.35f, 0.10f, 0.79f, 0.7f)              // Horse Stable NW crate
+                addOnSurface("b010_red_key", ItemId.RED_KEY, FLOOR_MAIN, 3, 4, 0.60f, 0.02f, 0.72f, 0.2f)                 // Storage side table
+                addOnSurface("b010_green_key", ItemId.GREEN_KEY, FLOOR_KINGS, 16, 12, -0.16f, 0.19f, 0.72f, 1.0f)         // F2 Large Storage table
                 addInFurniture("b010_fuse", ItemId.HIGH_VOLTAGE_FUSE, "st_green_safe")
                 addInFurniture("b010_handle", ItemId.MECHANICAL_HANDLE, "f2_red_safe")
                 addInFurniture("b010_gate_key", ItemId.MOUNTAIN_GATE_KEY, "f1_blue_safe")
             }
             2 -> {
-                addInFurniture("b010_lib_key", ItemId.LIBRARY_KEY, "f1_interr_drawer")
-                addInFurniture("b010_storb_key", ItemId.STORAGE_B_KEY, "f2_player_drawer")
-                addInFurniture("b010_crowbar", ItemId.RUSTED_CROWBAR, "f2_lstor_chest")
-                addInFurniture("b010_blue_key", ItemId.BLUE_KEY, "f1_bigclos_chest")
-                addInFurniture("b010_red_key", ItemId.RED_KEY, "f1_kitch_cab")
-                addInFurniture("b010_green_key", ItemId.GREEN_KEY, "st_tool_chest")
+                addOnSurface("b010_lib_key", ItemId.LIBRARY_KEY, FLOOR_MAIN, 17, 8, -0.35f, 0.12f, 0.86f, 0.3f)           // Interrogation table
+                addOnSurface("b010_storb_key", ItemId.STORAGE_B_KEY, FLOOR_KINGS, 1, 8, -0.45f, 0.40f, 0.90f, 1.2f)       // Player Bedroom barrel
+                addOnSurface("b010_crowbar", ItemId.RUSTED_CROWBAR, FLOOR_KINGS, 16, 12, -0.16f, 0.19f, 0.72f, 0.5f)      // F2 Large Storage table
+                addOnSurface("b010_blue_key", ItemId.BLUE_KEY, FLOOR_MAIN, 10, 10, 1.29f, 0.14f, 0.72f, 0.9f)             // Main Hall coffee table
+                addOnSurface("b010_red_key", ItemId.RED_KEY, FLOOR_MAIN, 2, 8, 0.14f, 0.14f, 0.72f, 0.4f)                 // Kitchen prep table
+                addOnSurface("b010_green_key", ItemId.GREEN_KEY, FLOOR_MAIN, 30, 5, 0f, -0.55f, 0.90f, 1.5f)              // Horse Stable barrel
                 addInFurniture("b010_fuse", ItemId.HIGH_VOLTAGE_FUSE, "f2_red_safe")
                 addInFurniture("b010_handle", ItemId.MECHANICAL_HANDLE, "f1_blue_safe")
                 addInFurniture("b010_gate_key", ItemId.MOUNTAIN_GATE_KEY, "st_green_safe")
             }
             else -> {
-                addInFurniture("b010_lib_key", ItemId.LIBRARY_KEY, "f1_stor_cab")
-                addInFurniture("b010_storb_key", ItemId.STORAGE_B_KEY, "f1_din_cab")
-                addInFurniture("b010_crowbar", ItemId.RUSTED_CROWBAR, "f2_guest_drawer")
-                addInFurniture("b010_blue_key", ItemId.BLUE_KEY, "f1_liv_drawer")
-                addInFurniture("b010_red_key", ItemId.RED_KEY, "f2_hobbies_cab")
-                addInFurniture("b010_green_key", ItemId.GREEN_KEY, "f1_surv_drawer")
+                addOnSurface("b010_lib_key", ItemId.LIBRARY_KEY, FLOOR_MAIN, 3, 4, 0.60f, 0.02f, 0.72f, 0.6f)             // Storage side table
+                addOnSurface("b010_storb_key", ItemId.STORAGE_B_KEY, FLOOR_MAIN, 3, 12, 0.65f, -0.05f, 0.87f, 0.2f)       // Dining banquet table
+                addOnSurface("b010_crowbar", ItemId.RUSTED_CROWBAR, FLOOR_KINGS, 1, 3, -0.31f, -0.31f, 0.72f, 1.0f)       // Guest Bedroom side table
+                addOnSurface("b010_blue_key", ItemId.BLUE_KEY, FLOOR_MAIN, 17, 12, 0.14f, 0.14f, 0.72f, 0.4f)             // Living Room coffee table
+                addOnSurface("b010_red_key", ItemId.RED_KEY, FLOOR_KINGS, 11, 13, 0.36f, 0.30f, 0.72f, 1.3f)              // Hobbies side table
+                addOnSurface("b010_green_key", ItemId.GREEN_KEY, FLOOR_MAIN, 16, 5, -0.36f, 0.47f, 0.72f, 0.8f)           // Surveillance side table
                 addInFurniture("b010_fuse", ItemId.HIGH_VOLTAGE_FUSE, "f1_blue_safe")
                 addInFurniture("b010_handle", ItemId.MECHANICAL_HANDLE, "f2_red_safe")
                 addInFurniture("b010_gate_key", ItemId.MOUNTAIN_GATE_KEY, "st_green_safe")

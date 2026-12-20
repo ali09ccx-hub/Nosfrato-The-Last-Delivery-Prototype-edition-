@@ -168,6 +168,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var moveInputY = 0f
     @Volatile
     private var sprintHeld = false
+    private var playerVelX = 0f
+    private var playerVelZ = 0f
 
     private val lookLock = Any()
     private var pendingLookYaw = 0f
@@ -316,6 +318,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleInventoryModal() {
         // Bag / inventory screen removed: player carries only 1 item at a time in hand
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         synchronized(lookLock) { pendingLookYaw = 0f; pendingLookPitch = 0f }
         val s = _state.value
         if (s.showInventoryModal) {
@@ -326,6 +329,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissNote() {
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         synchronized(lookLock) { pendingLookYaw = 0f; pendingLookPitch = 0f }
         val s = _state.value
         _state.value = s.copy(activeNoteTitleAr = null, activeNoteBodyAr = null)
@@ -334,6 +338,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openSettings(open: Boolean) {
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         synchronized(lookLock) { pendingLookYaw = 0f; pendingLookPitch = 0f }
         _state.value = _state.value.copy(showSettingsModal = open)
         emitHudImmediate()
@@ -389,6 +394,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun openLobby() {
         loadingJob?.cancel()
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         lobbyRevealDoorSfxPlayed = false
         _state.value = _state.value.copy(
             mode = GameScreenMode.LOBBY,
@@ -412,6 +418,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val s = _state.value
         if (s.mode != GameScreenMode.LOBBY || s.lobbyDoorRevealActive) return
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         lobbyRevealDoorSfxPlayed = false
         _state.value = s.copy(
             lobbyDoorRevealActive = true,
@@ -423,6 +430,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun pauseGame() {
         if (_state.value.mode == GameScreenMode.PLAYING) {
             moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
             synchronized(lookLock) { pendingLookYaw = 0f; pendingLookPitch = 0f }
             saveCurrentProgress()
             _state.value = _state.value.copy(mode = GameScreenMode.PAUSED)
@@ -443,6 +451,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             saveCurrentProgress()
         }
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         lobbyRevealDoorSfxPlayed = false
         _state.value = _state.value.copy(
             mode = GameScreenMode.TITLE,
@@ -461,6 +470,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun startNewGameWithLoading(skipIntro: Boolean = false) {
         loadingJob?.cancel()
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         _state.value = _state.value.copy(
             mode = GameScreenMode.LOADING,
             loadingProgress = 0f,
@@ -487,6 +497,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun continueSavedGameWithLoading() {
         loadingJob?.cancel()
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         _state.value = _state.value.copy(
             mode = GameScreenMode.LOADING,
             loadingProgress = 0f,
@@ -528,12 +539,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             spawnGraceTimer = _state.value.difficulty.spawnGraceSec
         )
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         pendingNoises.clear()
         pendingProvokeScientist = false
         introSfxFlags = 0
         deathSfxFlags = 0
         _state.value = GameUiState(
-            mode = if (skipIntro || BETA_010_ACTIVE) GameScreenMode.PLAYING else GameScreenMode.INTRO,
+            mode = if (skipIntro) GameScreenMode.PLAYING else GameScreenMode.INTRO,
             difficulty = _state.value.difficulty,
             settings = _state.value.settings,
             hasSavedGame = false,
@@ -711,6 +723,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         soundEngine.stopDiscTrack()
         soundEngine.play(SoundEffect.ESCAPE_CHIME, 0.92f)
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         part2IntroSfxFlags = 0
         val completed = saveStore.loadCompletedEndingKinds()
         _state.value = s.copy(
@@ -747,6 +760,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (it.uid == "forest_knife") it.copy(collected = false, revealed = true) else it
         }
         moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
         ghostHurtCooldown = 0f
         val forestPlayer = s.player.copy(
             floor = ManorMap.FLOOR_DARK_FOREST,
@@ -1619,6 +1633,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         // Blocked Alpha 2 Sign
         if (furn.kind == FurnitureKind.ALPHA2_SIGN) {
             moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
             val (nTitle, nBody) = GameWorldLocalization.noteContent(lang, furn.id)
             _state.value = s.copy(
                 activeNoteTitleAr = nTitle,
@@ -1638,6 +1653,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         // Note stand / Lab apparatus lore
         if (furn.kind == FurnitureKind.NOTE_STAND || furn.kind == FurnitureKind.LAB_APPARATUS) {
             moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
             val (nTitle, nBody) = GameWorldLocalization.noteContent(lang, furn.id)
             _state.value = s.copy(
                 activeNoteTitleAr = nTitle,
@@ -1650,6 +1666,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         // Surveillance Control Room Monitor Wall -> Shows live Beta 0.10 status brief & marks surveillanceChecked
         if (furn.kind == FurnitureKind.SECURITY_CONSOLE) {
             moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
             soundEngine.play(SoundEffect.MONITOR_BEEP, 0.86f)
             val (nTitle, nBody) = if (BETA_010_ACTIVE) {
                 GameWorldLocalization.surveillanceLiveNote(lang, s.puzzle)
@@ -2341,14 +2358,36 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         spawnGraceTimer = s.difficulty.spawnGraceSec
                     )
                     moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
                     pendingNoises.clear()
                     pendingProvokeScientist = false
+                    // Never lose a mid-air thrown tool if captured on the same frame — drop it safely on the floor!
+                    val settledItems = if (s.projectiles.isEmpty()) {
+                        s.items
+                    } else {
+                        s.items + s.projectiles.map { proj ->
+                            val safeY = ManorMap.surfaceElevationAt(proj.floor, proj.x, proj.z) + 0.032f
+                            WorldItem(
+                                uid = proj.droppedItemUid,
+                                itemId = proj.itemId,
+                                floor = proj.floor,
+                                worldX = proj.x,
+                                worldY = safeY,
+                                worldZ = proj.z,
+                                roomNameAr = ManorMap.roomNameAt(proj.floor, proj.x, proj.z),
+                                collected = false,
+                                revealed = true,
+                                restingYaw = proj.rotY
+                            )
+                        }
+                    }
                     _state.value = s.copy(
                         mode = GameScreenMode.DAY_TRANSITION,
                         currentDay = nextDay,
                         dayTransitionTimer = 0f,
                         player = wokenPlayer,
-                        enemies = ManorMap.initialEnemies(),
+                        items = settledItems,
+                        enemies = filterEnemiesForSettings(ManorMap.initialEnemies(), s.difficulty, s.settings),
                         bats = ManorMap.initialBatSwarms(),
                         projectiles = emptyList(),
                         activeShoveEnemyId = null,
@@ -2371,6 +2410,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     val deathKind = DeathCutsceneKind.forEnemy(killerType)
                     deathSfxFlags = 0
                     moveInputX = 0f; moveInputY = 0f; sprintHeld = false
+        playerVelX = 0f; playerVelZ = 0f
                     _state.value = s.copy(
                         mode = GameScreenMode.DEATH_CUTSCENE,
                         captureCutscene = null,
@@ -2570,6 +2610,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var frameToastMsg = s.toastMessageAr
         var frameToastTimer = (s.toastTimer - dt).coerceAtLeast(0f)
 
+        // Grounded inertia physics: crisp acceleration & natural braking while preserving responsive wall-slide
+        val targetVx: Float
+        val targetVz: Float
         if (!p.isHiding && mag > 0.06f) {
             val sinY = sin(p.yaw)
             val cosY = cos(p.yaw)
@@ -2577,8 +2620,29 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val forwardZ = -cosY
             val rightX = cosY
             val rightZ = -sinY
-            val vx = (forwardX * moveInputY + rightX * moveInputX) * speed
-            val vz = (forwardZ * moveInputY + rightZ * moveInputX) * speed
+            targetVx = (forwardX * moveInputY + rightX * moveInputX) * speed
+            targetVz = (forwardZ * moveInputY + rightZ * moveInputX) * speed
+        } else {
+            targetVx = 0f
+            targetVz = 0f
+        }
+        if (p.isHiding) {
+            playerVelX = 0f
+            playerVelZ = 0f
+        } else {
+            val accelRate = if (mag > 0.06f) 15.5f else 19.5f
+            val blend = (1f - kotlin.math.exp(-accelRate * dt)).coerceIn(0f, 1f)
+            playerVelX += (targetVx - playerVelX) * blend
+            playerVelZ += (targetVz - playerVelZ) * blend
+            if (hypot(playerVelX, playerVelZ) < 0.025f && mag <= 0.06f) {
+                playerVelX = 0f
+                playerVelZ = 0f
+            }
+        }
+        val velSpeed = hypot(playerVelX, playerVelZ)
+        if (!p.isHiding && velSpeed > 0.02f) {
+            val vx = playerVelX
+            val vz = playerVelZ
             val candX = newX + vx * dt
             val candZ = newZ + vz * dt
 
@@ -2589,10 +2653,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 isCrouching = p.isCrouching,
                 isEnemy = false
             )
-            val moved = hypot(slidX - newX, slidZ - newZ) > 0.0005f
+            val movedDist = hypot(slidX - newX, slidZ - newZ)
+            val moved = movedDist > 0.0005f
             if (moved) {
+                // Bleed blocked axis momentum so pushing against walls slides cleanly without artificial speed buildup
+                val invDt = 1f / dt.coerceAtLeast(0.004f)
+                val actualVx = (slidX - newX) * invDt
+                val actualVz = (slidZ - newZ) * invDt
+                if (abs(actualVx - vx) > 0.25f) playerVelX = actualVx
+                if (abs(actualVz - vz) > 0.25f) playerVelZ = actualVz
                 newX = slidX
                 newZ = slidZ
+            } else {
+                playerVelX = 0f
+                playerVelZ = 0f
             }
 
             // Beta 1 Intentional Staircase A Drop Point (dormant in Beta 0.10)
@@ -2605,6 +2679,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val (sx, sz) = ManorMap.tileCenter(8, 17)
                 newX = sx
                 newZ = sz
+                playerVelX = 0f
+                playerVelZ = 0f
                 soundEngine.play(SoundEffect.STAIR_DROP_THUD, 0.88f)
                 frameNoises += NoiseEvent(newFloor, newX, newZ, 12.5f, 0.62f)
                 frameToastMsg = GameWorldLocalization.toast(lang, ToastKey.STAIR_DROP_LANDED)
@@ -2613,9 +2689,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
             if (moved) {
                 newFloor = ManorMap.resolveFloorTransition(newFloor, newX, newZ)
-                val stepDist = hypot(newX - p.x, newZ - p.z)
-                bobPhase += stepDist * 2.65f
-                stepAccum += stepDist
+                bobPhase += movedDist * 2.65f
+                stepAccum += movedDist
 
                 val stepStride = if (p.isCrouching) 1.45f else 1.38f
                 if (stepAccum >= stepStride) {

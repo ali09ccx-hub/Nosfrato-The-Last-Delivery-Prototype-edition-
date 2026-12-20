@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -50,6 +51,7 @@ import com.example.game.ui.Part2GameOverOverlay
 import com.example.game.ui.Part2IntroOverlay
 import com.example.game.ui.PauseMenuOverlay
 import com.example.game.ui.SettingsModal
+import com.example.game.ui.StartupSplashOverlay
 import com.example.game.ui.TitleMenuOverlay
 import com.example.game.world.EscapeEndingKind
 import com.example.ui.theme.NosferatuTheme
@@ -108,12 +110,14 @@ private fun NosferatoAlpha1Root(
     val lang = hudState.settings.language
     var showLanguagePicker by remember { mutableStateOf(false) }
     var mouseHoverLookEnabled by remember { mutableStateOf(false) }
+    var showStartupSplash by rememberSaveable { mutableStateOf(true) }
 
     val focusRequester = remember { FocusRequester() }
     val pressedKeys = remember { HashSet<Key>() }
     var turningKeysMask by remember { mutableStateOf(0) } // bit 1 = left, bit 2 = right
 
-    val pointerCaptureEnabled = hudState.mode == GameScreenMode.PLAYING &&
+    val pointerCaptureEnabled = !showStartupSplash &&
+        hudState.mode == GameScreenMode.PLAYING &&
         !hudState.showSettingsModal &&
         !hudState.showInventoryModal &&
         hudState.activeNoteTitleAr == null &&
@@ -209,13 +213,9 @@ private fun NosferatoAlpha1Root(
                 updateMovementFromKeys()
 
                 if (k == Key.ShiftLeft || k == Key.ShiftRight) {
-                    if (hudState.mode == GameScreenMode.PLAYING && hudState.activeShoveEnemyId != null) {
-                        if (isFirstPress || keyEvent.nativeKeyEvent.repeatCount == 0) {
-                            viewModel.triggerQuickShove()
-                        }
+                    if (hudState.mode == GameScreenMode.PLAYING && (isFirstPress || keyEvent.nativeKeyEvent.repeatCount == 0)) {
+                        viewModel.triggerQuickShove()
                         return@onPreviewKeyEvent true
-                    } else {
-                        viewModel.setSprintHeld(true)
                     }
                 }
                 if (!isFirstPress && keyEvent.nativeKeyEvent.repeatCount > 0) {
@@ -529,6 +529,15 @@ private fun NosferatoAlpha1Root(
                     viewModel.updateSettings { it.copy(language = selected) }
                 },
                 onClose = { showLanguagePicker = false }
+            )
+        }
+
+        if (showStartupSplash) {
+            StartupSplashOverlay(
+                onFinished = {
+                    showStartupSplash = false
+                    runCatching { focusRequester.requestFocus() }
+                }
             )
         }
     }

@@ -941,5 +941,203 @@ class NosferatuGameTest {
         assertEquals("بدون شادر", GameWorldLocalization.shaderOptionLabel(GameLanguage.AR, 0))
         assertEquals("No Shader", GameWorldLocalization.shaderOptionLabel(GameLanguage.EN, 0))
     }
+
+    @Test
+    fun noSolidFurnitureDecorOrWardrobeBlocksAnyCrouchShortcutMouth() {
+        val furniture = ManorMap.initialFurniture()
+        val hidingSpots = ManorMap.initialHidingSpots()
+        val decor = ManorMap.DECOR_PROPS
+
+        data class SolidBox(val label: String, val floor: Int, val minX: Float, val maxX: Float, val minZ: Float, val maxZ: Float)
+        val solids = mutableListOf<SolidBox>()
+
+        for (dt in ManorMap.DINING_TABLES) {
+            solids += SolidBox("dining_${dt.floor}_${dt.cx}", dt.floor, dt.cx - dt.width * 0.46f, dt.cx + dt.width * 0.46f, dt.cz - dt.length * 0.46f, dt.cz + dt.length * 0.46f)
+        }
+        for ((idx, sh) in ManorMap.BOOKSHELVES.withIndex()) {
+            solids += SolidBox("bookshelf_$idx", sh.floor, sh.x - sh.sx * 0.48f, sh.x + sh.sx * 0.48f, sh.z - sh.sz * 0.48f, sh.z + sh.sz * 0.48f)
+        }
+        for (f in furniture) {
+            if (f.kind == FurnitureKind.GIANT_GENERATOR) continue
+            val r = when (f.kind) {
+                FurnitureKind.CABINET, FurnitureKind.SECURITY_CONSOLE -> 0.42f
+                FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.BLUE_SAFE, FurnitureKind.GREEN_SAFE -> 0.40f
+                else -> 0.34f
+            }
+            solids += SolidBox("furn:${f.id}(${f.kind})", f.floor, f.worldX - r, f.worldX + r, f.worldZ - r, f.worldZ + r)
+        }
+        for (h in hidingSpots) {
+            solids += SolidBox("wardrobe:${h.id}", h.floor, h.worldX - 0.46f, h.worldX + 0.46f, h.worldZ - 0.46f, h.worldZ + 0.46f)
+        }
+        for (dp in decor) {
+            if (dp.colliderRadius <= 0.05f) continue
+            val (hx, hz) = ManorMap.decorHalfExtents(dp.kind, dp.yaw, dp.colliderRadius)
+            if (hx <= 0.01f || hz <= 0.01f) continue
+            solids += SolidBox("decor:${dp.id}(${dp.kind})", dp.floor, dp.x - hx, dp.x + hx, dp.z - hz, dp.z + hz)
+        }
+
+        val violations = mutableListOf<String>()
+        var shortcutCount = 0
+        for (f in 0 until ManorMap.FLOOR_COUNT) {
+            for (tz in 0 until ManorMap.MAP_HEIGHT) {
+                for (tx in 0 until ManorMap.MAP_WIDTH) {
+                    if (ManorMap.tileAt(f, tx, tz) != 'c') continue
+                    shortcutCount++
+                    val nsOpen = !ManorMap.isSolidStaticTile(ManorMap.tileAt(f, tx, tz - 1)) &&
+                        !ManorMap.isSolidStaticTile(ManorMap.tileAt(f, tx, tz + 1))
+                    val (cx, cz) = ManorMap.tileCenter(tx, tz)
+                    // Clear generous passage corridor through the crawlhole and both entry mouths
+                    val halfW = if (nsOpen) 0.56f else 1.75f
+                    val halfD = if (nsOpen) 1.75f else 0.56f
+                    val sMinX = cx - halfW
+                    val sMaxX = cx + halfW
+                    val sMinZ = cz - halfD
+                    val sMaxZ = cz + halfD
+                    for (s in solids) {
+                        if (s.floor != f) continue
+                        val ox = min(s.maxX, sMaxX) - max(s.minX, sMinX)
+                        val oz = min(s.maxZ, sMaxZ) - max(s.minZ, sMinZ)
+                        if (ox > 0.05f && oz > 0.05f) {
+                            violations += "Shortcut c(f=$f, $tx,$tz, nsOpen=$nsOpen) blocked by ${s.label} (ox=${"%.2f".format(ox)}, oz=${"%.2f".format(oz)})"
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals("Expected exact 6 crouch shortcuts", 6, shortcutCount)
+        assertTrue("Shortcut mouth clearance violations:\n" + violations.joinToString("\n"), violations.isEmpty())
+    }
+
+    @Test
+    fun allPresetsExposeSixVisibleOpenWorldToolsAndThreeSafeParts() {
+        val safeIds = setOf("f1_blue_safe", "st_green_safe", "f2_red_safe")
+        val endgameTools = setOf(ItemId.HIGH_VOLTAGE_FUSE, ItemId.MECHANICAL_HANDLE, ItemId.MOUNTAIN_GATE_KEY)
+
+        for (preset in 0 until ManorMap.ITEM_PRESET_COUNT) {
+            val items = ManorMap.initialWorldItems(preset)
+            val openVisible = items.filter { it.revealed && it.containerFurnitureId == null }
+            val inSafes = items.filter { it.containerFurnitureId in safeIds }
+            assertEquals("Preset $preset must show 6 visible open-world pickups", 6, openVisible.size)
+            assertTrue("Preset $preset open-world items must not include safe endgame parts", openVisible.none { it.itemId in endgameTools })
+            assertEquals("Preset $preset must keep 3 endgame parts in the 3 colored safes", 3, inSafes.size)
+            assertEquals("Preset $preset safe item set mismatch", endgameTools, inSafes.map { it.itemId }.toSet())
+        }
+    }
+
+    @Test
+    fun manorAndStableInteriorRoomsAreRichlyFurnished() {
+        assertTrue("Expected richly furnished Beta 0.10 decor (>= 95 props), got ${ManorMap.DECOR_PROPS.size}", ManorMap.DECOR_PROPS.size >= 95)
+        val requiredRooms = listOf(
+            "storage_main", "big_closet", "surveillance_room", "royal_kitchen",
+            "interrogation_room", "grand_main_hall", "dining_a", "living_room",
+            "f2_bedroom_west", "bathroom_f2", "f2_west_study", "hobbies_room",
+            "large_storage_f2", "kings_promenade", "horse_stable"
+        )
+        for (room in requiredRooms) {
+            val count = ManorMap.DECOR_PROPS.count { ManorMap.roomKeyAt(it.floor, it.x, it.z) == room } +
+                ManorMap.initialFurniture().count { ManorMap.roomKeyAt(it.floor, it.worldX, it.worldZ) == room }
+            assertTrue("Room '$room' is too sparse ($count items)", count >= 4)
+        }
+    }
+
+    @Test
+    fun staircaseBSideRailingsBlockLateralClippingWhileNorthSouthRemainsPassable() {
+        val s = ManorMap.TILE_SIZE
+        val doors = ManorMap.initialDoors()
+        val puzzle = PuzzleProgress()
+        val midZ = 5.5f * s
+        val centerX = 9.0f * s
+
+        for (floor in listOf(ManorMap.FLOOR_MAIN, ManorMap.FLOOR_KINGS)) {
+            assertTrue(
+                "Center of Staircase B on floor $floor must stay walkable",
+                ManorMap.isWalkable(floor, centerX, midZ, 0.34f, doors, puzzle)
+            )
+            // West and East side railings must block attempting to walk sideways through them
+            assertFalse(
+                "West railing on Staircase B (floor $floor) must block clipping",
+                ManorMap.isWalkable(floor, 8.08f * s, midZ, 0.34f, doors, puzzle)
+            )
+            assertFalse(
+                "East railing on Staircase B (floor $floor) must block clipping",
+                ManorMap.isWalkable(floor, 9.92f * s, midZ, 0.34f, doors, puzzle)
+            )
+        }
+        // Straight climb North from bottom landing (FLOOR_MAIN tz=7) to top landing (FLOOR_KINGS tz=3) must pass
+        val (slidX, slidZ) = ManorMap.moveWithSlide(
+            ManorMap.FLOOR_MAIN,
+            centerX, 6.7f * s,
+            centerX, 4.2f * s,
+            0.34f, doors, puzzle
+        )
+        assertTrue("Player must walk straight up Staircase B without blockage (slidZ=$slidZ)", slidZ < 4.5f * s)
+        assertTrue("Player should stay centered inside railings (slidX=$slidX)", abs(slidX - centerX) < 0.05f)
+    }
+
+    @Test
+    fun sharedStairZoneCoversTopOfStairsToBottomLandingForCrossFloorVision() {
+        val s = ManorMap.TILE_SIZE
+        // Enemy standing at top of Staircase B (Floor 2 Upper Hall, tz=3)
+        val enemyX = 9.0f * s
+        val enemyZ = 3.2f * s
+        // Player on mid-stairs or bottom landing (Floor 1)
+        val midStairZ = 5.5f * s
+        val botLandingZ = 7.5f * s
+        assertTrue(
+            "Enemy at top of Staircase B must share stair zone with mid-stairs",
+            ManorMap.isInSharedStairZone(ManorMap.FLOOR_KINGS, enemyX, enemyZ, ManorMap.FLOOR_MAIN, enemyX, midStairZ)
+        )
+        assertTrue(
+            "Enemy at top of Staircase B must share stair zone with bottom landing",
+            ManorMap.isInSharedStairZone(ManorMap.FLOOR_KINGS, enemyX, enemyZ, ManorMap.FLOOR_MAIN, enemyX, botLandingZ)
+        )
+    }
+
+    @Test
+    fun allSixteenLanguagesHaveCompleteIntroSubtitlesAndGrandDoubleDoorSpecs() {
+        assertTrue("Grand double doors must be wider than single doors", ManorMap.GRAND_DOUBLE_DOOR_WIDTH > 1.9f)
+        assertTrue("Grand double doors must be taller than single doors", ManorMap.GRAND_DOUBLE_DOOR_HEIGHT > 2.5f)
+        val arabicRange = Regex("[\u0600-\u06FF]")
+        for (lang in GameLanguage.entries) {
+            for (stage in 0..5) {
+                val sub = GameWorldLocalization.introSubtitle(lang, stage)
+                assertTrue("introSubtitle($lang, $stage) must not be blank", sub.isNotBlank())
+                if (!lang.isRtl) {
+                    assertFalse("Non-RTL language $lang leaked Arabic in intro stage $stage: $sub", arabicRange.containsMatchIn(sub))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun fiveDayEscapeSystemAndGateZoneAreCompleteAcrossAllLanguages() {
+        assertEquals(5, com.example.game.state.GameViewModel.MAX_SURVIVAL_DAYS)
+        // Standing on the open main exit gate (10, 25) must trigger the escape victory zone immediately
+        assertTrue(
+            "MOUNTAIN_EXIT_GATE (10, 25) must lie inside isMountainEscapeZone",
+            ManorMap.isMountainEscapeZone(ManorMap.FLOOR_MAIN, 10, 25)
+        )
+        assertFalse(
+            "Electric fence gate (10, 23) must not prematurely win before reaching exit gate",
+            ManorMap.isMountainEscapeZone(ManorMap.FLOOR_MAIN, 10, 23)
+        )
+        val arabicRange = Regex("[\u0600-\u06FF]")
+        for (lang in GameLanguage.entries) {
+            assertTrue("dayContinueHint($lang) must not be blank", GameWorldLocalization.dayContinueHint(lang).isNotBlank())
+            for (day in 1..5) {
+                val heading = GameWorldLocalization.dayHeading(lang, day)
+                val badge = GameWorldLocalization.dayShortBadge(lang, day)
+                val sub = GameWorldLocalization.dayTransitionSubtitle(lang, day, "Nosferatu")
+                assertTrue("dayHeading($lang, $day) must not be blank", heading.isNotBlank())
+                assertTrue("dayShortBadge($lang, $day) must not be blank", badge.isNotBlank())
+                assertTrue("dayTransitionSubtitle($lang, $day) must not be blank", sub.isNotBlank())
+                if (!lang.isRtl) {
+                    assertFalse("Non-RTL $lang leaked Arabic in dayHeading: $heading", arabicRange.containsMatchIn(heading))
+                    assertFalse("Non-RTL $lang leaked Arabic in dayShortBadge: $badge", arabicRange.containsMatchIn(badge))
+                    assertFalse("Non-RTL $lang leaked Arabic in dayTransitionSubtitle: $sub", arabicRange.containsMatchIn(sub))
+                }
+            }
+        }
+    }
 }
 

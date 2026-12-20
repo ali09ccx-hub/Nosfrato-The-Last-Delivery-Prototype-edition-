@@ -1022,7 +1022,7 @@ class ManorGlRenderer(
             if (item.collected || !item.revealed) continue
             if (!containsFloor(visibleFloors, visCount, item.floor)) continue
             if (!isVisibleHoriz(item.worldX, item.worldZ, maxPropDist * 0.8f, 1.4f)) continue
-            propRenderer.drawWorldItem(item)
+            propRenderer.drawWorldItem(item, snap.timeSec)
         }
         for (proj in snap.projectiles) {
             if (!containsFloor(visibleFloors, visCount, proj.floor)) continue
@@ -1059,9 +1059,9 @@ class ManorGlRenderer(
                     aiState = if (lungeU > 0.05f) EnemyAiState.CHASE else EnemyAiState.PATROL,
                     animPhase = t * 7.5f
                 )
-                val assist = EnemyEntity(
-                    id = "intro_assist",
-                    type = EnemyType.OLD_ASSISTANT,
+                val worker = EnemyEntity(
+                    id = "intro_worker",
+                    type = EnemyType.GUEST_WORKER,
                     floor = 1,
                     x = doorX - 1.45f + lungeU * 0.45f,
                     z = (doorZ - 5.8f) + lungeU * 2.20f,
@@ -1076,7 +1076,7 @@ class ManorGlRenderer(
                 )
                 val skel = EnemyEntity(
                     id = "intro_skel",
-                    type = EnemyType.SKELETON_MAIN,
+                    type = EnemyType.SKELETON_GARDEN,
                     floor = 1,
                     x = doorX + 1.45f - lungeU * 0.45f,
                     z = (doorZ - 5.9f) + lungeU * 2.15f,
@@ -1090,11 +1090,26 @@ class ManorGlRenderer(
                     animPhase = t * 7.0f
                 )
                 characterRenderer.drawEnemyOpaque(nosf, t)
-                characterRenderer.drawEnemyOpaque(assist, t)
+                characterRenderer.drawEnemyOpaque(worker, t)
                 characterRenderer.drawEnemyOpaque(skel, t)
                 characterRenderer.drawEnemyShadow(nosf)
-                characterRenderer.drawEnemyShadow(assist)
+                characterRenderer.drawEnemyShadow(worker)
                 characterRenderer.drawEnemyShadow(skel)
+            }
+            // Held courier delivery parcel carried from the car up into the grand manor hall and dropped on ambush!
+            if (t >= 3.25f) {
+                val dropProgress = ((t - 12.05f) / 0.85f).coerceIn(0f, 1f)
+                propRenderer.drawHeldIntroParcel(
+                    camX = camX,
+                    eyeY = eyeY,
+                    camZ = camZ,
+                    lookX = lookX,
+                    lookY = lookY,
+                    lookZ = lookZ,
+                    timeSec = t,
+                    stage = snap.intro.stage,
+                    dropProgress = dropProgress
+                )
             }
         } else if (snap.mode == GameScreenMode.DEATH_CUTSCENE && snap.deathCutscene != null) {
             val dc = snap.deathCutscene

@@ -1209,7 +1209,7 @@ object EnemyAiEngine {
 
     /**
      * Cross-floor stairwell sightline check: succeeds when the vertical elevation difference between the
-     * enemy and player lies within open stairwell headroom (<= 3.65m) and every segment sample is open
+     * enemy and player lies within open stairwell headroom (<= 4.35m) and every segment sample is open
      * (walkable or stairwell tile, not solid masonry on both floors or a closed opaque door).
      */
     private fun hasStairLineOfSight(
@@ -1224,7 +1224,7 @@ object EnemyAiEngine {
     ): Boolean {
         val eY = ManorMap.groundElevationAt(eFloor, ex, ez)
         val pY = ManorMap.groundElevationAt(pFloor, px, pz)
-        if (abs(pY - eY) > 3.65f) return false
+        if (abs(pY - eY) > 4.35f) return false
         val dist = hypot(px - ex, pz - ez)
         if (dist < 0.25f) return true
         val steps = (dist / 0.40f).toInt().coerceIn(2, 32)
