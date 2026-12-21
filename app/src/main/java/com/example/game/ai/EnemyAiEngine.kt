@@ -561,6 +561,8 @@ object EnemyAiEngine {
                             alertCooldown = 4.0f
                         }
                         spottedBy = e.type
+                        path = emptyList()
+                        pathTimer = 0f
                     }
                     aiState = EnemyAiState.CHASE
                     memoryTimer = if (e.type == EnemyType.NOSFERATU) 14.0f else 10.5f
@@ -771,9 +773,10 @@ object EnemyAiEngine {
                 }
             }
 
-            // --- COLLIDER-AWARE 2x SUB-TILE PATHFINDING (Routes cleanly AROUND tables, desks & furniture!) ---
+            // --- COLLIDER-AWARE 2x SUB-TILE PATHFINDING (Routes cleanly AROUND tables, desks, railings & furniture!) ---
             if (!shouldPauseAtWorkstation && aiState != EnemyAiState.INSPECTING && aiState != EnemyAiState.SEARCH) {
-                if (pathTimer <= 0f || path.isEmpty()) {
+                val needsCrossFloorPath = e.floor != targetFloor && path.none { it.floor == targetFloor }
+                if (pathTimer <= 0f || path.isEmpty() || needsCrossFloorPath) {
                     path = GridPathfinder.findSubGridPath(
                         startFloor = e.floor, startWorldX = e.x, startWorldZ = e.z,
                         goalFloor = targetFloor, goalWorldX = targetX, goalWorldZ = targetZ,
@@ -872,10 +875,15 @@ object EnemyAiEngine {
                 newYaw = lerpAngle(newYaw, workstationYaw, (dt * 5.0f).coerceAtMost(1f))
                 headYaw = sin(workActivityTimer * 2.2f) * 0.22f
             } else {
-                val nextNode: FloorWaypoint? = path.firstOrNull()
+                val directLosChase = aiState == EnemyAiState.CHASE && canSeePlayer && sameFloor &&
+                    hasReliableLineOfSight(e.floor, newX, newZ, player.x, player.z, horizDist, doors, puzzle)
+                val nextNode: FloorWaypoint? = if (directLosChase) null else path.firstOrNull()
                 val steerX: Float
                 val steerZ: Float
-                if (nextNode != null) {
+                if (directLosChase) {
+                    steerX = player.x
+                    steerZ = player.z
+                } else if (nextNode != null) {
                     val (nx, nz) = ManorMap.subCellCenter(nextNode.tx, nextNode.tz)
                     if (nextNode.floor != newFloor) {
                         val dPortal = hypot(nx - newX, nz - newZ)
@@ -898,7 +906,7 @@ object EnemyAiEngine {
                         steerX = nx
                         steerZ = nz
                     }
-                } else if (e.floor == targetFloor || onSharedStair) {
+                } else if (e.floor == targetFloor) {
                     steerX = targetX
                     steerZ = targetZ
                 } else {
@@ -1031,7 +1039,8 @@ object EnemyAiEngine {
                             newFloor = ManorMap.resolveFloorTransition(newFloor, newX, newZ)
                         }
                         val desiredYaw = atan2(rawDx, rawDz)
-                        newYaw = lerpAngle(newYaw, desiredYaw, (dt * 9.0f).coerceAtMost(1f))
+                        val turnRate = if (aiState == EnemyAiState.CHASE) 12.5f else 9.0f
+                        newYaw = lerpAngle(newYaw, desiredYaw, (dt * turnRate).coerceAtMost(1f))
                         val prevHalf = (walkPhase / PI.toFloat()).toInt()
                         walkPhase += stepDist * (if (mineOnly) 2.2f else 3.1f)
                         val curHalf = (walkPhase / PI.toFloat()).toInt()

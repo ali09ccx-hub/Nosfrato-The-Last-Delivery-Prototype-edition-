@@ -1883,5 +1883,31 @@ object GameWorldLocalization {
         "프레임 :", "フレーム :", "FPS :", "फ्रेम दर :",
         "فریم ریٹ :", "Framerate :", "FPS :", "FPS :"
     )
+
+    fun distanceCullingLabel(lang: GameLanguage): String = pick(
+        lang,
+        "تقليل الكائنات البعيدة :", "Distance Culling :", "Distance d'affichage :", "Uzak Nesne Kısma :",
+        "کاهش اشیاء دور :", "Recorte de distancia :", "远景剔除 :", "Дальность прорисовки :",
+        "원거리 컬링 :", "遠距離カリング :", "Distanza rendering :", "दूरी कटौती :",
+        "دور اشیاء کمی :", "Sichtweite :", "Corte de distância :", "Jarak Render :"
+    )
+
+    fun distanceCullingOptionLabel(lang: GameLanguage, meters: Int): String = if (meters <= 0) {
+        pick(
+            lang,
+            "إيقاف", "Off", "Désactivé", "Kapalı",
+            "خاموش", "Desactivado", "关闭", "Выкл.",
+            "끄기", "オフ", "Disattivato", "बंद",
+            "بند", "Aus", "Desligado", "Mati"
+        )
+    } else {
+        pick(
+            lang,
+            "${meters} م", "${meters}m", "${meters} m", "${meters}m",
+            "${meters} متر", "${meters} m", "${meters}米", "${meters} м",
+            "${meters}m", "${meters}m", "${meters} m", "${meters} मी",
+            "${meters} میٹر", "${meters} m", "${meters} m", "${meters} m"
+        )
+    }
 }
 

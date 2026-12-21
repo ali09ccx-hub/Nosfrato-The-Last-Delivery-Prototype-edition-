@@ -78,10 +78,11 @@ data class GameSettings(
     val shaderQuality: Int = 3, // 0 = Off (No Shader), 1 = Low, 2 = Medium, 3 = High
     val resolutionIndex: Int = 1, // 0 = 960x540, 1 = 1280x720, 2 = 1600x900, 3 = 1920x1080
     val targetFps: Int = 60,    // 30, 45, 60
+    val cullDistanceMeters: Int = 0, // 0 = Off (no distance culling), otherwise max prop distance in meters
     val enemyNosferatuEnabled: Boolean = true,
     val enemySkeletonEnabled: Boolean = true,
     val enemyWorkerEnabled: Boolean = true,
-    val language: GameLanguage = GameLanguage.AR,
+    val language: GameLanguage = GameLanguage.EN,
     val showObjectiveHint: Boolean = true
 )
 

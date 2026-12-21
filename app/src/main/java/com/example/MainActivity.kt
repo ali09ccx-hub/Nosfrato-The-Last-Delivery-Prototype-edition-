@@ -201,9 +201,6 @@ private fun NosferatoAlpha1Root(
                 val k = keyEvent.key
                 if (keyEvent.type == KeyEventType.KeyUp) {
                     val removed = pressedKeys.remove(k)
-                    if (k == Key.ShiftLeft || k == Key.ShiftRight) {
-                        viewModel.setSprintHeld(false)
-                    }
                     if (removed) updateMovementFromKeys()
                     return@onPreviewKeyEvent false
                 }
@@ -214,7 +211,7 @@ private fun NosferatoAlpha1Root(
 
                 if (k == Key.ShiftLeft || k == Key.ShiftRight) {
                     if (hudState.mode == GameScreenMode.PLAYING && (isFirstPress || keyEvent.nativeKeyEvent.repeatCount == 0)) {
-                        viewModel.triggerQuickShove()
+                        viewModel.toggleCrouch()
                         return@onPreviewKeyEvent true
                     }
                 }
@@ -241,10 +238,10 @@ private fun NosferatoAlpha1Root(
                             GameScreenMode.INTRO -> viewModel.skipIntro()
                             GameScreenMode.PART2_INTRO -> viewModel.skipPart2Intro()
                             GameScreenMode.PLAYING -> {
-                                if (hudState.activeNoteTitleAr != null) {
-                                    viewModel.dismissNote()
-                                } else {
-                                    viewModel.interactWithAimTarget()
+                                when {
+                                    hudState.activeNoteTitleAr != null -> viewModel.dismissNote()
+                                    hudState.activeShoveEnemyId != null -> viewModel.triggerQuickShove()
+                                    else -> viewModel.interactWithAimTarget()
                                 }
                             }
                             else -> {}
@@ -265,7 +262,7 @@ private fun NosferatoAlpha1Root(
                                 if (hudState.activeNoteTitleAr != null) {
                                     viewModel.dismissNote()
                                 } else {
-                                    viewModel.toggleCrouch()
+                                    viewModel.throwEquippedItem()
                                 }
                                 true
                             }

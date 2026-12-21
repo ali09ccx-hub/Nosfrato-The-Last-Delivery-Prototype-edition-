@@ -87,6 +87,7 @@ class GameSaveStore(context: Context) {
             .putInt("shader_quality", settings.shaderQuality.coerceIn(0, 3))
             .putInt("resolution_index", settings.resolutionIndex.coerceIn(0, 3))
             .putInt("target_fps", settings.targetFps)
+            .putInt("cull_distance_meters", settings.cullDistanceMeters.coerceIn(0, 60))
             .putBoolean("enemy_nosferatu_enabled", settings.enemyNosferatuEnabled)
             .putBoolean("enemy_skeleton_enabled", settings.enemySkeletonEnabled)
             .putBoolean("enemy_worker_enabled", settings.enemyWorkerEnabled)
@@ -99,9 +100,9 @@ class GameSaveStore(context: Context) {
         val qualName = settingsPrefs.getString("graphics_quality", GraphicsQuality.HIGH.name)
         val qual = runCatching { GraphicsQuality.valueOf(qualName ?: GraphicsQuality.HIGH.name) }
             .getOrDefault(GraphicsQuality.HIGH)
-        val langName = settingsPrefs.getString("language", com.example.game.model.GameLanguage.AR.name)
-        val lang = runCatching { com.example.game.model.GameLanguage.valueOf(langName ?: "AR") }
-            .getOrDefault(com.example.game.model.GameLanguage.AR)
+        val langName = settingsPrefs.getString("language", com.example.game.model.GameLanguage.EN.name)
+        val lang = runCatching { com.example.game.model.GameLanguage.valueOf(langName ?: "EN") }
+            .getOrDefault(com.example.game.model.GameLanguage.EN)
         val fps = settingsPrefs.getInt("target_fps", 60).let { if (it in listOf(30, 45, 60)) it else 60 }
         return GameSettings(
             lookSensitivity = settingsPrefs.getFloat("look_sensitivity", 1.0f).coerceIn(0.45f, 2.0f),
@@ -116,6 +117,9 @@ class GameSaveStore(context: Context) {
             shaderQuality = settingsPrefs.getInt("shader_quality", 3).coerceIn(0, 3),
             resolutionIndex = settingsPrefs.getInt("resolution_index", 1).coerceIn(0, 3),
             targetFps = fps,
+            cullDistanceMeters = settingsPrefs.getInt("cull_distance_meters", 0).let {
+                if (it in listOf(0, 12, 18, 24, 32, 42)) it else 0
+            },
             enemyNosferatuEnabled = settingsPrefs.getBoolean("enemy_nosferatu_enabled", true),
             enemySkeletonEnabled = settingsPrefs.getBoolean("enemy_skeleton_enabled", true),
             enemyWorkerEnabled = settingsPrefs.getBoolean("enemy_worker_enabled", true),

@@ -283,6 +283,13 @@ object ManorMap {
     }
 
     fun surfaceElevationAt(floor: Int, wx: Float, wz: Float): Float {
+        val (tx, tz) = worldToTile(wx, wz)
+        if ((floor == FLOOR_MAIN || floor == FLOOR_KINGS) && isStairBTile(tx, tz)) {
+            // Match the exact top surface of the 16 stepped carpet treads baked in bakeStaircase
+            val t = ((7f * TILE_SIZE - wz) / (3f * TILE_SIZE)).coerceIn(0f, 1f)
+            val stepIdx = (t * 16f).toInt().coerceIn(0, 15)
+            return FLOOR_HEIGHT + (stepIdx + 1) * (FLOOR_HEIGHT / 16f) + 0.032f
+        }
         val base = groundElevationAt(floor, wx, wz)
         for (dt in DINING_TABLES) {
             if (dt.floor == floor &&
@@ -318,10 +325,10 @@ object ManorMap {
         val baseY = floorBaseY(furn.floor)
         return when (furn.kind) {
             FurnitureKind.DRAWER, FurnitureKind.FILING_CABINET -> {
-                val pull = 0.06f + furn.openProgress * 0.38f
+                val pull = 0.08f + furn.openProgress * 0.36f
                 Triple(
                     furn.worldX + fwdX * pull + rightX * lateral,
-                    baseY + if (furn.kind == FurnitureKind.FILING_CABINET) 0.82f else 0.66f,
+                    baseY + if (furn.kind == FurnitureKind.FILING_CABINET) 0.84f else 0.675f,
                     furn.worldZ + fwdZ * pull + rightZ * lateral
                 )
             }
@@ -335,17 +342,17 @@ object ManorMap {
             }
             FurnitureKind.SAFE, FurnitureKind.RED_SAFE, FurnitureKind.BLUE_SAFE,
             FurnitureKind.GREEN_SAFE, FurnitureKind.LAB_SAFE -> {
-                val pull = 0.06f + furn.openProgress * 0.22f
+                val pull = 0.08f + furn.openProgress * 0.24f
                 Triple(
                     furn.worldX + fwdX * pull + rightX * lateral,
-                    baseY + 0.44f,
+                    baseY + 0.625f,
                     furn.worldZ + fwdZ * pull + rightZ * lateral
                 )
             }
             FurnitureKind.CHEST -> {
                 Triple(
                     furn.worldX + fwdX * 0.06f + rightX * lateral,
-                    baseY + 0.46f + furn.openProgress * 0.08f,
+                    baseY + 0.48f + furn.openProgress * 0.08f,
                     furn.worldZ + fwdZ * 0.06f + rightZ * lateral
                 )
             }
@@ -633,7 +640,6 @@ object ManorMap {
         prop("fg_bush_3", FLOOR_MAIN, 21, 18, DecorKind.GARDEN_BUSH, rad = 0.38f)
         prop("fg_bush_4", FLOOR_MAIN, 27, 20, DecorKind.GARDEN_BUSH, rad = 0.38f)
         prop("fg_bush_5", FLOOR_MAIN, 18, 22, DecorKind.GARDEN_BUSH, rad = 0.38f)
-        prop("fg_garg_n", FLOOR_MAIN, 15, 1, DecorKind.GARGOYLE_STATUE, yaw = PI.toFloat(), rad = 0.44f)
         // Electric power conduit running visibly from OUTDOOR Generator (23,8) -> Electric Fence Gate (10,23)
         prop("fg_conduit_1", FLOOR_MAIN, 23, 13, DecorKind.ELECTRIC_FENCE_CONDUIT, yaw = 0f, rad = 0f)
         prop("fg_conduit_2", FLOOR_MAIN, 23, 18, DecorKind.ELECTRIC_FENCE_CONDUIT, yaw = 0f, rad = 0f)
@@ -663,17 +669,20 @@ object ManorMap {
         prop("f1_stor_rack", FLOOR_MAIN, 1, 4, DecorKind.ARCHIVE_RACK, ox = -0.56f, yaw = PI.toFloat() * 0.5f, rad = 0.36f)
         prop("f1_stor_table", FLOOR_MAIN, 3, 4, DecorKind.SIDE_TABLE, ox = 0.48f, oz = -0.10f, rad = 0.34f)
         prop("f1_stor_candel", FLOOR_MAIN, 2, 5, DecorKind.FLOOR_CANDELABRA, ox = -0.35f, oz = 0.45f, rad = 0.24f)
+        prop("f1_stor_barrel_2", FLOOR_MAIN, 1, 5, DecorKind.WINE_BARREL, ox = 0.48f, oz = 0.48f, rad = 0.32f)
 
         // === FLOOR 1: SMALL CLOSET (5..6, 3..5) ===
         prop("f1_smclos_barrel", FLOOR_MAIN, 5, 3, DecorKind.WINE_BARREL, ox = -0.45f, oz = -0.45f, rad = 0.32f)
         prop("f1_smclos_crate", FLOOR_MAIN, 5, 4, DecorKind.WOOD_CRATE, ox = -0.45f, rad = 0.40f)
-        prop("f1_smclos_paint", FLOOR_MAIN, 6, 3, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
+        prop("f1_smclos_barrel_2", FLOOR_MAIN, 6, 4, DecorKind.WINE_BARREL, ox = 0.52f, oz = -0.35f, rad = 0.32f)
+        prop("f1_smclos_paint", FLOOR_MAIN, 6, 3, DecorKind.WALL_PAINTING, oz = -1.195f, yaw = 0f, rad = 0f)
 
         // === FLOOR 1: BIG CLOSET (12..14, 3..5) ===
         prop("f1_bigclos_crate_1", FLOOR_MAIN, 14, 3, DecorKind.WOOD_CRATE, ox = 0.45f, oz = -0.45f, rad = 0.40f)
         prop("f1_bigclos_crate_2", FLOOR_MAIN, 14, 5, DecorKind.WOOD_CRATE, ox = 0.45f, oz = 0.45f, rad = 0.40f)
         prop("f1_bigclos_barrel", FLOOR_MAIN, 12, 3, DecorKind.WINE_BARREL, ox = -0.45f, oz = -0.45f, rad = 0.32f)
         prop("f1_bigclos_crate_3", FLOOR_MAIN, 12, 4, DecorKind.WOOD_CRATE, ox = -0.48f, oz = -0.10f, rad = 0.40f)
+        prop("f1_bigclos_barrel_2", FLOOR_MAIN, 14, 5, DecorKind.WINE_BARREL, ox = -0.42f, oz = 0.48f, rad = 0.32f)
         prop("f1_bigclos_candel", FLOOR_MAIN, 13, 5, DecorKind.FLOOR_CANDELABRA, ox = 0.45f, oz = 0.45f, rad = 0.24f)
 
         // === FLOOR 1: SURVEILLANCE ROOM (16..19, 3..5) — keep c(17,6) mouth (17,5) clear! ===
@@ -681,7 +690,7 @@ object ManorMap {
         prop("f1_surv_chair", FLOOR_MAIN, 18, 4, DecorKind.ARMCHAIR, oz = 0.25f, yaw = PI.toFloat(), rad = 0.34f)
         prop("f1_surv_rack", FLOOR_MAIN, 16, 4, DecorKind.ARCHIVE_RACK, ox = -0.58f, yaw = PI.toFloat() * 0.5f, rad = 0.36f)
         prop("f1_surv_table", FLOOR_MAIN, 16, 5, DecorKind.SIDE_TABLE, ox = -0.48f, oz = 0.35f, rad = 0.34f)
-        prop("f1_surv_paint", FLOOR_MAIN, 16, 3, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
+        prop("f1_surv_paint", FLOOR_MAIN, 16, 3, DecorKind.WALL_PAINTING, oz = -1.195f, yaw = 0f, rad = 0f)
         prop("f1_surv_candel", FLOOR_MAIN, 19, 4, DecorKind.FLOOR_CANDELABRA, ox = 0.52f, oz = 0f, rad = 0.24f)
 
         // === FLOOR 1: KITCHEN (1..3, 7..9) ===
@@ -696,7 +705,7 @@ object ManorMap {
         prop("f1_bath_toilet", FLOOR_MAIN, 5, 7, DecorKind.TOILET_PORCELAIN, ox = -0.35f, oz = -0.52f, yaw = 0f, rad = 0.30f)
         prop("f1_bath_sink", FLOOR_MAIN, 5, 9, DecorKind.SINK_VANITY, ox = -0.45f, oz = 0.45f, yaw = PI.toFloat() * 0.5f, rad = 0.30f)
         prop("f1_bath_table", FLOOR_MAIN, 5, 8, DecorKind.SIDE_TABLE, ox = -0.50f, rad = 0.34f)
-        prop("f1_bath_paint", FLOOR_MAIN, 6, 7, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
+        prop("f1_bath_paint", FLOOR_MAIN, 6, 9, DecorKind.WALL_PAINTING, oz = 1.195f, yaw = PI.toFloat(), rad = 0f)
 
         // === FLOOR 1: INTERROGATION ROOM (15..19, 7..9) — keep door(14,8) & c(17,6) clear! ===
         prop("f1_interr_table", FLOOR_MAIN, 17, 8, DecorKind.INTERROGATION_TABLE, yaw = 0f, rad = 0.52f)
@@ -704,7 +713,7 @@ object ManorMap {
         prop("f1_interr_chair_e", FLOOR_MAIN, 18, 8, DecorKind.ARMCHAIR, ox = 0.28f, yaw = -PI.toFloat() * 0.5f, rad = 0.34f)
         prop("f1_interr_rack", FLOOR_MAIN, 15, 9, DecorKind.ARCHIVE_RACK, ox = 0.25f, oz = 0.58f, yaw = PI.toFloat(), rad = 0.36f)
         prop("f1_interr_candel", FLOOR_MAIN, 19, 9, DecorKind.FLOOR_CANDELABRA, ox = 0.48f, oz = 0.45f, rad = 0.24f)
-        prop("f1_interr_paint", FLOOR_MAIN, 18, 9, DecorKind.WALL_PAINTING, oz = 0.96f, yaw = PI.toFloat(), rad = 0f)
+        prop("f1_interr_paint", FLOOR_MAIN, 18, 9, DecorKind.WALL_PAINTING, oz = 1.195f, yaw = PI.toFloat(), rad = 0f)
 
         // === FLOOR 1: GRAND MAIN HALL (8..13, 6..13) — IMAGE 1 EXACT SYMMETRY, CLEAR OF ALL DOORS & SHORTCUTS! ===
         prop("f1_hall_pillar_w", FLOOR_MAIN, 8, 7, DecorKind.GOTHIC_PILLAR, ox = -0.45f, oz = 0.35f, rad = 0.34f)
@@ -719,16 +728,16 @@ object ManorMap {
         prop("f1_hall_candel_w", FLOOR_MAIN, 8, 10, DecorKind.FLOOR_CANDELABRA, ox = -0.50f, oz = 0.35f, rad = 0.24f)
         prop("f1_hall_candel_n", FLOOR_MAIN, 11, 7, DecorKind.FLOOR_CANDELABRA, ox = 0.10f, oz = -0.45f, rad = 0.24f)
         prop("f1_hall_table_sw", FLOOR_MAIN, 9, 13, DecorKind.SIDE_TABLE, ox = 0.20f, oz = 0.50f, rad = 0.34f)
-        prop("f1_hall_paint_w", FLOOR_MAIN, 8, 11, DecorKind.WALL_PAINTING, ox = -0.96f, yaw = PI.toFloat() * 0.5f, rad = 0f)
-        prop("f1_hall_paint_e", FLOOR_MAIN, 13, 11, DecorKind.WALL_PAINTING, ox = 0.96f, yaw = -PI.toFloat() * 0.5f, rad = 0f)
+        prop("f1_hall_paint_w", FLOOR_MAIN, 8, 11, DecorKind.WALL_PAINTING, ox = -1.195f, yaw = PI.toFloat() * 0.5f, rad = 0f)
+        prop("f1_hall_paint_e", FLOOR_MAIN, 13, 11, DecorKind.WALL_PAINTING, ox = 1.195f, yaw = -PI.toFloat() * 0.5f, rad = 0f)
 
         // === FLOOR 1: DINING ROOM (1..6, 11..13) — keep c(7,13) mouth (6,13) & door(7,12) clear! ===
         prop("f1_din_candel", FLOOR_MAIN, 1, 13, DecorKind.FLOOR_CANDELABRA, ox = -0.48f, oz = 0.45f, rad = 0.24f)
         prop("f1_din_candel_e", FLOOR_MAIN, 5, 13, DecorKind.FLOOR_CANDELABRA, ox = -0.15f, oz = 0.48f, rad = 0.24f)
         prop("f1_din_table_w", FLOOR_MAIN, 1, 12, DecorKind.SIDE_TABLE, ox = -0.52f, rad = 0.34f)
-        prop("f1_din_paint", FLOOR_MAIN, 4, 13, DecorKind.WALL_PAINTING, oz = 0.96f, yaw = PI.toFloat(), rad = 0f)
-        prop("f1_din_paint_2", FLOOR_MAIN, 2, 13, DecorKind.WALL_PAINTING, oz = 0.96f, yaw = PI.toFloat(), rad = 0f)
-        prop("f1_din_paint_n", FLOOR_MAIN, 3, 11, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
+        prop("f1_din_paint", FLOOR_MAIN, 4, 13, DecorKind.WALL_PAINTING, oz = 1.195f, yaw = PI.toFloat(), rad = 0f)
+        prop("f1_din_paint_2", FLOOR_MAIN, 2, 13, DecorKind.WALL_PAINTING, oz = 1.195f, yaw = PI.toFloat(), rad = 0f)
+        prop("f1_din_paint_n", FLOOR_MAIN, 3, 11, DecorKind.WALL_PAINTING, oz = -1.195f, yaw = 0f, rad = 0f)
 
         // === FLOOR 1: LIVING ROOM (15..19, 11..13) — keep door(14,12) clear! ===
         prop("f1_liv_fireplace", FLOOR_MAIN, 17, 13, DecorKind.GOTHIC_FIREPLACE, oz = 0.56f, yaw = PI.toFloat(), rad = 0.52f)
@@ -737,8 +746,8 @@ object ManorMap {
         prop("f1_liv_chair_2", FLOOR_MAIN, 18, 12, DecorKind.ARMCHAIR, ox = 0.35f, oz = 0.30f, yaw = -PI.toFloat() * 0.75f, rad = 0.34f)
         prop("f1_liv_coffee", FLOOR_MAIN, 17, 12, DecorKind.SIDE_TABLE, rad = 0.34f)
         prop("f1_liv_candel", FLOOR_MAIN, 19, 13, DecorKind.FLOOR_CANDELABRA, ox = 0.48f, oz = 0.48f, rad = 0.24f)
-        prop("f1_liv_paint_w", FLOOR_MAIN, 15, 11, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
-        prop("f1_liv_paint_e", FLOOR_MAIN, 18, 11, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
+        prop("f1_liv_paint_w", FLOOR_MAIN, 15, 11, DecorKind.WALL_PAINTING, oz = -1.195f, yaw = 0f, rad = 0f)
+        prop("f1_liv_paint_e", FLOOR_MAIN, 18, 11, DecorKind.WALL_PAINTING, oz = -1.195f, yaw = 0f, rad = 0f)
         prop("f1_liv_rug", FLOOR_MAIN, 17, 12, DecorKind.CRIMSON_RUG, rad = 0f)
 
         // === FLOOR 2: GUEST BEDROOM (1..4, 3..5) — keep c(2,6) mouth (2,5) & door(5,4) clear! ===
@@ -747,7 +756,7 @@ object ManorMap {
         prop("f2_guest_chair", FLOOR_KINGS, 3, 5, DecorKind.ARMCHAIR, ox = 0.20f, oz = 0.30f, yaw = PI.toFloat(), rad = 0.34f)
         prop("f2_guest_candel", FLOOR_KINGS, 1, 5, DecorKind.FLOOR_CANDELABRA, ox = -0.48f, oz = 0.45f, rad = 0.24f)
         prop("f2_guest_rug", FLOOR_KINGS, 3, 4, DecorKind.CRIMSON_RUG, rad = 0f)
-        prop("f2_guest_paint", FLOOR_KINGS, 3, 3, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
+        prop("f2_guest_paint", FLOOR_KINGS, 3, 3, DecorKind.WALL_PAINTING, oz = -1.195f, yaw = 0f, rad = 0f)
 
         // === FLOOR 2: PLAYER'S BEDROOM (1..4, 7..8 — SMALLEST ROOM ON FLOOR 2!) ===
         // STRICTLY 3 ITEMS ONLY: 1. BED  2. BARREL  3. SMALL DRAWER (in initialFurniture!)
@@ -761,7 +770,7 @@ object ManorMap {
         prop("f2_bath_sink", FLOOR_KINGS, 1, 13, DecorKind.SINK_VANITY, ox = -0.45f, oz = 0.45f, yaw = PI.toFloat() * 0.5f, rad = 0.30f)
         prop("f2_bath_table", FLOOR_KINGS, 4, 13, DecorKind.SIDE_TABLE, ox = 0.48f, oz = 0.45f, rad = 0.34f)
         prop("f2_bath_candel", FLOOR_KINGS, 1, 10, DecorKind.FLOOR_CANDELABRA, ox = -0.48f, oz = -0.45f, rad = 0.24f)
-        prop("f2_bath_paint", FLOOR_KINGS, 3, 10, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
+        prop("f2_bath_paint", FLOOR_KINGS, 3, 10, DecorKind.WALL_PAINTING, oz = -1.195f, yaw = 0f, rad = 0f)
 
         // === FLOOR 2: NOSFERATU'S LOCKED CHAMBER (14..19, 3..5 — ZERO CROSSES, SEALED!) ===
         prop("f2_nosf_coffin", FLOOR_KINGS, 17, 4, DecorKind.NOSFERATU_COFFIN, ox = 0.45f, yaw = -PI.toFloat() * 0.5f, rad = 0.65f)
@@ -773,7 +782,7 @@ object ManorMap {
         prop("f2_study_chair", FLOOR_KINGS, 18, 9, DecorKind.ARMCHAIR, ox = 0.10f, oz = 0.30f, yaw = -PI.toFloat() * 0.8f, rad = 0.34f)
         prop("f2_study_table", FLOOR_KINGS, 15, 8, DecorKind.SIDE_TABLE, ox = -0.10f, oz = -0.25f, rad = 0.34f)
         prop("f2_study_candel", FLOOR_KINGS, 14, 9, DecorKind.FLOOR_CANDELABRA, ox = -0.45f, oz = 0.45f, rad = 0.24f)
-        prop("f2_study_paint", FLOOR_KINGS, 14, 9, DecorKind.WALL_PAINTING, oz = 0.96f, yaw = PI.toFloat(), rad = 0f)
+        prop("f2_study_paint", FLOOR_KINGS, 14, 9, DecorKind.WALL_PAINTING, oz = 1.195f, yaw = PI.toFloat(), rad = 0f)
         prop("f2_study_rug", FLOOR_KINGS, 16, 8, DecorKind.CRIMSON_RUG, rad = 0f)
 
         // === FLOOR 2: HOBBIES & WORK ROOM (8..11, 11..13) — keep door(9,10) clear! ===
@@ -782,7 +791,7 @@ object ManorMap {
         prop("f2_hob_table", FLOOR_KINGS, 11, 13, DecorKind.SIDE_TABLE, ox = 0.48f, oz = 0.42f, rad = 0.34f)
         prop("f2_hob_chair", FLOOR_KINGS, 11, 12, DecorKind.ARMCHAIR, ox = 0.32f, oz = 0.05f, yaw = -PI.toFloat() * 0.75f, rad = 0.34f)
         prop("f2_hob_candel", FLOOR_KINGS, 8, 11, DecorKind.FLOOR_CANDELABRA, ox = -0.48f, oz = -0.40f, rad = 0.24f)
-        prop("f2_hob_paint", FLOOR_KINGS, 10, 13, DecorKind.WALL_PAINTING, ox = 0.50f, oz = 0.96f, yaw = PI.toFloat(), rad = 0f)
+        prop("f2_hob_paint", FLOOR_KINGS, 8, 12, DecorKind.WALL_PAINTING, ox = -1.195f, yaw = PI.toFloat() * 0.5f, rad = 0f)
         prop("f2_hob_rug", FLOOR_KINGS, 10, 12, DecorKind.CRIMSON_RUG, rad = 0f)
 
         // === FLOOR 2: LARGE STORAGE (14..19, 11..13) — keep door(13,12) & c(17,10) mouth (17,11) clear! ===
@@ -792,6 +801,8 @@ object ManorMap {
         prop("f2_lstor_barrel", FLOOR_KINGS, 16, 13, DecorKind.WINE_BARREL, ox = -0.15f, oz = 0.45f, rad = 0.32f)
         prop("f2_lstor_barrel_2", FLOOR_KINGS, 14, 11, DecorKind.WINE_BARREL, ox = -0.45f, oz = -0.45f, rad = 0.32f)
         prop("f2_lstor_rack", FLOOR_KINGS, 17, 13, DecorKind.ARCHIVE_RACK, ox = 0.25f, oz = 0.58f, yaw = PI.toFloat(), rad = 0.36f)
+        prop("f2_lstor_rack_n", FLOOR_KINGS, 15, 11, DecorKind.ARCHIVE_RACK, oz = -0.58f, yaw = 0f, rad = 0.36f)
+        prop("f2_lstor_barrel_e", FLOOR_KINGS, 19, 12, DecorKind.WINE_BARREL, ox = 0.50f, oz = -0.05f, rad = 0.32f)
         prop("f2_lstor_table", FLOOR_KINGS, 16, 12, DecorKind.SIDE_TABLE, ox = -0.30f, oz = 0.05f, rad = 0.34f)
 
         // === FLOOR 2: SECOND FLOOR GRAND HALL (6..12, 3..9) ===
@@ -801,8 +812,8 @@ object ManorMap {
         prop("f2_hall_clock", FLOOR_KINGS, 12, 3, DecorKind.GRANDFATHER_CLOCK, ox = 0.45f, oz = -0.55f, yaw = 0f, rad = 0.30f)
         prop("f2_hall_sofa", FLOOR_KINGS, 10, 3, DecorKind.VELVET_SOFA, ox = 0.55f, oz = -0.50f, yaw = 0f, rad = 0.44f)
         prop("f2_hall_table", FLOOR_KINGS, 12, 5, DecorKind.SIDE_TABLE, ox = 0.48f, rad = 0.34f)
-        prop("f2_hall_paint_w", FLOOR_KINGS, 6, 6, DecorKind.WALL_PAINTING, ox = -0.96f, yaw = PI.toFloat() * 0.5f, rad = 0f)
-        prop("f2_hall_paint_n", FLOOR_KINGS, 10, 3, DecorKind.WALL_PAINTING, oz = -0.96f, yaw = 0f, rad = 0f)
+        prop("f2_hall_paint_w", FLOOR_KINGS, 6, 6, DecorKind.WALL_PAINTING, ox = -1.195f, yaw = PI.toFloat() * 0.5f, rad = 0f)
+        prop("f2_hall_paint_n", FLOOR_KINGS, 10, 3, DecorKind.WALL_PAINTING, oz = -1.195f, yaw = 0f, rad = 0f)
 
         list
     }
@@ -901,10 +912,9 @@ object ManorMap {
             // Floor 1 — Detached Horse Stable Container (GREEN_SAFE in Stall #1 NW corner!)
             furn("st_green_safe", FLOOR_MAIN, 27, 5, FurnitureKind.GREEN_SAFE, "الخزنة الخضراء", ox = -0.45f, oz = -0.45f, yaw = 0f, reqItem = ItemId.GREEN_KEY),
             furn("st_tool_chest", FLOOR_MAIN, 33, 5, FurnitureKind.CHEST, "صندوق أدوات الاصطبل", ox = 0.45f, oz = -0.45f, yaw = -PI.toFloat() * 0.5f),
-            furn("st_drawer_s", FLOOR_MAIN, 27, 12, FurnitureKind.DRAWER, "درج الاصطبل", ox = -0.45f, oz = 0.45f, yaw = PI.toFloat()),
+            furn("st_drawer_s", FLOOR_MAIN, 27, 12, FurnitureKind.DRAWER, "درج الاصطبل", ox = -0.56f, oz = 0f, yaw = PI.toFloat() * 0.5f),
 
-            // Floor 2 — Second Floor (PLAYER BEDROOM has strictly 1 small drawer + bed + barrel!)
-            furn("f2_player_drawer", FLOOR_KINGS, 3, 7, FurnitureKind.DRAWER, "درج صغير", ox = 0.20f, oz = -0.56f, yaw = 0f),
+            // Floor 2 — Second Floor (PLAYER BEDROOM keeps bed + barrel only, clear of shortcuts!)
             furn("f2_guest_drawer", FLOOR_KINGS, 4, 3, FurnitureKind.DRAWER, "درج غرفة الضيوف", ox = 0.45f, oz = -0.45f, yaw = -PI.toFloat() * 0.5f),
             furn("f2_red_safe", FLOOR_KINGS, 14, 7, FurnitureKind.RED_SAFE, "الخزنة الحمراء", ox = -0.45f, oz = -0.45f, yaw = 0f, reqItem = ItemId.RED_KEY),
             furn("f2_study_drawer", FLOOR_KINGS, 19, 9, FurnitureKind.DRAWER, "درج المكتبة", ox = 0.45f, oz = 0.45f, yaw = -PI.toFloat() * 0.5f),

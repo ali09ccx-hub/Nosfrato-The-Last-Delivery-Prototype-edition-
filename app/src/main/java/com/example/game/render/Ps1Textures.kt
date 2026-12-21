@@ -817,17 +817,17 @@ object Ps1Textures {
                         val vertGlow = (1f - (sy / 256f) * 0.25f)
                         val isVioletPane = (cellId % 2 == 0) || (roseD in 17f..28f)
                         when {
-                            outerFrame || inArch -> rgb(28, 22, 26)
-                            innerTrim -> rgb(64, 48, 38)
-                            moonRing || verticalLancet -> rgb(46, 40, 58)
-                            leadDiamond -> rgb(68, 60, 82)
+                            outerFrame || inArch -> rgb(20, 20, 26)
+                            innerTrim -> rgb(48, 42, 38)
+                            moonRing || verticalLancet -> rgb(32, 34, 46)
+                            leadDiamond -> rgb(46, 48, 62)
                             isVioletPane -> {
-                                val glow = (sin(x * 0.03 + y * 0.025) * 18).toInt()
-                                rgb(((178 + glow + fineN) * vertGlow).toInt().coerceIn(0, 255), ((140 + glow + fineN) * vertGlow).toInt().coerceIn(0, 255), (250 * vertGlow).toInt().coerceIn(0, 255))
+                                val glow = (sin(x * 0.03 + y * 0.025) * 14).toInt()
+                                rgb(((92 + glow + fineN) * vertGlow).toInt().coerceIn(0, 255), ((112 + glow + fineN) * vertGlow).toInt().coerceIn(0, 255), ((156 + glow) * vertGlow).toInt().coerceIn(0, 255))
                             }
                             else -> {
                                 val glow = (cos(x * 0.035 - y * 0.03) * 12).toInt()
-                                rgb(((232 + glow) * vertGlow).toInt().coerceIn(0, 255), ((242 + glow) * vertGlow).toInt().coerceIn(0, 255), 255)
+                                rgb(((158 + glow) * vertGlow).toInt().coerceIn(0, 255), ((182 + glow) * vertGlow).toInt().coerceIn(0, 255), ((214 + glow) * vertGlow).toInt().coerceIn(0, 255))
                             }
                         }
                     }

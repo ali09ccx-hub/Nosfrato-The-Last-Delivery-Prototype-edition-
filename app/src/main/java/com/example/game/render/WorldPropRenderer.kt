@@ -771,21 +771,22 @@ class WorldPropRenderer(
                         }
                         b(floorTex).addFloorQuad(cx, baseY, cz, s, s)
                     } else if (floor != ManorMap.FLOOR_SUB_BASEMENT) {
-                        // Airtight 0.66m inter-floor stairwell masonry fascia walls around 'V' cutout — ZERO seeing under the floor!
-                        val slabH = ManorMap.FLOOR_HEIGHT - ManorMap.WALL_HEIGHT + 0.06f
-                        val slabY = baseY - slabH * 0.5f + 0.02f
-                        val fasciaThick = 0.14f
+                        // Airtight inter-floor stairwell masonry fascia walls around 'V' cutout matching interior hall wallpaper
+                        val slabH = ManorMap.FLOOR_HEIGHT - ManorMap.WALL_HEIGHT + 0.16f
+                        val slabY = baseY - slabH * 0.5f + 0.04f
+                        val fasciaThick = 0.16f
+                        val fasciaTex = if (BETA_010_ACTIVE && floor == 2) TextureKind.PALACE_WALLPAPER else TextureKind.STONE_WALL
                         if (ManorMap.tileAt(floor, tx - 1, tz) != 'V') {
-                            b(TextureKind.STONE_WALL).addBox(cx - s * 0.5f - fasciaThick * 0.45f, slabY, cz, fasciaThick, slabH, s + 0.04f)
+                            b(fasciaTex).addBox(cx - s * 0.5f - fasciaThick * 0.45f, slabY, cz, fasciaThick, slabH, s + 0.08f)
                         }
                         if (ManorMap.tileAt(floor, tx + 1, tz) != 'V') {
-                            b(TextureKind.STONE_WALL).addBox(cx + s * 0.5f + fasciaThick * 0.45f, slabY, cz, fasciaThick, slabH, s + 0.04f)
+                            b(fasciaTex).addBox(cx + s * 0.5f + fasciaThick * 0.45f, slabY, cz, fasciaThick, slabH, s + 0.08f)
                         }
                         if (ManorMap.tileAt(floor, tx, tz - 1) != 'V') {
-                            b(TextureKind.STONE_WALL).addBox(cx, slabY, cz - s * 0.5f - fasciaThick * 0.45f, s + 0.04f, slabH, fasciaThick)
+                            b(fasciaTex).addBox(cx, slabY, cz - s * 0.5f - fasciaThick * 0.45f, s + 0.08f, slabH, fasciaThick)
                         }
                         if (ManorMap.tileAt(floor, tx, tz + 1) != 'V') {
-                            b(TextureKind.STONE_WALL).addBox(cx, slabY, cz + s * 0.5f + fasciaThick * 0.45f, s + 0.04f, slabH, fasciaThick)
+                            b(fasciaTex).addBox(cx, slabY, cz + s * 0.5f + fasciaThick * 0.45f, s + 0.08f, slabH, fasciaThick)
                         }
                     }
 
@@ -1469,19 +1470,28 @@ class WorldPropRenderer(
             }
             DecorKind.CONTROL_MONITOR_WALL -> {
                 lb(TextureKind.PANEL_METAL).addChamferedBox(0f, 0.44f, 0f, 2.10f, 0.88f, 0.64f, bevel = 0.016f)
-                lb(TextureKind.GENERATOR_STEEL).addChamferedBox(0f, 1.48f, -0.12f, 2.02f, 1.24f, 0.34f, bevel = 0.016f)
-                // 3 recessed glowing green phosphor CCTV screens across upper monitor bank
+                lb(TextureKind.GENERATOR_STEEL).addChamferedBox(0f, 1.48f, -0.14f, 2.02f, 1.24f, 0.34f, bevel = 0.016f)
+                // 3 recessed glowing green phosphor CCTV screens across upper monitor bank with clean bezel clearance
                 for (mx in listOf(-0.64f, 0f, 0.64f)) {
-                    lb(TextureKind.CRT_MONITOR_SCREEN).addBox(mx, 1.56f, 0.06f, 0.54f, 0.44f, 0.03f)
-                    lb(TextureKind.CRT_MONITOR_SCREEN).addBox(mx, 1.08f, 0.06f, 0.54f, 0.34f, 0.03f)
+                    lb(TextureKind.DARK_WOOD).addBox(mx, 1.56f, 0.055f, 0.58f, 0.48f, 0.05f)
+                    lb(TextureKind.CRT_MONITOR_SCREEN).addBox(mx, 1.56f, 0.095f, 0.50f, 0.40f, 0.04f)
+                    lb(TextureKind.DARK_WOOD).addBox(mx, 1.08f, 0.055f, 0.58f, 0.38f, 0.05f)
+                    lb(TextureKind.CRT_MONITOR_SCREEN).addBox(mx, 1.08f, 0.095f, 0.50f, 0.30f, 0.04f)
                 }
             }
             DecorKind.ARCHIVE_RACK -> {
-                lb(TextureKind.ARCHIVE_WOOD).addChamferedBox(0f, 1.22f, 0f, 1.42f, 2.44f, 0.56f, bevel = 0.014f)
-                for (sy in listOf(0.46f, 0.98f, 1.50f, 2.02f)) {
-                    lb(TextureKind.DARK_WOOD).addBox(0f, sy, 0.04f, 1.32f, 0.05f, 0.52f)
-                    lb(TextureKind.FABRIC_LINEN).addBox(-0.32f, sy + 0.18f, 0.10f, 0.46f, 0.28f, 0.36f)
-                    lb(TextureKind.CARPET_CRIMSON).addBox(0.28f, sy + 0.18f, 0.10f, 0.42f, 0.28f, 0.36f)
+                // Open-front bookcase frame so zero faces are coplanar with shelves or folders
+                val wood = lb(TextureKind.ARCHIVE_WOOD)
+                val shelfWood = lb(TextureKind.DARK_WOOD)
+                wood.addBox(0f, 1.22f, -0.25f, 1.42f, 2.44f, 0.06f)        // Back panel (front at -0.22)
+                wood.addBox(-0.68f, 1.22f, 0f, 0.06f, 2.44f, 0.56f)        // Left upright
+                wood.addBox(0.68f, 1.22f, 0f, 0.06f, 2.44f, 0.56f)         // Right upright
+                wood.addBox(0f, 2.41f, 0f, 1.42f, 0.06f, 0.56f)            // Top cap
+                wood.addBox(0f, 0.04f, 0f, 1.42f, 0.08f, 0.56f)            // Bottom plinth
+                for (sy in listOf(0.48f, 0.98f, 1.48f, 1.98f)) {
+                    shelfWood.addBox(0f, sy, 0.01f, 1.30f, 0.05f, 0.44f)   // Recessed shelf (front at +0.23, back at -0.21)
+                    lb(TextureKind.FABRIC_LINEN).addBox(-0.32f, sy + 0.165f, -0.02f, 0.44f, 0.28f, 0.30f)
+                    lb(TextureKind.CARPET_CRIMSON).addBox(0.28f, sy + 0.165f, -0.02f, 0.40f, 0.28f, 0.30f)
                 }
             }
             DecorKind.RECEPTION_COUNTER -> {
@@ -2837,13 +2847,33 @@ class WorldPropRenderer(
 
     fun drawWorldItem(item: WorldItem, timeSec: Float = 0f) {
         if (item.collected || !item.revealed) return
-        val bob = (sin(timeSec * 2.8f + item.worldX * 0.7f + item.worldZ * 0.5f) * 0.5f + 0.5f) * 0.048f
-        val swayDeg = sin(timeSec * 1.4f + item.worldX * 0.3f) * 8f
+        drawContactShadow(item.worldX, item.worldY - 0.01f, item.worldZ, 0.34f, 0.34f, 0.42f)
+        // Keep the physical 3D item completely still, flat, and grounded
         Matrix.setIdentityM(mMat, 0)
-        Matrix.translateM(mMat, 0, item.worldX, item.worldY + bob, item.worldZ)
-        Matrix.rotateM(mMat, 0, item.restingYaw * (180f / PI.toFloat()) + swayDeg, 0f, 1f, 0f)
-        Matrix.scaleM(mMat, 0, 1.45f, 1.45f, 1.45f)
+        Matrix.translateM(mMat, 0, item.worldX, item.worldY, item.worldZ)
+        Matrix.rotateM(mMat, 0, item.restingYaw * (180f / PI.toFloat()), 0f, 1f, 0f)
+        Matrix.scaleM(mMat, 0, 1.52f, 1.52f, 1.52f)
         drawItemMesh(item.itemId, mMat)
+
+        // Subtle pulsing unlit glint halo above revealed items so they remain easy to spot from afar
+        val pulse = 0.55f + 0.45f * sin(timeSec * 3.8f + item.worldX * 1.7f + item.worldZ * 1.3f)
+        val haloScale = 0.38f + pulse * 0.16f
+        setUnlit(true)
+        Matrix.setIdentityM(mMat, 0)
+        Matrix.translateM(mMat, 0, item.worldX, item.worldY + 0.18f, item.worldZ)
+        Matrix.scaleM(mMat, 0, haloScale, haloScale * 1.15f, haloScale)
+        drawAlphaCallback(moonQuad, TextureKind.MOONLIGHT_BEAM, mMat, 1.0f, 0.94f, 0.62f, 0.28f + pulse * 0.28f)
+        Matrix.rotateM(mMat, 0, 90f, 0f, 1f, 0f)
+        drawAlphaCallback(moonQuad, TextureKind.MOONLIGHT_BEAM, mMat, 1.0f, 0.94f, 0.62f, 0.24f + pulse * 0.24f)
+
+        val starScale = 0.045f + pulse * 0.028f
+        Matrix.setIdentityM(mMat, 0)
+        Matrix.translateM(mMat, 0, item.worldX, item.worldY + 0.17f, item.worldZ)
+        Matrix.rotateM(mMat, 0, 45f, 0f, 0f, 1f)
+        Matrix.rotateM(mMat, 0, 45f, 1f, 0f, 0f)
+        Matrix.scaleM(mMat, 0, starScale, starScale, starScale)
+        drawCallback(unitCube, TextureKind.ITEM_GOLD, mMat, 1.0f, 0.96f, 0.70f)
+        setUnlit(false)
     }
 
     fun drawProjectile(p: ThrownProjectile) {

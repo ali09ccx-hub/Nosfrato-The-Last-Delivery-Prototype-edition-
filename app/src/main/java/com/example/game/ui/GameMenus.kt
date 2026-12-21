@@ -418,6 +418,7 @@ fun LobbySetupOverlay(
         )
     }
     val fpsOptions = remember { listOf(30, 45, 60) }
+    val cullOptions = remember { listOf(0, 12, 18, 24, 32, 42) }
 
     Box(
         modifier = Modifier.fillMaxSize()
@@ -513,6 +514,18 @@ fun LobbySetupOverlay(
                             "$fps FPS" to { onUpdateSettings { s -> s.copy(targetFps = fps) } }
                         },
                         testTag = "lobby_fps_dropdown",
+                        labelStyle = labelStyle,
+                        enabled = !state.lobbyDoorRevealActive
+                    )
+                    ReferenceDropdown(
+                        label = GameWorldLocalization.distanceCullingLabel(lang),
+                        selectedText = GameWorldLocalization.distanceCullingOptionLabel(lang, settings.cullDistanceMeters),
+                        options = cullOptions.map { meters ->
+                            GameWorldLocalization.distanceCullingOptionLabel(lang, meters) to {
+                                onUpdateSettings { s -> s.copy(cullDistanceMeters = meters) }
+                            }
+                        },
+                        testTag = "lobby_cull_dropdown",
                         labelStyle = labelStyle,
                         enabled = !state.lobbyDoorRevealActive
                     )
@@ -1882,6 +1895,28 @@ fun SettingsModal(
                                     onClick = { onUpdate { it.copy(targetFps = fps) } }
                                 )
                             }
+                        }
+                    }
+                }
+
+                // Distance Culling (Off = disabled / zero disappearing objects)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = GameWorldLocalization.distanceCullingLabel(lang),
+                        color = BoneText,
+                        fontFamily = ArabicBodyFont,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(0, 12, 18, 24, 32, 42).forEach { meters ->
+                            CompactOptionChip(
+                                text = GameWorldLocalization.distanceCullingOptionLabel(lang, meters),
+                                active = settings.cullDistanceMeters == meters,
+                                testTag = "modal_cull_$meters",
+                                modifier = Modifier.weight(1f),
+                                onClick = { onUpdate { it.copy(cullDistanceMeters = meters) } }
+                            )
                         }
                     }
                 }

@@ -549,7 +549,7 @@ class NosferatuGameTest {
     fun soundEngineSynthesizesAllEffectsCleanlyWithoutChirping() {
         val engine = SoundEngine()
         try {
-            assertFalse("SoundEngine must start with musicEnabled=false", engine.musicEnabled)
+            assertTrue("SoundEngine must start with musicEnabled=true", engine.musicEnabled)
             for (effect in SoundEffect.entries) {
                 val pcm = engine.synthesize(effect)
                 assertTrue("SoundEffect $effect must synthesize non-empty PCM", pcm.size >= 1000)
@@ -737,7 +737,7 @@ class NosferatuGameTest {
             it.floor == ManorMap.FLOOR_KINGS &&
                 ManorMap.worldToTile(it.x, it.z).let { (tx, tz) -> tx in 1..4 && tz in 7..8 }
         }
-        assertEquals("Player bedroom must have ONLY 1 interactive furniture (Small Drawer)", listOf(FurnitureKind.DRAWER), bedroomFurn.map { it.kind })
+        assertTrue("Player bedroom drawer near shortcuts must be removed", bedroomFurn.isEmpty())
         assertEquals("Player bedroom must have ONLY 2 decor items (Bed + Barrel)", setOf(DecorKind.PRISON_COT, DecorKind.WINE_BARREL), bedroomDecor.map { it.kind }.toSet())
         assertEquals("Player bedroom decor count must be 2", 2, bedroomDecor.size)
         assertTrue("Player bedroom must have ZERO wardrobes/hiding spots", ManorMap.initialHidingSpots().none {
@@ -1139,5 +1139,168 @@ class NosferatuGameTest {
             }
         }
     }
-}
 
+    @Test
+    fun wallPaintingsFlushOnSolidWallsAndClearOfDoorsAndWindows() {
+        val paintings = ManorMap.DECOR_PROPS.filter { it.kind == DecorKind.WALL_PAINTING }
+        assertTrue("Expected wall paintings in manor", paintings.isNotEmpty())
+        for (p in paintings) {
+            val cellX = kotlin.math.floor(p.x / ManorMap.TILE_SIZE).toInt()
+            val cellZ = kotlin.math.floor(p.z / ManorMap.TILE_SIZE).toInt()
+            val cx = (cellX + 0.5f) * ManorMap.TILE_SIZE
+            val cz = (cellZ + 0.5f) * ManorMap.TILE_SIZE
+            val ox = p.x - cx
+            val oz = p.z - cz
+            val flushOffset = max(abs(ox), abs(oz))
+            assertTrue(
+                "Painting ${p.id} must be flush against wall (~1.195f), was $flushOffset",
+                flushOffset >= 1.18f && flushOffset <= 1.22f
+            )
+            // Step into the backing wall tile along the painting's outward-into-wall normal
+            val backX = cellX + if (abs(ox) >= abs(oz)) (if (ox > 0f) 1 else -1) else 0
+            val backZ = cellZ + if (abs(oz) > abs(ox)) (if (oz > 0f) 1 else -1) else 0
+            val backing = ManorMap.tileAt(p.floor, backX, backZ)
+            assertEquals(
+                "Painting ${p.id} at (${p.floor}, $cellX, $cellZ) must back onto solid wall '#', not '$backing' at ($backX, $backZ)",
+                '#',
+                backing
+            )
+            assertFalse("Painting ${p.id} must not overlap door or window tile", backing == 'D' || backing == 'G' || backing == 'W')
+        }
+        val bathPaint = paintings.first { it.id == "f1_bath_paint" }
+        assertFalse(
+            "f1_bath_paint must not sit on door cell (6,6)",
+            kotlin.math.floor(bathPaint.x / ManorMap.TILE_SIZE).toInt() == 6 &&
+                kotlin.math.floor(bathPaint.z / ManorMap.TILE_SIZE).toInt() == 6
+        )
+        val hobPaint = paintings.first { it.id == "f2_hob_paint" }
+        assertFalse(
+            "f2_hob_paint must not sit on window cell (10,14)",
+            kotlin.math.floor(hobPaint.x / ManorMap.TILE_SIZE).toInt() == 10 &&
+                kotlin.math.floor(hobPaint.z / ManorMap.TILE_SIZE).toInt() == 14
+        )
+    }
+
+    @Test
+    fun backGardenStatueRemovedAndSafeItemsSitOnShelf() {
+        assertTrue(
+            "Back garden gargoyle statue fg_garg_n must be removed so Nosferatu is unblocked",
+            ManorMap.DECOR_PROPS.none { it.id == "fg_garg_n" }
+        )
+        val furniture = ManorMap.initialFurniture()
+        val safeIds = listOf("f1_blue_safe", "st_green_safe", "f2_red_safe")
+        for (id in safeIds) {
+            val safe = furniture.first { it.id == id }
+            val (_, itemY, _) = ManorMap.containerItemWorldPos(safe)
+            val localY = itemY - ManorMap.floorBaseY(safe.floor)
+            assertTrue(
+                "Safe $id item must sit on top of the 0.58m steel shelf (>= 0.61f), got localY=$localY",
+                localY >= 0.61f
+            )
+        }
+    }
+
+    @Test
+    fun enemyPathRoutesAroundStaircaseBRailingBetweenFloors() {
+        val doors = ManorMap.initialDoors()
+        val s = ManorMap.TILE_SIZE
+        val startX = 10.5f * s
+        val startZ = 5.5f * s
+        val goalX = 10.5f * s
+        val goalZ = 7.5f * s
+        val path = GridPathfinder.findSubGridPath(
+            startFloor = ManorMap.FLOOR_MAIN,
+            startWorldX = startX,
+            startWorldZ = startZ,
+            goalFloor = ManorMap.FLOOR_KINGS,
+            goalWorldX = goalX,
+            goalWorldZ = goalZ,
+            doors = doors,
+            canChangeFloors = true,
+            canOpenUnlockedDoors = true
+        )
+        assertTrue("Path from Floor 1 (10,5) to Floor 2 (10,7) must be non-empty", path.isNotEmpty())
+        assertEquals("Path must reach FLOOR_KINGS", ManorMap.FLOOR_KINGS, path.last().floor)
+        for (i in 1 until path.size) {
+            val prev = path[i - 1]
+            val curr = path[i]
+            if (prev.floor != curr.floor) continue
+            val tx0 = prev.tx / 2
+            val tx1 = curr.tx / 2
+            val tz0 = prev.tz / 2
+            val tz1 = curr.tz / 2
+            val crossesEastRailing = ((tx0 == 9 && tx1 == 10) || (tx0 == 10 && tx1 == 9)) && (tz0 in 4..6 || tz1 in 4..6)
+            assertFalse(
+                "Enemy path must not cross Staircase B East railing: ($prev -> $curr)",
+                crossesEastRailing
+            )
+        }
+    }
+
+    @Test
+    fun distanceCullingDefaultsOffAndLocalizesAllLanguages() {
+        assertEquals("Distance culling must default to Off (0)", 0, com.example.game.model.GameSettings().cullDistanceMeters)
+        val arabicRange = Regex("[\u0600-\u06FF]")
+        val validOptions = listOf(0, 12, 18, 24, 32, 42)
+        for (lang in GameLanguage.entries) {
+            val label = GameWorldLocalization.distanceCullingLabel(lang)
+            assertTrue("distanceCullingLabel($lang) must not be blank", label.isNotBlank())
+            if (!lang.isRtl) {
+                assertFalse("Non-RTL $lang leaked Arabic in distanceCullingLabel: $label", arabicRange.containsMatchIn(label))
+            }
+            for (meters in validOptions) {
+                val opt = GameWorldLocalization.distanceCullingOptionLabel(lang, meters)
+                assertTrue("distanceCullingOptionLabel($lang, $meters) must not be blank", opt.isNotBlank())
+                if (!lang.isRtl) {
+                    assertFalse("Non-RTL $lang leaked Arabic in distanceCullingOptionLabel($meters): $opt", arabicRange.containsMatchIn(opt))
+                }
+            }
+        }
+    }
+    @Test
+    fun stableDrawerFacesEastAndPlayerBedroomDrawerIsRemoved() {
+        val furniture = ManorMap.initialFurniture()
+        assertTrue("f2_player_drawer must be removed", furniture.none { it.id == "f2_player_drawer" })
+        val stDrawer = furniture.first { it.id == "st_drawer_s" }
+        assertTrue("st_drawer_s must face East (+PI/2)", abs(stDrawer.facingYaw - (kotlin.math.PI.toFloat() * 0.5f)) < 0.01f)
+    }
+
+    @Test
+    fun defaultLanguageIsEnglish() {
+        assertEquals(GameLanguage.EN, com.example.game.model.GameSettings().language)
+    }
+
+    @Test
+    fun staircaseBSurfaceElevationMatchesSteppedTreadsAboveLinearRamp() {
+        val s = ManorMap.TILE_SIZE
+        val stairX = 9.0f * s
+        val stairZ = 5.45f * s
+        val linearY = ManorMap.groundElevationAt(ManorMap.FLOOR_MAIN, stairX, stairZ)
+        val surfY = ManorMap.surfaceElevationAt(ManorMap.FLOOR_MAIN, stairX, stairZ)
+        assertTrue(
+            "Stepped Staircase B drop elevation ($surfY) must sit cleanly above linear ramp ($linearY)",
+            surfY > linearY + 0.05f
+        )
+        assertEquals(
+            "Floor 1 and Floor 2 must agree on Staircase B tread elevation",
+            surfY,
+            ManorMap.surfaceElevationAt(ManorMap.FLOOR_KINGS, stairX, stairZ),
+            0.001f
+        )
+    }
+
+    @Test
+    fun unopenedContainerItemsStayHiddenWhileOpenWorldItemsStayRevealed() {
+        for (preset in 0 until ManorMap.ITEM_PRESET_COUNT) {
+            val items = ManorMap.initialWorldItems(preset)
+            assertTrue(
+                "Preset $preset: every item inside an unopened container must stay hidden",
+                items.filter { it.containerFurnitureId != null }.none { it.revealed }
+            )
+            assertTrue(
+                "Preset $preset: open-world items must stay revealed",
+                items.filter { it.containerFurnitureId == null }.all { it.revealed }
+            )
+        }
+    }
+}

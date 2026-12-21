@@ -190,6 +190,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var lobbyRevealDoorSfxPlayed = false
 
     init {
+        saveStore.clearSave()
         val loadedSettings = saveStore.loadSettings()
         soundEngine.masterVolume = loadedSettings.masterVolume
         soundEngine.musicVolume = loadedSettings.musicVolume
@@ -214,12 +215,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadInitialUiState(): GameUiState {
         val settings = saveStore.loadSettings()
-        val hasSave = saveStore.hasSave()
         val endings = saveStore.loadCompletedEndingKinds()
         return GameUiState(
             mode = GameScreenMode.TITLE,
             settings = settings,
-            hasSavedGame = hasSave,
+            hasSavedGame = false,
             completedEndings = endings,
             currentRoomAr = GameWorldLocalization.roomName(settings.language, "prison_cell_1")
         )
@@ -404,7 +404,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             activeNoteBodyAr = null,
             lobbyDoorRevealActive = false,
             lobbyDoorRevealTimer = 0f,
-            hasSavedGame = saveStore.hasSave(),
+            hasSavedGame = false,
             completedEndings = saveStore.loadCompletedEndingKinds()
         )
         emitHudImmediate()
@@ -461,7 +461,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             activeNoteBodyAr = null,
             lobbyDoorRevealActive = false,
             lobbyDoorRevealTimer = 0f,
-            hasSavedGame = saveStore.hasSave(),
+            hasSavedGame = false,
             completedEndings = saveStore.loadCompletedEndingKinds()
         )
         emitHudImmediate()
@@ -495,30 +495,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun continueSavedGameWithLoading() {
-        loadingJob?.cancel()
-        moveInputX = 0f; moveInputY = 0f; sprintHeld = false
-        playerVelX = 0f; playerVelZ = 0f
-        _state.value = _state.value.copy(
-            mode = GameScreenMode.LOADING,
-            loadingProgress = 0f,
-            showInventoryModal = false,
-            showSettingsModal = false,
-            activeNoteTitleAr = null,
-            activeNoteBodyAr = null,
-            toastMessageAr = "",
-            toastTimer = 0f
-        )
-        emitHudImmediate()
-        loadingJob = viewModelScope.launch {
-            val steps = 18
-            for (i in 1..steps) {
-                delay(48L)
-                _state.value = _state.value.copy(loadingProgress = i / steps.toFloat())
-                emitHudImmediate()
-            }
-            delay(70L)
-            continueSavedGame()
-        }
+        startNewGameWithLoading()
     }
 
     fun startNewGame(skipIntro: Boolean = false) {
@@ -599,117 +576,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun continueSavedGame() {
-        val data = saveStore.loadProgress() ?: run {
-            startNewGame()
-            return
-        }
-        val lang = _state.value.settings.language
-        val preset = data.itemPresetIndex.coerceIn(0, ManorMap.ITEM_PRESET_COUNT - 1)
-        val doors = ManorMap.initialDoors().map { d ->
-            if (d.id in data.unlockedDoorIds) {
-                val keepOpen = if (BETA_010_ACTIVE) d.isElectricFence else d.id == DoorId.CELL_1_DOOR
-                d.copy(
-                    isLocked = false,
-                    isMetalBarred = false,
-                    isOpen = keepOpen,
-                    openProgress = if (keepOpen) 1f else 0f
-                )
-            } else d
-        }
-        val furniture = ManorMap.initialFurniture(preset).map { f ->
-            if (f.id in data.openedFurnitureIds) f.copy(isOpen = true, openProgress = 1f) else f
-        }
-        val furnById = furniture.associateBy { it.id }
-        val revealedUids = furniture.filter { it.isOpen }.flatMap { it.containedItemUids }.toSet()
-        val items = ManorMap.initialWorldItems(preset).map { it ->
-            val collected = it.uid in data.collectedUids
-            val revealed = it.revealed || it.uid in revealedUids
-            val container = it.containerFurnitureId?.let { cid -> furnById[cid] }
-            if (container != null && container.isOpen && !collected) {
-                val idx = container.containedItemUids.indexOf(it.uid).coerceAtLeast(0)
-                val (ix, iy, iz) = ManorMap.containerItemWorldPos(container, idx)
-                it.copy(collected = false, revealed = true, worldX = ix, worldY = iy, worldZ = iz)
-            } else {
-                it.copy(collected = collected, revealed = revealed)
-            }
-        }
-        val restoredFloor = data.playerFloor.coerceIn(0, ManorMap.FLOOR_COUNT - 1)
-        val player = PlayerState(
-            floor = restoredFloor,
-            x = data.playerX,
-            z = data.playerZ,
-            yaw = data.playerYaw,
-            hasFlashlight = false,
-            flashlightOn = false,
-            batteryLevel = 100f,
-            gunLoadedDarts = data.gunLoadedDarts.coerceIn(0, 2),
-            reserveWoodenDarts = data.reserveWoodenDarts.coerceAtLeast(0),
-            inPart2Forest = data.inPart2Forest || restoredFloor == ManorMap.FLOOR_DARK_FOREST,
-            isInYellowMaze = restoredFloor == ManorMap.FLOOR_YELLOW_MAZE,
-            health = data.health.coerceIn(1f, 100f),
-            hasKnife = data.hasKnife
-        )
-        _state.value = GameUiState(
-            mode = GameScreenMode.PLAYING,
-            difficulty = data.difficulty,
-            settings = _state.value.settings,
-            hasSavedGame = true,
-            completedEndings = saveStore.loadCompletedEndingKinds(),
-            player = player,
-            doors = doors,
-            items = items,
-            furniture = furniture,
-            hidingSpots = ManorMap.initialHidingSpots(),
-            floorTraps = ManorMap.initialFloorTraps(),
-            enemies = filterEnemiesForSettings(ManorMap.initialEnemies(), data.difficulty, _state.value.settings),
-            bats = ManorMap.initialBatSwarms(),
-            puzzle = data.puzzle,
-            inventory = data.inventory.take(1),
-            selectedSlot = 0,
-            currentDay = data.currentDay.coerceIn(1, MAX_SURVIVAL_DAYS),
-            dayTransitionTimer = 0f,
-            itemPresetIndex = preset,
-            currentRoomAr = GameWorldLocalization.roomName(lang, ManorMap.roomKeyAt(player.floor, player.x, player.z)),
-            elapsedTimeSec = data.elapsedTimeSec
-        )
-        emitHudImmediate()
+        startNewGame()
     }
 
     fun saveCurrentProgress() {
-        val s = _state.value
-        if (s.mode != GameScreenMode.PLAYING &&
-            s.mode != GameScreenMode.PAUSED &&
-            s.mode != GameScreenMode.DAY_TRANSITION
-        ) return
-        val unlockedIds = s.doors.filter { !it.isLocked && !it.isMetalBarred && !it.isBetaLocked }.map { it.id }.toSet()
-        val openedFurnIds = s.furniture.filter { it.isOpen }.map { it.id }.toSet()
-        val collectedUids = s.items.filter { it.collected }.map { it.uid }.toSet()
-        saveStore.saveProgress(
-            SavedGameData(
-                playerFloor = s.player.floor,
-                playerX = s.player.x,
-                playerZ = s.player.z,
-                playerYaw = s.player.yaw,
-                hasFlashlight = s.player.hasFlashlight,
-                flashlightOn = s.player.flashlightOn,
-                batteryLevel = s.player.batteryLevel,
-                gunLoadedDarts = s.player.gunLoadedDarts,
-                reserveWoodenDarts = s.player.reserveWoodenDarts,
-                difficulty = s.difficulty,
-                currentDay = s.currentDay.coerceIn(1, MAX_SURVIVAL_DAYS),
-                itemPresetIndex = s.itemPresetIndex,
-                inventory = s.inventory.take(1),
-                collectedUids = collectedUids,
-                unlockedDoorIds = unlockedIds,
-                openedFurnitureIds = openedFurnIds,
-                puzzle = s.puzzle,
-                elapsedTimeSec = s.elapsedTimeSec,
-                inPart2Forest = s.player.inPart2Forest,
-                health = s.player.health,
-                hasKnife = s.player.hasKnife
-            )
-        )
-        _state.value = s.copy(hasSavedGame = true)
+        // Game save system removed — each run starts fresh while settings stay persisted.
     }
 
     // =========================================================================
@@ -3168,13 +3039,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             nosferatuChasing = ai.nosferatuChasing,
             danger = danger
         )
-
-        // Autosave periodically while playing
-        autosaveTimer += dt
-        if (autosaveTimer >= 12f && nextMode == GameScreenMode.PLAYING) {
-            autosaveTimer = 0f
-            saveCurrentProgress()
-        }
 
         // Emit HUD immediately on discrete UI changes; only pulse at 8Hz when danger/bats/capture overlay animates!
         val sig = computeHudSignature(nextState)

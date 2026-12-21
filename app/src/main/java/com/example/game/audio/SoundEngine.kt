@@ -170,7 +170,7 @@ class SoundEngine {
     var isMuted: Boolean = false
 
     @Volatile
-    var musicEnabled: Boolean = false
+    var musicEnabled: Boolean = true
 
     @Volatile
     var masterVolume: Float = 0.85f
@@ -204,9 +204,9 @@ class SoundEngine {
     private var musicThread: Thread? = null
 
     companion object {
-        private const val MAX_SP_STREAMS = 8
+        private const val MAX_SP_STREAMS = 16
         private const val MAX_FALLBACK_VOICES = 8
-        private const val HEADROOM_SCALE = 0.86f
+        private const val HEADROOM_SCALE = 0.68f
         private val EMPTY_PCM = ShortArray(0)
 
         private const val SIN_TABLE_BITS = 11
@@ -227,7 +227,7 @@ class SoundEngine {
 
         private fun fastSoftClip(x: Float): Float {
             val ax = if (x < 0f) -x else x
-            return x / (1f + ax * 0.72f)
+            return x / (1f + ax)
         }
 
         private fun effectPriority(effect: SoundEffect): Int = when (effect) {
@@ -612,35 +612,41 @@ class SoundEngine {
             runCatching {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
             }
-            var track: AudioTrack? = null
-            try {
-                val minBuf = AudioTrack.getMinBufferSize(
-                    sampleRate,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT
-                )
-                if (minBuf <= 0) return@Thread
-
-                val chunkSamples = 1024
-                val bufferBytes = maxOf(minBuf * 4, chunkSamples * 16)
-
-                track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_GAME)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
+            while (!released) {
+                var track: AudioTrack? = null
+                try {
+                    val nativeSr = runCatching {
+                        AudioTrack.getNativeOutputSampleRate(android.media.AudioManager.STREAM_MUSIC)
+                    }.getOrDefault(sampleRate)
+                    val trackRate = if (nativeSr == 48000 || nativeSr == 44100) nativeSr else sampleRate
+                    val minBuf = AudioTrack.getMinBufferSize(
+                        trackRate,
+                        AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT
                     )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setSampleRate(sampleRate)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(bufferBytes)
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .build()
+                    if (minBuf <= 0) return@Thread
+
+                    val chunkSamples = 2048
+                    val bufferBytes = maxOf(minBuf * 6, chunkSamples * 24)
+
+                    track = AudioTrack.Builder()
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_GAME)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build()
+                        )
+                        .setAudioFormat(
+                            AudioFormat.Builder()
+                                .setSampleRate(trackRate)
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build()
+                        )
+                        .setBufferSizeInBytes(bufferBytes)
+                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .build()
+                    runCatching { track.setVolume(1.0f) }
 
                 val pcm = ShortArray(chunkSamples)
                 val activeVoices = arrayOfNulls<SfxVoice>(MAX_FALLBACK_VOICES)
@@ -662,8 +668,8 @@ class SoundEngine {
                 var dcPrevOut = 0f
                 var lpAntiChirp = 0f
 
-                val windBpLow = BandpassFilter(sampleRate.toFloat())
-                val chaseWindBp = BandpassFilter(sampleRate.toFloat())
+                val windBpLow = BandpassFilter(trackRate.toFloat())
+                val chaseWindBp = BandpassFilter(trackRate.toFloat())
                 var lpSubRumble = 0f
                 var lpPink = 0f
                 var heartPh = 0f
@@ -682,7 +688,8 @@ class SoundEngine {
                 var chaseStab2Ph = 0f
                 var chasePadPh = 0f
 
-                val invSr = 1f / sampleRate
+                val invSr = 1f / trackRate
+                val sfxRateScale = sampleRate.toFloat() / trackRate.toFloat()
                 val blockSize = 64
                 val blockDt = blockSize * invSr
                 val invBlock = 1f / blockSize
@@ -744,6 +751,7 @@ class SoundEngine {
                             // Write one short silent tail to prevent end-of-stream pop before pausing
                             pcm.fill(0)
                             track.write(pcm, 0, chunkSamples)
+                            runCatching { track.flush() }
                             runCatching { track.pause() }
                             isPlayingTrack = false
                             dcPrevIn = 0f
@@ -759,6 +767,8 @@ class SoundEngine {
                     }
 
                     if (!isPlayingTrack) {
+                        pcm.fill(0)
+                        runCatching { track.write(pcm, 0, chunkSamples, AudioTrack.WRITE_BLOCKING) }
                         runCatching { track.play() }
                         isPlayingTrack = true
                     }
@@ -788,7 +798,7 @@ class SoundEngine {
                     var idx = 0
                     while (idx < chunkSamples) {
                         val end = minOf(idx + blockSize, chunkSamples)
-                        val tBlock = (sampleIndex + idx).toDouble() / sampleRate.toDouble()
+                        val tBlock = (sampleIndex + idx).toDouble() / trackRate.toDouble()
                         val tfB = tBlock.toFloat()
 
                         chaseMix += (wantChase - chaseMix) * (if (wantChase > chaseMix) 3.4f else 0.75f) * blockDt
@@ -953,22 +963,38 @@ class SoundEngine {
 
                             var chaseSample = 0f
                             if (chaseMix > 0.004f) {
+                                // Driving cello/bass pulse with rich band-limited harmonics & sub-octave weight
                                 chaseOstPh += sChaseOstFreq * invSr; if (chaseOstPh >= 1f) chaseOstPh -= 1f
-                                val ost = (fastSin01(chaseOstPh) * 0.52f + fastSin01(chaseOstPh * 2f) * 0.32f +
-                                    fastSin01(chaseOstPh * 3f) * 0.14f) * sChaseOstEnv * 0.62f
+                                val bowVibrato = 1f + 0.006f * fastSin01(tfB * 6.5f)
+                                val subBass = fastSin01(chaseOstPh * 0.5f) * 0.42f
+                                val celloBody = fastSin01(chaseOstPh * bowVibrato) * 0.56f +
+                                    fastSin01(chaseOstPh * 2f) * 0.34f +
+                                    fastSin01(chaseOstPh * 3f) * 0.20f +
+                                    fastSin01(chaseOstPh * 4f) * 0.10f
+                                val ost = (subBass + celloBody) * sChaseOstEnv * 0.68f
 
+                                // Dissonant minor-2nd & tritone tremolo string stabs (tense Gothic chase climax)
+                                val trem = 0.72f + 0.28f * fastSin01(tfB * (9.5f + nosfMix * 5.0f))
                                 chaseStab1Ph += (293.66f + nosfMix * 17.46f) * invSr; if (chaseStab1Ph >= 1f) chaseStab1Ph -= 1f
-                                chaseStab2Ph += (415.30f + nosfMix * 24.70f) * invSr; if (chaseStab2Ph >= 1f) chaseStab2Ph -= 1f
-                                val stabs = (fastSin01(chaseStab1Ph) * 0.50f + fastSin01(chaseStab2Ph) * 0.44f) * sChaseStabEnv * 0.34f
+                                chaseStab2Ph += (311.13f + nosfMix * 20.0f) * invSr; if (chaseStab2Ph >= 1f) chaseStab2Ph -= 1f
+                                val tritone = fastSin01(chaseStab1Ph * 1.4142f) * 0.36f
+                                val stabs = (fastSin01(chaseStab1Ph) * 0.46f + fastSin01(chaseStab2Ph) * 0.40f + tritone) *
+                                    sChaseStabEnv * trem * 0.40f
 
+                                // Deep brassy chase drone + subtle tension swell
                                 chasePadPh += 146.83f * invSr; if (chasePadPh >= 1f) chasePadPh -= 1f
-                                val chaseDrone = (fastSin01(chasePadPh) * 0.24f + fastSin01(chasePadPh * 1.414f) * (0.10f + nosfMix * 0.14f))
+                                val chaseDrone = (fastSin01(chasePadPh) * 0.28f +
+                                    fastSin01(chasePadPh * 1.4142f) * (0.14f + nosfMix * 0.18f) +
+                                    fastSin01(chasePadPh * 0.5f) * 0.22f)
 
-                                lubOscPh += 46f * invSr; if (lubOscPh >= 1f) lubOscPh -= 1f
-                                dubOscPh += 39f * invSr; if (dubOscPh >= 1f) dubOscPh -= 1f
-                                val heart = fastSin01(lubOscPh) * sLub * 0.62f + fastSin01(dubOscPh) * sDub * 0.52f
-                                val rushWind = chaseWindBp.process(lpPink, 280f + nosfMix * 260f + danger * 160f, 1.4f) *
-                                    (0.16f + nosfMix * 0.16f)
+                                // Punchy sub-bass heartbeat & tom pulse driving chase urgency
+                                lubOscPh += 52f * invSr; if (lubOscPh >= 1f) lubOscPh -= 1f
+                                dubOscPh += 42f * invSr; if (dubOscPh >= 1f) dubOscPh -= 1f
+                                val heart = fastSin01(lubOscPh) * sLub * 0.74f +
+                                    fastSin01(dubOscPh) * sDub * 0.62f +
+                                    fastSin01(chaseOstPh) * sChaseStabEnv * 0.16f
+                                val rushWind = chaseWindBp.process(lpPink, 300f + nosfMix * 280f + danger * 180f, 1.5f) *
+                                    (0.18f + nosfMix * 0.20f)
 
                                 chaseSample = (ost + stabs + chaseDrone + heart + rushWind) * chaseMix
                             }
@@ -988,16 +1014,16 @@ class SoundEngine {
                                         val a = arr[pi].toFloat()
                                         val b = arr[pi + 1].toFloat()
                                         sfxSum += (a + (b - a) * frac) * invShortMax * v.gain
-                                        v.pos = p + v.rate
+                                        v.pos = p + v.rate * sfxRateScale
                                     }
                                 }
                             }
 
-                            val rawMix = (musicSample * ambientDuck + chaseSample * 1.05f) * sGain + sfxSum * 0.85f
+                            val rawMix = (musicSample * ambientDuck + chaseSample * 0.96f) * sGain + sfxSum * 0.78f
                             val dcBlocked = rawMix - dcPrevIn + 0.996f * dcPrevOut
                             dcPrevIn = rawMix
                             dcPrevOut = dcBlocked
-                            lpAntiChirp = lpAntiChirp * 0.42f + dcBlocked * 0.58f
+                            lpAntiChirp = lpAntiChirp * 0.50f + dcBlocked * 0.50f
                             val softLimited = fastSoftClip(lpAntiChirp).coerceIn(-0.92f, 0.92f)
                             pcm[i] = (softLimited * Short.MAX_VALUE).toInt().toShort()
                         }
@@ -1016,22 +1042,40 @@ class SoundEngine {
                         idx = end
                     }
                     sampleIndex += chunkSamples
-                    val written = track.write(pcm, 0, chunkSamples)
-                    if (written < 0) break
+                    var off = 0
+                    var writeErr = false
+                    while (off < chunkSamples && !released) {
+                        val written = track.write(pcm, off, chunkSamples - off, AudioTrack.WRITE_BLOCKING)
+                        if (written < 0) {
+                            writeErr = true
+                            break
+                        }
+                        if (written == 0) break
+                        off += written
+                    }
+                    if (writeErr) {
+                        // Break out to cleanly rebuild the AudioTrack on route/buffer errors
+                        break
+                    }
                 }
 
                 // Graceful fade-to-zero tail on shutdown
-                if (isPlayingTrack) {
+                if (isPlayingTrack && released) {
                     pcm.fill(0)
                     runCatching { track.write(pcm, 0, chunkSamples) }
                 }
-            } catch (_: Throwable) {
-                // Safe no-op in headless JVM / unit tests
-            } finally {
-                runCatching {
-                    track?.pause()
-                    track?.flush()
-                    track?.release()
+                } catch (_: Throwable) {
+                    // Safe no-op in headless JVM / unit tests
+                    break
+                } finally {
+                    runCatching {
+                        track?.pause()
+                        track?.flush()
+                        track?.release()
+                    }
+                }
+                if (!released) {
+                    runCatching { Thread.sleep(220L) }
                 }
             }
         }, "NosferatoAudioMusic")

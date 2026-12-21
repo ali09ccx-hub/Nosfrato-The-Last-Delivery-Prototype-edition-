@@ -305,7 +305,7 @@ class ManorGlRenderer(
         GLES20.glViewport(0, 0, width, height)
         cachedAspect = width.toFloat() / height.coerceAtLeast(1).toFloat()
         cachedFov = 68f
-        Matrix.perspectiveM(projectionMatrix, 0, cachedFov, cachedAspect, 0.065f, 165f)
+        Matrix.perspectiveM(projectionMatrix, 0, cachedFov, cachedAspect, 0.14f, 120f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -923,7 +923,7 @@ class ManorGlRenderer(
         val (ptx, ptz) = ManorMap.worldToTile(camX, camZ)
         val nearStairA = !com.example.game.model.BETA_010_ACTIVE && ptx in 7..10 && ptz in 15..19
         val nearStairB = if (com.example.game.model.BETA_010_ACTIVE) {
-            ptx in 6..12 && ptz in 2..9
+            ptx in 7..11 && ptz in 3..8
         } else {
             ptx in 13..16 && ptz in 10..14
         }
@@ -941,10 +941,12 @@ class ManorGlRenderer(
         if (activeFloor == 0 && nearStairD) visibleFloors[visCount++] = ManorMap.FLOOR_SUB_BASEMENT
         if (activeFloor == ManorMap.FLOOR_SUB_BASEMENT && nearStairD) visibleFloors[visCount++] = 0
 
-        val maxPropDist = if (snap.mode == GameScreenMode.LOBBY) 36f else when (snap.settings.graphicsQuality) {
-            GraphicsQuality.HIGH -> 28f
-            GraphicsQuality.STANDARD -> 20f
-            GraphicsQuality.PERFORMANCE -> 15f
+        val cullSetting = snap.settings.cullDistanceMeters
+        val cullingOff = cullSetting <= 0
+        val maxPropDist = when {
+            cullingOff -> 999f
+            snap.mode == GameScreenMode.LOBBY -> maxOf(36f, cullSetting.toFloat())
+            else -> cullSetting.toFloat()
         }
 
         // 1. Static Per-Floor GPU VBO Batches
@@ -1011,21 +1013,28 @@ class ManorGlRenderer(
         }
 
         // 6. Noise Floor Traps
+        val trapDist = if (cullingOff) 999f else maxPropDist * 0.78f
         for (trap in snap.floorTraps) {
             if (!containsFloor(visibleFloors, visCount, trap.floor)) continue
-            if (!isVisibleHoriz(trap.x, trap.z, maxPropDist * 0.75f, 1.6f)) continue
+            if (!isVisibleHoriz(trap.x, trap.z, trapDist, 1.6f)) continue
             propRenderer.drawFloorTrap(trap)
         }
 
-        // 7. World Items & Thrown Projectiles
+        // 7. World Items & Thrown Projectiles (keep Staircase B items visible from both Floor 1 and Floor 2!)
+        val itemDist = if (cullingOff) 999f else maxPropDist * 0.90f
+        val stairBVisible = containsFloor(visibleFloors, visCount, 1) || containsFloor(visibleFloors, visCount, 2)
         for (item in snap.items) {
             if (item.collected || !item.revealed) continue
-            if (!containsFloor(visibleFloors, visCount, item.floor)) continue
-            if (!isVisibleHoriz(item.worldX, item.worldZ, maxPropDist * 0.8f, 1.4f)) continue
+            val (itx, itz) = ManorMap.worldToTile(item.worldX, item.worldZ)
+            val onStairB = (item.floor == 1 || item.floor == 2) && ManorMap.isStairBTile(itx, itz)
+            if (!containsFloor(visibleFloors, visCount, item.floor) && !(onStairB && stairBVisible)) continue
+            if (!isVisibleHoriz(item.worldX, item.worldZ, itemDist, 1.4f)) continue
             propRenderer.drawWorldItem(item, snap.timeSec)
         }
         for (proj in snap.projectiles) {
-            if (!containsFloor(visibleFloors, visCount, proj.floor)) continue
+            val (ptx, ptz) = ManorMap.worldToTile(proj.x, proj.z)
+            val onStairB = (proj.floor == 1 || proj.floor == 2) && ManorMap.isStairBTile(ptx, ptz)
+            if (!containsFloor(visibleFloors, visCount, proj.floor) && !(onStairB && stairBVisible)) continue
             propRenderer.drawProjectile(proj)
         }
 
@@ -1615,7 +1624,7 @@ class ManorGlRenderer(
             vec3 evalPointLight(vec3 lPos, vec3 lCol, vec3 N, vec3 V, float specP, float floorGloss) {
                 vec3 d = lPos - vWorldPos;
                 float dist2 = dot(d, d);
-                if (dist2 > 289.0) return vec3(0.0);
+                if (dist2 > 196.0) return vec3(0.0);
                 float invDist = inversesqrt(max(dist2, 0.0001));
                 float dist = dist2 * invDist;
                 vec3 L = d * invDist;
@@ -1659,7 +1668,7 @@ class ManorGlRenderer(
                 vec3 N = geomN;
 
                 // 3-Tap Micro-Bump Relief Normal Perturbation + Crevice AO (0=Off, 1=Low, 2=Medium, 3=High)
-                float detailFade = clamp(1.0 - vCamDist / 26.0, 0.0, 1.0);
+                float detailFade = clamp(1.0 - vCamDist / 10.5, 0.0, 1.0);
                 float bumpAmt = (uShaderQuality > 2.5 ? 1.80 : (uShaderQuality > 1.5 ? 1.05 : 0.0)) * detailFade;
                 float microCrevice = 1.0;
                 float lumC = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
@@ -1924,17 +1933,20 @@ class ManorGlRenderer(
                     float rimLight = smoothstep(0.18, 0.74, 1.0 - density) * (0.30 + 0.70 * broadScatter);
                     vec3 cloudCol = mix(darkBelly, silverEdge, rimLight) + moonTint * midHalo * 0.55;
 
-                    // Subtle distant storm-cloud heat-lightning pulse deep inside clouds on Ultra
-                    if (uShaderQuality > 1.5) {
-                        float cycle = fract(uTime * 0.075);
-                        float fl1 = (cycle - 0.14) * 34.0;
-                        float fl2 = (cycle - 0.19) * 42.0;
-                        float flash = exp(-(fl1 * fl1)) + exp(-(fl2 * fl2)) * 0.75;
-                        float cellLight = smoothstep(0.55, 0.85, sin(cUv.x * 0.45 + 1.4) * cos(cUv.y * 0.42));
-                        cloudCol += mix(vec3(0.46, 0.58, 0.96), vec3(0.36, 0.84, 0.68), uForestMix) * flash * cellLight * 0.55;
+                    // Realistic storm-cloud sheet & forked lightning pulses on Medium/High shader quality
+                    if (uShaderQuality > 0.5) {
+                        float cycle = fract(uTime * 0.11);
+                        float fl1 = (cycle - 0.16) * 32.0;
+                        float fl2 = (cycle - 0.21) * 44.0;
+                        float fl3 = (cycle - 0.62) * 38.0;
+                        float flash = exp(-(fl1 * fl1)) + exp(-(fl2 * fl2)) * 0.72 + exp(-(fl3 * fl3)) * 0.65;
+                        float cellLight = smoothstep(0.42, 0.88, sin(cUv.x * 0.52 + 1.4) * cos(cUv.y * 0.46 - uTime * 0.05));
+                        float boltCore = smoothstep(0.96, 0.998, sin(cUv.x * 5.2 + sin(cUv.y * 6.4) * 0.9)) * flash;
+                        vec3 lTint = mix(vec3(0.62, 0.74, 1.0), vec3(0.44, 0.90, 0.76), uForestMix);
+                        cloudCol += lTint * (flash * cellLight * 0.72 + boltCore * 0.90);
                     }
 
-                    sky = mix(sky, cloudCol, density * (0.74 - moonDisc * 0.34));
+                    sky = mix(sky, cloudCol, density * (0.78 - moonDisc * 0.36));
                 }
 
                 // 8. Layered Moonlit Alpine Mountain Ranges & Drifting Valley Mist

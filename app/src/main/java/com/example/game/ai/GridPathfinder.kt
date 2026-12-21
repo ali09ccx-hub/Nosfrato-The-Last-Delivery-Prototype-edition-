@@ -268,9 +268,12 @@ object GridPathfinder {
             for (d in DIRS) {
                 val nx = cur.x + d[0]
                 val nz = cur.z + d[1]
+                if (crossesThinDivider(cur.floor, cur.x, cur.z, nx, nz)) continue
                 if (!isSubCellPassable(cur.floor, nx, nz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)) continue
                 if (d[0] != 0 && d[1] != 0) {
-                    if (!isSubCellPassable(cur.floor, cur.x + d[0], cur.z, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly) ||
+                    if (crossesThinDivider(cur.floor, cur.x, cur.z, cur.x + d[0], cur.z) ||
+                        crossesThinDivider(cur.floor, cur.x, cur.z, cur.x, cur.z + d[1]) ||
+                        !isSubCellPassable(cur.floor, cur.x + d[0], cur.z, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly) ||
                         !isSubCellPassable(cur.floor, cur.x, cur.z + d[1], doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)
                     ) continue
                 }
@@ -330,6 +333,34 @@ object GridPathfinder {
         val tx = sx / ManorMap.SUB_GRID_SCALE
         val tz = sz / ManorMap.SUB_GRID_SCALE
         return isTilePassable(floor, tx, tz, doors, puzzle, canOpenUnlockedDoors, mineZoneOnly, cookZoneOnly, outdoorZoneOnly, guestHouseOnly, frontGardenOnly, manorOnly)
+    }
+
+    /**
+     * Thin railing/divider colliders sit strictly on tile edges between two passable sub-cells
+     * (whose centers are > 0.36m from the edge). Block stepping directly across those edges
+     * so enemies always route around Staircase B railings and sealed Horse Stable stalls!
+     */
+    private fun crossesThinDivider(floor: Int, sx0: Int, sz0: Int, sx1: Int, sz1: Int): Boolean {
+        if (sx0 == sx1) return false
+        val minSx = minOf(sx0, sx1)
+        val maxSx = maxOf(sx0, sx1)
+        val tz0 = sz0 / ManorMap.SUB_GRID_SCALE
+        val tz1 = sz1 / ManorMap.SUB_GRID_SCALE
+        // Staircase B West railing (between tx=7 and tx=8, tz=4..6) & East railing (between tx=9 and tx=10, tz=4..6)
+        if ((floor == ManorMap.FLOOR_MAIN || floor == ManorMap.FLOOR_KINGS) && (tz0 in 4..6 || tz1 in 4..6)) {
+            if (minSx == 15 && maxSx == 16) return true
+            if (minSx == 19 && maxSx == 20) return true
+        }
+        // Sealed Horse Stable Stall #2 (between tx=28 and tx=29, tz=8..9), Stall #5 (31<->32, 8..9), Stall #6 (31<->32, 11..13)
+        if (floor == ManorMap.FLOOR_MAIN) {
+            if ((tz0 in 8..9 || tz1 in 8..9) && ((minSx == 57 && maxSx == 58) || (minSx == 63 && maxSx == 64))) {
+                return true
+            }
+            if ((tz0 in 11..13 || tz1 in 11..13) && (minSx == 63 && maxSx == 64)) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun nearestPassableSubCell(
